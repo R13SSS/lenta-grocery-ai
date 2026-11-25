@@ -11,7 +11,7 @@
 | Capability | Result | Evidence (not just "a button exists") |
 |---|---|---|
 | GitHub repository read | **VERIFIED** | `git clone` of `R13SSS/lenta-grocery-ai` succeeded; README read |
-| GitHub repository write | See §5 | Push of `docs/phase-01-finalization` |
+| GitHub repository write | **VERIFIED** | Branch `docs/phase-01-finalization` pushed; `git ls-remote` shows it at `b71d8d6`, `main` still at `5c9f9b7` |
 | GitHub MCP tools on this repo | **Not available** (HTTP 404) | `get_file_contents`, `list_branches` |
 | GitHub Actions settings | **VERIFIED** (read) | Repo Settings → Actions: actions allowed; `GITHUB_TOKEN` read-only default |
 | GitHub zero-spend protection | **VERIFIED as displayed** | Billing: GitHub Free; no payment method shown; $0.00 budgets "Usage blocked" for Actions, Packages, Codespaces, Git LFS, AI credits |
@@ -50,8 +50,8 @@ See PHASE02_ENTRY_GATE.md: review/accept v1.3, authorise Phase 02, consent to Le
 
 ## 5. Repository commit record
 
-Filled in after the push (see final report for the authoritative values):
-
-- Branch: `docs/phase-01-finalization`
-- Base: `main` @ `5c9f9b7`
-- Files: `docs/discovery/*.md` (v1.3) and `docs/discovery/history/v1.2/*.md`
+- Branch: `docs/phase-01-finalization` (verified on remote via `git ls-remote`)
+- Base: `main` @ `5c9f9b7` (unchanged)
+- Commit 1: `b71d8d6` — adds 22 files: `docs/discovery/` {ARCHITECTURE_PROPOSAL, CLOUDFLARE_READINESS, COST_AND_QUOTA_MATRIX, ENVIRONMENT_READINESS, GITHUB_READINESS, IMPLEMENTATION_ROADMAP, LENTA_GROCERY_AI_PHASE01_FINAL (v1.2), LENTA_GROCERY_AI_PHASE01_v1.3, OPEN_QUESTIONS, PHASE01_AUDIT_REPORT, PHASE02_ENTRY_GATE, PROJECT_BRIEF, RISKS_AND_DECISIONS, TECHNICAL_FEASIBILITY}.md and `docs/discovery/history/v1.2/` {8 files}.md
+- Commit 2: records this commit list in ENVIRONMENT_READINESS.md, GITHUB_READINESS.md and PHASE02_ENTRY_GATE.md
+- No code, dependencies, workflows or secrets; scanned for account identifiers before commit

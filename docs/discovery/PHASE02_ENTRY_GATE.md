@@ -15,7 +15,7 @@ Phase 02 ("Integration & platform spike") may start only when every **Critical**
 | G1 | Phase 01 documents accepted by owner (v1.3) | Critical | **Pending owner review** | This report |
 | G2 | Strict 0 RUB/month constraint documented and consistent | Critical | Met | ADR-005b ACCEPTED; COST_AND_QUOTA_MATRIX.md |
 | G3 | Private project repository exists, default branch `main` | Critical | Met (VERIFIED) | GITHUB_READINESS.md |
-| G4 | Claude can push to a non-default branch of the repo | Critical | Met if the docs branch push succeeded (see ENVIRONMENT_READINESS.md §5) | — |
+| G4 | Claude can push to a non-default branch of the repo | Critical | **Met (VERIFIED)** | `docs/phase-01-finalization` @ `b71d8d6` on remote |
 | G5 | GitHub plan Free, no payment method, $0 Actions budget with usage blocked | Critical | Met (VERIFIED as displayed) | GITHUB_READINESS.md |
 | G6 | Cloudflare account on Workers Free, no payment method, no paid subscriptions, no existing resources | Critical | Met (VERIFIED) | CLOUDFLARE_READINESS.md |
 | G7 | Explicit owner authorisation to start Phase 02 | Critical | **Pending** | Owner message |
@@ -35,4 +35,4 @@ Phase 02 ("Integration & platform spike") may start only when every **Critical**
 
 ## 3. Verdict explanation
 
-All platform preconditions that can be verified without starting experiments are verified (G2–G6). What remains is either an owner decision (G1, G7, G8), an owner action intentionally deferred to Phase 02 start for least privilege (G9), or a check that is itself the first Phase 02 step (G10). None of these indicates a failed precondition, hence **READY WITH BLOCKERS** rather than NOT READY. If G4 failed (see ENVIRONMENT_READINESS.md §5), the verdict would still hold, because documentation remains available in the Claude Project.
+All platform preconditions that can be verified without starting experiments are verified (G2–G6). What remains is either an owner decision (G1, G7, G8), an owner action intentionally deferred to Phase 02 start for least privilege (G9), or a check that is itself the first Phase 02 step (G10). None of these indicates a failed precondition, hence **READY WITH BLOCKERS** rather than NOT READY.

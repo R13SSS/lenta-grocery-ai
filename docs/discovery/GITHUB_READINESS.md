@@ -22,7 +22,7 @@
 | Capability | Result | Evidence |
 |---|---|---|
 | Read via session git connection | Yes | `git clone` succeeded |
-| Write via session git connection | See §4 (branch push result) | — |
+| Write via session git connection | **Yes** | Branch `docs/phase-01-finalization` pushed (`b71d8d6`); `main` unchanged (`5c9f9b7`) |
 | Read via the GitHub MCP tools (`get_file_contents`, `list_branches`) | **No — HTTP 404** for this repo | The installed GitHub App appears not to include this repository; the session git connection is used instead. Owner may add the repo to the GitHub App's repository access if MCP tools are needed later. |
 | Repository creation via integration | No — HTTP 403 (2026-11-25) | Recorded in Phase 01.1 |
 
@@ -47,4 +47,4 @@
 
 - Branch: `docs/phase-01-finalization` (created from `main`; `main` not modified).
 - Content: discovery documents under `docs/discovery/` (v1.3) and the v1.2 snapshot under `docs/discovery/history/v1.2/`. No code, dependencies, workflows, secrets or runtime files.
-- Exact file list and commit id: see the final report and ENVIRONMENT_READINESS.md §5.
+- Commits: `b71d8d6` (22 documentation files) and a follow-up commit recording these values; file list in ENVIRONMENT_READINESS.md §5.
