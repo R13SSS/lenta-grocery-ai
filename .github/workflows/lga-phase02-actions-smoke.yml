@@ -1,0 +1,23 @@
+# Phase 02 — GitHub Actions smoke test (TQ16 / R31)
+name: lga-phase02-actions-smoke
+
+on:
+  push:
+    branches: [phase-02/platform-integration-spike]
+    paths: ['.github/workflows/lga-phase02-actions-smoke.yml']
+
+permissions: {}
+
+concurrency:
+  group: lga-phase02-actions-smoke
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Smoke
+        run: |
+          echo "lga-phase02 actions smoke: OK"
+          date -u +%Y-%m-%dT%H:%M:%SZ
