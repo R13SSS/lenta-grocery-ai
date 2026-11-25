@@ -1,0 +1,41 @@
+# Phase 02 — Lenta reachability from GitHub-hosted runner egress (R7 / TQ3)
+# Public / unauthenticated requests only: 3 GETs per run, no secrets, no cookies.
+name: lga-phase02-lenta-reach-actions
+
+on:
+  push:
+    branches: [phase-02/platform-integration-spike]
+    paths: ['.github/workflows/lga-phase02-lenta-reach-actions.yml']
+
+permissions: {}
+
+concurrency:
+  group: lga-phase02-lenta-reach-actions
+  cancel-in-progress: true
+
+jobs:
+  reach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Probe (sanitized output only)
+        shell: bash
+        run: |
+          UA='lga-phase02-probe/0.1 (personal non-commercial project; low-rate test)'
+          probe () {
+            name="$1"; url="$2"
+            body=$(mktemp)
+            meta=$(curl -sS --max-time 20 -o "$body" -A "$UA" \
+              -H 'Accept: application/json, text/html;q=0.9, */*;q=0.5' \
+              -H 'Accept-Language: ru-RU,ru;q=0.9' \
+              -w '%{http_code} %{content_type} %{time_total}s %{size_download}B' "$url" || echo "curl_error")
+            qr=$(grep -ci 'qrator' "$body" || true)
+            echo "$(date -u +%FT%TZ) $name status/ctype/time/size: $meta qrator_mentions=$qr"
+            if [ "$(stat -c %s "$body")" -le 2000 ] && ! grep -q '^[{[]' "$body"; then
+              echo "  body_sample: $(head -c 300 "$body" | tr '\n' ' ')"
+            fi
+            sleep 3
+          }
+          probe integration_item 'https://integration.api.lenta.com/catalog/v1/items/689468?stores=46&channel=lo&retailBrand=lo'
+          probe web_home 'https://lenta.com/'
+          probe account_purchases_unauthenticated 'https://lenta.com/api-gateway/v1/purchases?startDate=2026-11-01&endDate=2026-11-25&operationType=all&limit=1&offset=0'
