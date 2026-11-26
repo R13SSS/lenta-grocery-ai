@@ -42,7 +42,8 @@
 | D1 schema v3 (receipts, lines, conflicts, failures, tokens, runs, sync state) | Done |
 | Ingest API (ADR-024) + owner read API | Done — `docs/API_SPECIFICATION.md`; 16 integration tests (idempotency, conflicts, failures, R36, limits) |
 | UI: spending on Home, Finance month view, receipt screen, iPhone connection | Done |
-| iPhone script `lga-sync.js` 1.0.0 | Done; page logic simulated in Node; **real-phone run pending** |
+| iPhone script `lga-sync.js` | 1.0.0 first real sync 2026-11-26 06:46 MSK: **29/32 receipts imported**, 0 duplicates, 0 parse failures; Lenta HTTP 500 on 4 details (3 then outside the 45-day window). From 07:19 MSK every run: `NO_SESSION_TOKEN` (cookie `Utk_SessionToken` missing on the phone). **1.1.0** (deployed): details retry, 400-day backfill until a clean full sync, diagnostics (context + cookie names), self-update. Owner must paste 1.1.0 once and log in to Lenta again |
+| Lenta session findings (Chrome, owner consent) | `Utk_SessionToken` is the authenticated session key (JS cookie, 360 days); `sessionGet` without it returns only a guest session → no SMS-free recovery; Passport access token TTL 1 h, refreshed server-side on HTML requests. Why the phone loses the cookie: under investigation via 1.1.0 diagnostics |
 | Acceptance: 14 days with PC off, 0 duplicates, re-auth exercised once, delay distribution | Pending (starts after the first real sync) |
 
 ## Live resources
