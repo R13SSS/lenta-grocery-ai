@@ -2,7 +2,8 @@ import { env, exports } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { extractJson, parsePackage, parseRecipes, purchaseQuantityMilli, validateRecipe } from '../src/ai-recipes.js';
 import { mulDivHalfUp } from '../src/budget.js';
-import { AI_DAILY_CALL_LIMIT, aiProvider, mergedQuantityMilli, pickProduct } from '../src/recipes.js';
+import { AI_DAILY_CALL_LIMIT, AI_DAILY_IMAGE_LIMIT, aiProvider, mergedQuantityMilli, pickProduct } from '../src/recipes.js';
+import { IMAGE_MODEL, imagePrompt } from '../src/ai-recipes.js';
 import { mapProduct, type CatalogProduct } from '../src/lenta-catalog.js';
 
 const BASE = 'https://lga.example';
@@ -65,12 +66,20 @@ const RECIPE_B = {
 };
 
 let aiCalls = 0;
+let imageCalls = 0;
+const JPEG_BYTES = new Uint8Array(300).map((_, i) => (i * 7) % 256);
+const JPEG_B64 = btoa(String.fromCharCode(...JPEG_BYTES));
 let aiReply: unknown = { response: JSON.stringify({ recipes: [RECIPE_A, RECIPE_B, { title: 'x' }] }) };
 
 beforeEach(async () => {
   aiCalls = 0;
+  imageCalls = 0;
   vi.spyOn(aiProvider, 'get').mockReturnValue({
-    run: async () => {
+    run: async (model: string) => {
+      if (model === IMAGE_MODEL) {
+        imageCalls++;
+        return { image: JPEG_B64 };
+      }
       aiCalls++;
       return aiReply;
     },
@@ -85,6 +94,7 @@ beforeEach(async () => {
     return new Response('?', { status: 404 });
   });
   await env.DB.batch([
+    env.DB.prepare('DELETE FROM recipe_images'),
     env.DB.prepare('DELETE FROM recipe_products'),
     env.DB.prepare('DELETE FROM recipes'),
     env.DB.prepare('DELETE FROM ai_usage'),
@@ -243,7 +253,8 @@ describe('AI recipes, plan and basket', () => {
     // Disliked recipes are mentioned to the model next time; prices never are.
     let lastInput = '';
     vi.mocked(aiProvider.get).mockReturnValue({
-      run: async (_m: string, input: Record<string, unknown>) => {
+      run: async (m: string, input: Record<string, unknown>) => {
+        if (m === IMAGE_MODEL) return { image: JPEG_B64 };
         lastInput = JSON.stringify(input);
         return aiReply;
       },
@@ -298,6 +309,32 @@ describe('AI recipes, plan and basket', () => {
     r = await owner(cookie, '/api/v1/recipes/generate', 'POST', {});
     expect(r.status).toBe(409); // 9 undecided recipes waiting
     aiReply = { response: JSON.stringify({ recipes: [RECIPE_A, RECIPE_B, { title: 'x' }] }) };
+  });
+
+  it('dish photo: generated once on demand, served as JPEG with a long cache; daily image cap', async () => {
+    const cookie = await ownerCookie();
+    const gen = (await (await owner(cookie, '/api/v1/recipes/generate', 'POST', {})).json()) as { recipes: { id: number; photoUrl: string }[] };
+    await new Promise((r) => setTimeout(r, 50)); // let background generation settle
+    const first = gen.recipes[0]!;
+    expect(first.photoUrl).toBe(`/api/v1/recipes/${first.id}/image`);
+    const before = imageCalls;
+    const r = await owner(cookie, first.photoUrl);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('Content-Type')).toBe('image/jpeg');
+    expect(r.headers.get('Cache-Control')).toContain('immutable');
+    expect(new Uint8Array(await r.arrayBuffer())).toEqual(JPEG_BYTES);
+    await owner(cookie, first.photoUrl);
+    expect(imageCalls).toBe(before); // already generated in the background, never regenerated
+
+    await env.DB.batch([env.DB.prepare('DELETE FROM recipe_images'), env.DB.prepare('UPDATE ai_usage SET images = ?1').bind(AI_DAILY_IMAGE_LIMIT)]);
+    expect((await owner(cookie, first.photoUrl)).status).toBe(404); // cap reached → UI falls back to the product photo
+  });
+
+  it('image prompt is English food photography and never mentions prices', () => {
+    const p = imagePrompt({ title: 'Плов', photoPrompt: 'golden rice pilaf with chicken and carrots' });
+    expect(p).toContain('golden rice pilaf');
+    expect(p).toMatch(/food photography/);
+    expect(imagePrompt({ title: 'Плов', photoPrompt: null })).toContain('"Плов"');
   });
 
   it('another user cannot see the recipe (ids are scoped to the session user)', async () => {

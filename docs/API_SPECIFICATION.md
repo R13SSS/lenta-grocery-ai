@@ -104,13 +104,14 @@ Model: Cloudflare Workers AI free allocation (binding `AI`, default `@cf/meta/ll
 | `GET /recipes/feed` | `{ recipes: [RecipeCard], aiCallsToday, aiDailyLimit: 15, aiConfigured }` — undecided recipes |
 | `POST /recipes/generate` | `{ generated, rejected, ...feed }`; `429 ai_daily_limit`, `409 feed_full` (≥ 9 undecided), `502 ai_failed` (primary + fallback produced nothing valid), `503 ai_not_configured` |
 | `GET /recipes?status=liked\|disliked` | `{ recipes: [RecipeCard] }` |
+| `GET /recipes/:id/image` | Dish photo `image/jpeg`, `Cache-Control: private, max-age=31536000, immutable`; generated on first request with `@cf/black-forest-labs/flux-1-schnell` (Workers AI free allocation, ≈ 60 Neurons, cap 45/day; also pre-generated in the background right after `generate`); `404 no_image` when the cap is reached or generation fails → UI shows the Lenta product photo |
 | `GET /recipes/:id` | `{ recipe: RecipeCard + steps, ingredients: [Line], totalEstimateKop, pendingCount, priceSource }` — resolves ≤ 12 unmatched ingredients per request against the catalog |
 | `PUT /recipes/:id` `{ status?: 'liked'\|'disliked'\|'new', rating?: 1..5\|null, inPlan?: boolean }` | `{ recipe }`; planning or rating implies `liked`; `disliked` removes from the plan |
 | `POST /recipes/:id/to-basket` | `{ added, pendingCount, totalEstimateKop }` |
 | `GET /plan` | `{ recipes, items: [{ ...product, quantityMilli, lineEstimateKop, forRecipes, ingredientNames }], totalEstimateKop, pendingCount, atHome }` |
 | `POST /plan/to-basket` | `{ added, pendingCount, totalEstimateKop }` |
 
-`RecipeCard`: `{ id, createdAt, title, summary, timeMinutes, servings, difficulty, kcalPerServing, tags, status, inPlan, rating, ingredientNames, coverImageUrl (photo of the first matched Lenta product), model }`.
+`RecipeCard`: `{ id, createdAt, title, summary, timeMinutes, servings, difficulty, kcalPerServing, tags, status, inPlan, rating, ingredientNames, photoUrl, hasPhoto, coverImageUrl (photo of the first matched Lenta product — fallback), model }`.
 `Line`: ingredient `{ name, amount, unit, searchQuery, optional }` + `{ idx, atHome, matchState: 'matched'|'not_found'|'pending'|'not_needed', product, quantityMilli, lineEstimateKop, inBasketPlan }`.
 
 Deterministic product rules: staples (соль, перец, вода, сахар, растительное масло, специи, лавровый лист) and «по вкусу» are "usually at home" and never bought; optional ingredients are shown but not added to the basket. Matching = first in-stock Lenta search hit sharing the most word stems with the query. Quantity: weighed goods in grams rounded up to 10 g (min 100 g; «шт» ≈ 200 g); piece goods in whole packs rounded up from the package label (`900г`, `200мл`, `10шт`). The plan sums the same product across recipes in g/ml/pcs **before** rounding to packs. Basket writes use `MAX(existing, needed)` so repeating the action never doubles quantities.

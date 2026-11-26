@@ -206,13 +206,13 @@ function homeScreen() {
     const n = syncNotice(sy.body);
     if (n) notice.replaceChildren(n);
     const s = sp.body;
+    const budget = bu.status === 200 ? budgetCard(bu.body, { href: '#/finance' }) : null;
     if (!sy.body.connected && s.receiptCount === 0) {
-      return h('a', { class: 'card money-card', href: '#/profile' },
+      return h('div', { class: 'screen' }, h('a', { class: 'card money-card', href: '#/profile' },
         h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, 'Ваши расходы за месяц'), icon('chevron')),
         h('p', { class: 'money-value is-empty' }, 'Нет данных'),
-        h('p', { class: 'body text-secondary' }, 'Подключите iPhone, чтобы чеки Ленты загружались сами'));
+        h('p', { class: 'body text-secondary' }, 'Подключите iPhone, чтобы чеки Ленты загружались сами')), budget);
     }
-    const budget = bu.status === 200 ? budgetCard(bu.body, { href: '#/finance' }) : null;
     return h('div', { class: 'screen' }, h('a', { class: 'card money-card', href: '#/finance' },
       h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, `Расходы · ${monthTitle(s.month).split(' ')[0]}`), icon('chevron')),
       h('p', { class: 'money-value' }, rub(s.totalKop, { cents: false })),
@@ -840,11 +840,33 @@ const recipeState = { generating: null };
 const amountText = (i) => (i.unit === 'по вкусу' ? 'по вкусу' : `${String(i.amount).replace('.', ',')}${NBSP}${i.unit}`);
 const recipeMeta = (r) => [`${r.timeMinutes} мин`, r.kcalPerServing ? `${r.kcalPerServing} ккал/порц.` : null, r.difficulty].filter(Boolean).join(' · ');
 
+/** Dish photo (AI-generated, made on first request); falls back to a Lenta product photo, then to an icon. */
 function recipeCover(r, cls = 'recipe-cover') {
-  return h('div', { class: cls },
-    r.coverImageUrl
-      ? h('img', { src: r.coverImageUrl, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' })
-      : icon('chef', 'recipe-cover-icon'));
+  const box = h('div', { class: `${cls} is-loading` });
+  const fallback = () => {
+    box.classList.remove('is-loading');
+    if (r.coverImageUrl && !box.classList.contains('is-product')) {
+      box.classList.add('is-product');
+      img.src = r.coverImageUrl;
+      return;
+    }
+    box.replaceChildren(icon('chef', 'recipe-cover-icon'));
+  };
+  const img = h('img', { src: r.photoUrl ?? r.coverImageUrl ?? '', alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
+    onload: () => box.classList.remove('is-loading'), onerror: fallback });
+  if (!r.photoUrl && !r.coverImageUrl) return h('div', { class: cls }, icon('chef', 'recipe-cover-icon'));
+  if (!r.photoUrl) box.classList.add('is-product');
+  box.append(img);
+  return box;
+}
+
+function metaChips(r, { servings = false } = {}) {
+  return h('div', { class: 'meta-chips' },
+    h('span', { class: 'meta-chip', icon: 'clock' }, h('span', {}, `${r.timeMinutes} мин`)),
+    r.kcalPerServing && h('span', { class: 'meta-chip' }, `${r.kcalPerServing} ккал`),
+    h('span', { class: 'meta-chip' }, r.difficulty),
+    servings && h('span', { class: 'meta-chip' }, `${r.servings} ${plural(r.servings, 'порция', 'порции', 'порций')}`),
+  );
 }
 
 async function decideRecipe(id, patch) {
@@ -935,13 +957,14 @@ function swipeDeck(initial) {
       const top = i === arr.length - 1;
       const el = h('article', { class: `recipe-card${top ? ' is-top' : ''}`, 'data-depth': String(arr.length - 1 - i), tabindex: top ? '0' : '-1', 'aria-label': r.title },
         recipeCover(r),
+        h('div', { class: 'recipe-card-shade' }),
         h('span', { class: 'swipe-hint swipe-like' }, 'Нравится'),
         h('span', { class: 'swipe-hint swipe-nope' }, 'Не то'),
         h('div', { class: 'recipe-card-body' },
-          h('p', { class: 'caption text-secondary' }, recipeMeta(r)),
+          metaChips(r),
           h('h2', { class: 'recipe-title' }, r.title),
-          r.summary && h('p', { class: 'body text-secondary recipe-summary' }, r.summary),
-          h('p', { class: 'caption recipe-ings' }, r.ingredientNames.slice(0, 5).join(', ') + (r.ingredientNames.length > 5 ? ` и ещё ${r.ingredientNames.length - 5}` : '')),
+          r.summary && h('p', { class: 'recipe-summary' }, r.summary),
+          h('p', { class: 'recipe-ings' }, r.ingredientNames.slice(0, 5).join(' · ') + (r.ingredientNames.length > 5 ? ` · ещё ${r.ingredientNames.length - 5}` : '')),
         ));
       if (top) {
         attachDrag(el, r);
@@ -1030,7 +1053,7 @@ function ingredientRow(l) {
   return h('div', { class: 'basket-row' },
     p ? lentaLink(p.productId, p.name, productImage(p.imageUrl, '', 'thumb')) : h('span', { class: 'thumb is-empty', icon: l.matchState === 'not_needed' ? 'check' : 'basket', 'aria-hidden': 'true' }),
     h('span', { class: 'line-main' },
-      h('span', { class: 'line-name' }, `${l.name} — ${amountText(l)}`),
+      h('span', { class: 'line-name' }, l.name, h('span', { class: 'line-amount' }, ` · ${amountText(l)}`)),
       p && lentaLink(p.productId, p.name, h('span', { class: 'caption text-secondary' }, `${p.name} · купить ${qty(l.quantityMilli, p.isWeight)}`)),
       note,
     ),
@@ -1059,7 +1082,7 @@ function recipeDetailScreen(id) {
     sync({});
     likeBtn.onclick = async () => { const u = await decideRecipe(rec.id, { status: rec.status === 'liked' ? 'new' : 'liked', inPlan: rec.status === 'liked' ? false : rec.inPlan }); if (u) sync(u); };
     planBtn.onclick = async () => { const u = await decideRecipe(rec.id, { inPlan: !rec.inPlan }); if (u) sync(u); };
-    const addBtn = h('button', { class: 'btn btn-primary btn-block', type: 'button', icon: 'basket' }, 'Добавить продукты в корзину');
+    const addBtn = h('button', { class: 'btn btn-primary btn-block', type: 'button', icon: 'basket' }, 'Добавить в корзину');
     addBtn.onclick = async () => {
       addBtn.disabled = true;
       const a = await api(`/api/v1/recipes/${rec.id}/to-basket`, { method: 'POST', body: '{}' });
@@ -1069,29 +1092,48 @@ function recipeDetailScreen(id) {
       toast(`В корзине: ${a.body.added} ${plural(a.body.added, 'товар', 'товара', 'товаров')} для рецепта`);
     };
     const toBuy = d.ingredients.filter((l) => l.inBasketPlan).length;
-    return h('div', { class: 'screen' },
+    const atHome = d.ingredients.filter((l) => l.matchState === 'not_needed');
+    const buyRows = d.ingredients.filter((l) => l.matchState !== 'not_needed');
+    const servingsText = `${rec.servings} ${plural(rec.servings, 'порцию', 'порции', 'порций')}`;
+    const perServing = rec.servings > 0 ? Math.trunc((d.totalEstimateKop + Math.trunc(rec.servings / 2)) / rec.servings) : null;
+    return h('div', { class: 'screen recipe-page' },
       h('a', { class: 'back-link', href: rec.status === 'liked' ? '#/recipes/saved' : '#/recipes', icon: 'back' }, h('span', {}, 'Рецепты')),
-      recipeCover(rec, 'recipe-hero'),
-      h('div', { class: 'screen-intro' },
-        h('p', { class: 'caption text-secondary' }, `${recipeMeta(rec)} · ${rec.servings} ${plural(rec.servings, 'порция', 'порции', 'порций')}`),
-        h('h1', { class: 'screen-title' }, rec.title),
-        rec.summary && h('p', { class: 'body text-secondary' }, rec.summary),
-        rec.tags.length > 0 && h('div', { class: 'kv-row' }, rec.tags.map((t) => h('span', { class: 'badge' }, t))),
+      h('header', { class: 'recipe-head' },
+        recipeCover(rec, 'recipe-hero'),
+        h('div', { class: 'recipe-head-body' },
+          metaChips(rec, { servings: true }),
+          h('h1', { class: 'recipe-page-title' }, rec.title),
+          rec.summary && h('p', { class: 'body text-secondary' }, rec.summary),
+          h('div', { class: 'recipe-actions' }, likeBtn, planBtn, starRating(rec, sync)),
+          h('div', { class: 'recipe-price' },
+            h('div', {},
+              h('p', { class: 'caption text-secondary' }, `Продукты на ${servingsText} в Ленте`),
+              h('p', { class: 'recipe-price-value' }, `≈ ${rub(d.totalEstimateKop, { cents: false })}`),
+              perServing !== null && h('p', { class: 'caption text-secondary' }, `≈ ${rub(perServing, { cents: false })} за порцию · ${toBuy} ${plural(toBuy, 'товар', 'товара', 'товаров')}`),
+            ),
+            toBuy > 0 && addBtn,
+          ),
+        ),
       ),
-      h('div', { class: 'kv-row' }, likeBtn, planBtn, starRating(rec, sync)),
-      h('section', { class: 'card' },
-        h('h2', { class: 'card-title' }, 'Ингредиенты'),
-        h('div', { class: 'card-list' }, d.ingredients.map(ingredientRow)),
-        h('div', { class: 'line-total kv-row' }, h('span', {}, `Продукты к покупке (${toBuy})`), h('span', {}, `≈ ${rub(d.totalEstimateKop)}`)),
-        d.pendingCount > 0 && h('p', { class: 'text-muted' }, `Ещё подбираем товары: ${d.pendingCount}. Обновите страницу через пару секунд.`),
-        h('p', { class: 'text-muted' }, 'Количество — ближайшая упаковка Ленты, округлённая вверх. Цены — каталог Ленты для вашего магазина; на кассе могут отличаться.'),
-        toBuy > 0 && addBtn,
+      h('div', { class: 'recipe-columns' },
+        h('section', { class: 'card' },
+          h('h2', { class: 'card-title' }, 'Ингредиенты'),
+          h('div', { class: 'card-list' }, buyRows.map(ingredientRow)),
+          atHome.length > 0 && h('div', { class: 'at-home' },
+            h('p', { class: 'caption text-secondary' }, 'Обычно есть дома'),
+            h('div', { class: 'kv-row' }, atHome.map((l) => h('span', { class: 'badge' }, `${l.name}${l.unit === 'по вкусу' ? '' : ` · ${amountText(l)}`}`)))),
+          d.pendingCount > 0 && h('p', { class: 'text-muted' }, `Ещё подбираем товары: ${d.pendingCount}. Обновите страницу через пару секунд.`),
+          h('p', { class: 'text-muted' }, 'Количество — ближайшая упаковка Ленты, округлённая вверх. Цены — каталог Ленты для вашего магазина; на кассе могут отличаться.'),
+        ),
+        h('section', { class: 'card' },
+          h('h2', { class: 'card-title' }, 'Приготовление'),
+          h('ol', { class: 'recipe-steps' }, rec.steps.map((s, i) => h('li', {}, h('span', { class: 'step-num' }, String(i + 1)), h('p', {}, s)))),
+        ),
       ),
-      h('section', { class: 'card' },
-        h('h2', { class: 'card-title' }, 'Приготовление'),
-        h('ol', { class: 'steps recipe-steps' }, rec.steps.map((s) => h('li', {}, s))),
-      ),
-      h('p', { class: 'text-muted' }, `Рецепт сгенерирован ИИ (${rec.model.replace('@cf/', '')}) — проверяйте время и температуру по своему опыту.`),
+      h('p', { class: 'text-muted' }, 'Рецепт и фото блюда созданы ИИ — время и температуру проверяйте по своему опыту.'),
+      toBuy > 0 && h('div', { class: 'sticky-cta' },
+        h('span', { class: 'sticky-cta-sum' }, `≈ ${rub(d.totalEstimateKop, { cents: false })}`),
+        h('button', { class: 'btn btn-primary', type: 'button', icon: 'basket', onclick: () => addBtn.click() }, 'В корзину')),
     );
   });
 }

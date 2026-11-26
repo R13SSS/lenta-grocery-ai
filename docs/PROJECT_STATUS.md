@@ -59,7 +59,8 @@
 | AI recipes with swipe (Workers AI free allocation, llama-3.3-70b-fast with JSON Mode → llama-4-scout fallback, 15 calls/day cap, strict validation) | Done — verified on production 2026-11-26: 3 valid recipes per call, ~30–50 s, ~220 Neurons per call; ingredients matched to real Lenta products and prices |
 | Recipe card: ingredients matched to Lenta products with photos, package quantities, deterministic cost, «Добавить продукты в корзину», rating, saved list | Done |
 | Weekly plan → merged shopping list (same product summed before rounding to packs), plan vs budget, «Всё в корзину» | Done |
-| Tests | 59 worker tests (14 new: budget, preferences, AI parsing/validation, matching, package rules, plan merge, daily cap) |
+| AI dish photos (owner request 2026-11-26: «бесплатный генератор, типа Qwen») | Done — Qwen-Image is not offered on Workers AI; using flux-1-schnell on the same free allocation (no new account or key). Recipe page redesign: photo hero, meta chips, price block with per-serving cost, two columns on desktop, numbered steps, sticky «В корзину» on mobile; Tinder-style photo cards |
+| Tests | 61 worker tests (14 new: budget, preferences, AI parsing/validation, matching, package rules, plan merge, daily cap) |
 
 ## Live resources
 

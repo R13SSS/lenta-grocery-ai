@@ -4,7 +4,7 @@
 |---|---|
 | Engine | Cloudflare D1 (SQLite), database `lga-db` |
 | Migrations | `packages/infra-db/migrations/*.sql`, applied by CI (`wrangler d1 migrations apply lga-db --remote`) and in tests (`applyD1Migrations`) |
-| Schema version | 7 (`app_meta.schema_version`) |
+| Schema version | 8 (`app_meta.schema_version`) |
 
 ## Rules
 
@@ -68,6 +68,10 @@ Owner's store corrected from 46 (delivery hub) to 10 (hypermarket ТК10). Schem
 | `ai_usage` | `day PK`, `calls`, `failures` | Daily cap (15 calls) reserved before each model call |
 
 Schema 7.
+
+## Migration 0008_recipe_images
+
+`recipes.photo_prompt` (English dish description from the text model, ≤ 400), table `recipe_images` (`recipe_id PK → recipes ON DELETE CASCADE`, `model`, `mime`, `data_b64` — base64 JPEG as returned by the model, ≤ 1.8 MB), `ai_usage.images` (daily image cap 45). Schema 8.
 
 ## Planned (next phases)
 

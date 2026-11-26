@@ -31,7 +31,7 @@ describe('health', () => {
     const res = await req('/api/v1/health');
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body).toMatchObject({ ok: true, db: 'ok', schemaVersion: '7', version: 'test', authConfigured: true });
+    expect(body).toMatchObject({ ok: true, db: 'ok', schemaVersion: '8', version: 'test', authConfigured: true });
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(res.headers.get('Content-Security-Policy')).toContain("default-src 'self'");
   });

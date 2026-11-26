@@ -40,6 +40,8 @@ export interface GeneratedRecipe {
   tags: string[];
   ingredients: RecipeIngredient[];
   steps: string[];
+  /** English description of the plated dish for the image model (optional; never shown). */
+  photoPrompt: string | null;
 }
 
 export interface RecipeContext {
@@ -120,6 +122,7 @@ export function validateRecipe(raw: unknown): GeneratedRecipe | null {
     tags,
     ingredients,
     steps: steps as string[],
+    photoPrompt: clean(raw['photoPrompt'], 400),
   };
 }
 
@@ -186,9 +189,11 @@ export function buildPrompt(ctx: RecipeContext): { system: string; user: string 
     'Формат ответа:',
     '{"recipes":[{"title":"Название","summary":"1–2 предложения","timeMinutes":30,"servings":2,"difficulty":"легко|средне|сложно",' +
       '"kcalPerServing":450,"tags":["ужин","курица"],"ingredients":[{"name":"Куриное филе","amount":400,"unit":"г",' +
-      '"searchQuery":"куриное филе","optional":false}],"steps":["Шаг 1","Шаг 2"]}]}',
+      '"searchQuery":"куриное филе","optional":false}],"steps":["Шаг 1","Шаг 2"],' +
+      '"photoPrompt":"creamy chicken fillet pieces in white sauce over fluffy rice, sprinkled with dill"}]}',
     `Единицы unit — только из списка: ${UNITS.join(', ')}. Для «по вкусу» amount = null. searchQuery — как искать продукт в магазине (1–3 слова, без брендов).`,
-    'Специи и зелень для подачи помечай optional: true. Все тексты на русском.',
+    'Специи и зелень для подачи помечай optional: true. Все тексты на русском, кроме photoPrompt.',
+    'photoPrompt — на английском, 10–25 слов: как выглядит готовое блюдо на тарелке (основные компоненты, цвет, подача), без слов photo/camera.',
   ];
   return { system, user: lines.filter(Boolean).join('\n') };
 }
@@ -225,8 +230,9 @@ export const RECIPES_JSON_SCHEMA = {
             },
           },
           steps: { type: 'array', minItems: 4, items: { type: 'string' } },
+          photoPrompt: { type: 'string' },
         },
-        required: ['title', 'summary', 'timeMinutes', 'servings', 'difficulty', 'tags', 'ingredients', 'steps'],
+        required: ['title', 'summary', 'timeMinutes', 'servings', 'difficulty', 'tags', 'ingredients', 'steps', 'photoPrompt'],
       },
     },
   },
@@ -307,4 +313,37 @@ export function purchaseQuantityMilli(
   else if (ml !== null && pkg.ml) packs = ceilDiv(Math.trunc(ml), pkg.ml);
   else if (ing.unit === 'шт') packs = pkg.pieces ? ceilDiv(Math.trunc(amount), pkg.pieces) : Math.max(1, Math.trunc(amount + 0.99));
   return Math.min(Math.max(1, packs), 20) * 1000;
+}
+
+// ---------- dish photo (text-to-image, free allocation) ----------
+
+export const IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
+
+/** Prompt for the dish photo; falls back to the (Russian) title when the recipe has no English description. */
+export function imagePrompt(r: { title: string; photoPrompt: string | null }): string {
+  const what = r.photoPrompt ?? `a home-cooked dish called "${r.title}"`;
+  return (
+    `Appetizing professional food photography of ${what}. Served on a ceramic plate on a light wooden table, ` +
+    '45-degree angle, soft natural daylight, shallow depth of field, fresh garnish, high detail. No text, no people, no hands, no watermark.'
+  ).slice(0, 2000);
+}
+
+/** Returns base64 JPEG or throws. */
+export async function generateDishImage(ai: AiBinding, prompt: string, seed: number): Promise<string> {
+  const res = await ai.run(IMAGE_MODEL, { prompt, steps: 6, seed });
+  const img = isObj(res) ? res['image'] : null;
+  if (typeof img !== 'string' || img.length < 100 || img.length > 1_800_000 || !/^[A-Za-z0-9+/]+=*$/.test(img.slice(0, 200))) {
+    throw new Error('image_invalid');
+  }
+  return img;
+}
+
+/** base64 → bytes; native Uint8Array.fromBase64 when available (cheap on the 10 ms CPU budget). */
+export function base64Bytes(b64: string): Uint8Array {
+  const native = (Uint8Array as unknown as { fromBase64?: (s: string) => Uint8Array }).fromBase64;
+  if (native) return native(b64);
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
 }
