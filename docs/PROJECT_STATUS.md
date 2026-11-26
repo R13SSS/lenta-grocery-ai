@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Updated | 2026-11-26 (MSK) |
-| Current phase | **Phase 03 — Foundation: deployed (https://lga-app.roflicht.workers.dev); awaiting owner acceptance** |
+| Current phase | **Phase 03 — Foundation: deployed (https://lga-app.roflicht.workers.dev); owner login confirmed 2026-11-26** |
 | Budget | 0 RUB — GitHub Free ($0 budgets, no payment method), Cloudflare Workers Free (no payment method) |
 
 ## Phases
@@ -12,7 +12,7 @@
 |---|---|---|
 | 01 Discovery (+01.1, 01.2) | Accepted v1.3 | `docs/discovery/` (branch `docs/phase-01-finalization`) |
 | 02 Platform & integration spike | **GO** | `docs/phase02/` (branch `phase-02/platform-integration-spike`) |
-| 03 Foundation | **Deployed; awaiting owner acceptance** | branch `phase-03/foundation` |
+| 03 Foundation | **Deployed; owner login confirmed** | branch `phase-03/foundation` |
 | 04 Receipt ingestion (iPhone → Worker) | Next | — |
 | 05 Expenses, budgets, widget | Planned | — |
 | 06 Catalog, prices, lists, pantry | Planned | — |
@@ -30,7 +30,7 @@
 | Owner auth | Done (ADR-022: password verifier + session cookie; passkeys deferred to Phase 08) |
 | `infra-crypto` with key versions | Reduced scope (ADR-021: no Lenta credentials in the cloud) — tokens/hashes/verifier only |
 | CI (typecheck, tests, secret scan, bundle size) | Done — green (run #5) |
-| Deploy to Cloudflare Free from CI; owner can log in | Done 2026-11-26 — CI deploy + smoke (health, static UI security headers); `/api/v1/health` ok, schema 2, auth configured. Token `lga-ci-deploy` (Workers Scripts Edit, D1 Edit, Account Settings Read; one account). First deploy found UI served without security headers (assets bypass Worker) → fixed via `_headers` + sync test (83a0e88). Owner login: pending owner check |
+| Deploy to Cloudflare Free from CI; owner can log in | Done 2026-11-26 — CI deploy + smoke (health, static UI security headers); `/api/v1/health` ok, schema 2, auth configured. Token `lga-ci-deploy` (Workers Scripts Edit, D1 Edit, Account Settings Read; one account). First deploy found UI served without security headers (assets bypass Worker) → fixed via `_headers` + sync test (83a0e88). Owner login confirmed by owner 2026-11-26 |
 | No payment method on either account | Verified 2026-11-26 (Cloudflare after deploy: Workers Free, no payment method) |
 
 ## Live resources
@@ -41,7 +41,7 @@
 
 ## Open items
 
-1. Owner confirms login on the deployed app.
+1. Owner decision: merge `phase-03/foundation` into `main`; start Phase 04.
 2. Lenta session lifetime (owner: ~1 month) — iPhone log.
 3. Cron execution test; Queue consumer CPU ceiling on Free (Phase 04).
 4. Merge policy: nothing is merged into `main` without owner approval.
