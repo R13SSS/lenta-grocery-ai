@@ -23,7 +23,8 @@ import {
   type RecipeIngredient,
 } from './ai-recipes.js';
 import { productStatements } from './catalog.js';
-import { CatalogError, fetchItems, type CatalogProduct } from './lenta-catalog.js';
+import { CatalogError, fetchItem, fetchItems, type CatalogProduct } from './lenta-catalog.js';
+import { STRONG_DISCOUNT_PERCENT, currentPromos, isOwnBrand } from './promo.js';
 
 /** Free-tier guard: at most this many model calls per UTC day (Workers AI free allocation is a hard ceiling). */
 /** ≈ 500–700 Neurons per call with llama-3.3-70b-fast → stays inside the 10 000/day free allocation. */
@@ -114,7 +115,10 @@ async function storeOf(c: AppContext, userId: number): Promise<number> {
 const stem = (w: string) => w.toLowerCase().replace(/ё/g, 'е').slice(0, Math.max(3, Math.min(5, w.length - 1)));
 const words = (s: string) => s.toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/).filter((w) => w.length >= 3);
 
-/** Picks the first in-stock search hit whose name shares the most word stems with the query (≥ 1 required). */
+/**
+ * Picks the in-stock search hit whose name shares the most word stems with the query (≥ 1 required).
+ * Among equally relevant hits, Lenta's own brand wins, then the deeper discount, then search order.
+ */
 export function pickProduct(query: string, items: CatalogProduct[]): CatalogProduct | null {
   const stems = words(query).map(stem);
   if (stems.length === 0) return null;
@@ -123,7 +127,9 @@ export function pickProduct(query: string, items: CatalogProduct[]): CatalogProd
   for (const p of items) {
     if (!p.inStock) continue;
     const name = p.name.toLowerCase().replace(/ё/g, 'е');
-    const score = stems.filter((s) => name.includes(s)).length;
+    const relevance = stems.filter((s) => name.includes(s)).length;
+    if (relevance === 0) continue;
+    const score = relevance * 100 + (isOwnBrand(p.name) ? 10 : 0) + Math.trunc(Math.min(p.discountPercent ?? 0, 50) / 10);
     if (score > bestScore) {
       best = p;
       bestScore = score;
@@ -202,6 +208,19 @@ const MATCH_SQL = (where: string) => `
   WHERE ${where}
   ORDER BY rp.recipe_id, rp.ingredient_idx`;
 
+/** Display-only discount percent (truncated); money itself is always computed from integer kopecks. */
+export function discountOf(unit: number | null, regular: number | null): number | null {
+  if (unit === null || regular === null || regular <= unit || regular <= 0) return null;
+  const pct = Math.trunc(((regular - unit) * 100) / regular);
+  return pct >= 1 ? pct : null;
+}
+
+/** Savings of one line versus the regular price (integer kopecks, half-up), 0 without a discount. */
+export function lineSavingsKop(unit: number | null, regular: number | null, quantityMilli: number | null): number {
+  if (unit === null || regular === null || !quantityMilli || regular <= unit) return 0;
+  return mulMilliHalfUp(kopecks(regular - unit), quantityMilli);
+}
+
 function productOf(m: MatchRow) {
   if (!m.product_id || m.name === null) return null;
   return {
@@ -213,6 +232,8 @@ function productOf(m: MatchRow) {
     grossGrams: m.gross_grams,
     unitPriceKop: m.unit_price_kop,
     unitRegularPriceKop: m.unit_regular_kop,
+    isOwnBrand: isOwnBrand(m.name),
+    discountPercent: discountOf(m.unit_price_kop, m.unit_regular_kop),
     inStock: m.in_stock === null ? null : m.in_stock === 1,
     priceObservedAt: m.observed_at,
   };
@@ -236,6 +257,7 @@ async function recipeDetail(c: AppContext, userId: number, row: RecipeRow) {
       product,
       quantityMilli,
       lineEstimateKop: lineKop,
+      lineSavingsKop: product ? lineSavingsKop(product.unitPriceKop, product.unitRegularPriceKop, quantityMilli) : 0,
       // Staples («обычно есть дома») are bought only on explicit request (POST …/ingredients/:idx/to-basket).
       inBasketPlan: !!product && !ing.optional && needsProduct(ing),
     };
@@ -245,6 +267,9 @@ async function recipeDetail(c: AppContext, userId: number, row: RecipeRow) {
     recipe: { ...cardOf(row), steps: JSON.parse(row.steps_json) as string[] },
     ingredients: lines,
     totalEstimateKop: sum(toBuy.map((l) => kopecks(l.lineEstimateKop as number))),
+    savingsKop: sum(toBuy.map((l) => kopecks(l.lineSavingsKop))),
+    ownBrandCount: toBuy.filter((l) => l.product?.isOwnBrand).length,
+    promoCount: toBuy.filter((l) => (l.product?.discountPercent ?? 0) > 0).length,
     pendingCount: lines.filter((l) => l.matchState === 'pending').length,
     priceSource: 'Цены из каталога Ленты для вашего магазина; количество — ближайшая упаковка, округлённая вверх',
   };
@@ -303,6 +328,7 @@ async function planView(c: AppContext, userId: number) {
       ...n.product,
       quantityMilli,
       lineEstimateKop: unit === null ? null : mulMilliHalfUp(kopecks(unit), quantityMilli),
+      lineSavingsKop: lineSavingsKop(unit, n.product.unitRegularPriceKop, quantityMilli),
       forRecipes: [...n.recipes],
       ingredientNames: [...new Set(n.ings.map((i) => i.name))],
     };
@@ -312,8 +338,84 @@ async function planView(c: AppContext, userId: number) {
     recipes: plan.map(cardOf),
     items,
     totalEstimateKop: sum(items.filter((i) => i.lineEstimateKop !== null).map((i) => kopecks(i.lineEstimateKop as number))),
+    savingsKop: sum(items.map((i) => kopecks(i.lineSavingsKop))),
+    ownBrandCount: items.filter((i) => i.isOwnBrand).length,
+    promoCount: items.filter((i) => (i.discountPercent ?? 0) > 0).length,
     pendingCount: pending,
     atHome,
+  };
+}
+
+// ---------- event log (basis of the «Для Ленты» metrics) ----------
+
+type EventType = 'recipes_generated' | 'recipe_liked' | 'recipe_disliked' | 'recipe_to_basket' | 'plan_to_basket' | 'ingredient_to_basket' | 'substitution';
+interface EventStats { items?: number; amountKop?: number; ownBrandItems?: number; promoItems?: number; savingsKop?: number }
+
+async function logEvent(c: AppContext, userId: number, type: EventType, recipeId: number | null, st: EventStats = {}): Promise<void> {
+  try {
+    await c.env.DB.prepare(
+      `INSERT INTO events (user_id, at, type, recipe_id, items, amount_kop, own_brand_items, promo_items, savings_kop)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+    )
+      .bind(userId, nowIso(), type, recipeId, st.items ?? 0, st.amountKop ?? 0, st.ownBrandItems ?? 0, st.promoItems ?? 0, st.savingsKop ?? 0)
+      .run();
+  } catch (e) {
+    console.warn('events.log failed', type, e instanceof Error ? e.message : e); // metrics must never break the user action
+  }
+}
+
+/** a × 100 / b as a display-only integer percent (half-up); null when b = 0. */
+const pctOf = (a: number, b: number): number | null => (b > 0 ? Math.trunc((a * 200 + b) / (b * 2)) : null);
+
+async function insights(c: AppContext, userId: number) {
+  const db = c.env.DB;
+  const [byType, recipesToBasket, liked] = await db.batch([
+    db
+      .prepare(
+        `SELECT type, COUNT(*) AS n, COALESCE(SUM(items), 0) AS items, COALESCE(SUM(amount_kop), 0) AS amount,
+                COALESCE(SUM(own_brand_items), 0) AS own, COALESCE(SUM(promo_items), 0) AS promo, COALESCE(SUM(savings_kop), 0) AS savings,
+                MIN(at) AS first_at
+         FROM events WHERE user_id = ?1 GROUP BY type`,
+      )
+      .bind(userId),
+    db.prepare(`SELECT COUNT(DISTINCT recipe_id) AS n FROM events WHERE user_id = ?1 AND type = 'recipe_to_basket'`).bind(userId),
+    db.prepare(`SELECT COUNT(*) AS n FROM recipes WHERE user_id = ?1 AND status = 'liked'`).bind(userId),
+  ]);
+  type Row = { type: EventType; n: number; items: number; amount: number; own: number; promo: number; savings: number; first_at: string };
+  const rows = (byType?.results ?? []) as Row[];
+  const get = (t: EventType) => rows.find((r) => r.type === t) ?? { type: t, n: 0, items: 0, amount: 0, own: 0, promo: 0, savings: 0, first_at: null };
+  const gen = get('recipes_generated');
+  const likes = get('recipe_liked');
+  const dislikes = get('recipe_disliked');
+  const baskets = [get('recipe_to_basket'), get('plan_to_basket')];
+  const basketEvents = baskets.reduce((a, r) => a + r.n, 0);
+  const basketItems = baskets.reduce((a, r) => a + r.items, 0);
+  const basketAmount = baskets.reduce((a, r) => a + r.amount, 0);
+  const ownItems = baskets.reduce((a, r) => a + r.own, 0);
+  const promoItems = baskets.reduce((a, r) => a + r.promo, 0);
+  const savings = baskets.reduce((a, r) => a + r.savings, 0);
+  const distinctToBasket = ((recipesToBasket?.results[0] as { n: number } | undefined)?.n ?? 0);
+  const likedNow = ((liked?.results[0] as { n: number } | undefined)?.n ?? 0);
+  const firstAt = rows.map((r) => r.first_at).filter(Boolean).sort()[0] ?? null;
+  return {
+    since: firstAt,
+    recipesGenerated: gen.items,
+    swipes: likes.n + dislikes.n,
+    likes: likes.n,
+    likeRatePercent: pctOf(likes.n, likes.n + dislikes.n),
+    likedRecipes: likedNow,
+    recipesAddedToBasket: distinctToBasket,
+    recipeToBasketPercent: pctOf(distinctToBasket, likedNow),
+    basketActions: basketEvents,
+    itemsAddedFromRecipes: basketItems,
+    amountAddedFromRecipesKop: basketAmount,
+    averageRecipeBasketKop: basketEvents > 0 ? Math.trunc((basketAmount * 2 + basketEvents) / (basketEvents * 2)) : null,
+    ownBrandSharePercent: pctOf(ownItems, basketItems),
+    promoSharePercent: pctOf(promoItems, basketItems),
+    customerSavingsKop: savings,
+    extraItems: get('ingredient_to_basket').n,
+    substitutions: get('substitution').n,
+    note: 'Данные этого аккаунта (демо). В пилоте те же метрики считаются по группе покупателей и сравниваются с контрольной группой.',
   };
 }
 
@@ -340,6 +442,12 @@ async function addToBasket(c: AppContext, userId: number, items: { productId: st
 
 async function contextFor(c: AppContext, userId: number) {
   const db = c.env.DB;
+  let promoProducts: string[] = [];
+  try {
+    promoProducts = (await currentPromos(c, await storeOf(c, userId))).map((p) => p.shortName).slice(0, 16);
+  } catch (e) {
+    console.warn('promos unavailable', e instanceof Error ? e.message : e); // recipes still work without promos
+  }
   const [freq, liked, disliked, recent, prefs] = await db.batch([
     db
       .prepare(
@@ -362,6 +470,7 @@ async function contextFor(c: AppContext, userId: number) {
     avoidTitles: titles(recent),
     foodNotes: p?.food_notes ?? '',
     servings: p?.servings ?? 2,
+    promoProducts,
     count: RECIPES_PER_CALL,
   };
 }
@@ -510,6 +619,7 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     }
     const fresh = out.recipes.slice(0, RECIPES_PER_CALL);
     const ids = await insertRecipes(c, userId, model, fresh);
+    await logEvent(c, userId, 'recipes_generated', null, { items: ids.length });
     // Match the first ingredients right away so feed cards get a real product photo (bounded catalog budget).
     try {
       let budget = MAX_RESOLVE;
@@ -595,6 +705,9 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     await c.env.DB.prepare('UPDATE recipes SET status = ?1, rating = ?2, in_plan = ?3, decided_at = ?4 WHERE id = ?5 AND user_id = ?6')
       .bind(finalStatus, rating, finalPlan, finalStatus === 'new' ? null : nowIso(), row.id, userId)
       .run();
+    if (finalStatus !== row.status && (finalStatus === 'liked' || finalStatus === 'disliked')) {
+      await logEvent(c, userId, finalStatus === 'liked' ? 'recipe_liked' : 'recipe_disliked', row.id);
+    }
     const updated = await loadRecipe(c, userId, String(row.id));
     return c.json({ recipe: cardOf(updated!) });
   });
@@ -640,6 +753,14 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     const product = m ? productOf(m) : null;
     if (!m || !product || !m.quantity_milli) return c.json({ error: 'product_not_found' }, 404);
     await addToBasket(c, userId, [{ productId: product.productId, quantityMilli: m.quantity_milli }]);
+    const lineKop = product.unitPriceKop === null ? 0 : mulMilliHalfUp(kopecks(product.unitPriceKop), m.quantity_milli);
+    await logEvent(c, userId, 'ingredient_to_basket', row.id, {
+      items: 1,
+      amountKop: lineKop,
+      ownBrandItems: product.isOwnBrand ? 1 : 0,
+      promoItems: product.discountPercent ? 1 : 0,
+      savingsKop: lineSavingsKop(product.unitPriceKop, product.unitRegularPriceKop, m.quantity_milli),
+    });
     return c.json({
       added: 1,
       product,
@@ -657,7 +778,108 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
       .filter((l) => l.inBasketPlan && l.product && l.quantityMilli)
       .map((l) => ({ productId: l.product!.productId, quantityMilli: l.quantityMilli! }));
     const added = await addToBasket(c, userId, items);
-    return c.json({ added, pendingCount: d.pendingCount, totalEstimateKop: d.totalEstimateKop });
+    if (added > 0) {
+      await logEvent(c, userId, 'recipe_to_basket', row.id, {
+        items: added,
+        amountKop: d.totalEstimateKop,
+        ownBrandItems: d.ownBrandCount,
+        promoItems: d.promoCount,
+        savingsKop: d.savingsKop,
+      });
+    }
+    return c.json({ added, pendingCount: d.pendingCount, totalEstimateKop: d.totalEstimateKop, savingsKop: d.savingsKop });
+  });
+
+  app.get('/api/v1/insights', requireSession, async (c) => c.json(await insights(c, c.get('session').userId)));
+
+  app.get('/api/v1/promos', requireSession, async (c) => {
+    try {
+      const promos = await currentPromos(c, await storeOf(c, c.get('session').userId));
+      return c.json({ promos, minDiscountPercent: STRONG_DISCOUNT_PERCENT });
+    } catch (e) {
+      if (e instanceof CatalogError) return c.json({ error: 'catalog_unavailable' }, 502);
+      throw e;
+    }
+  });
+
+  /** Alternatives for one ingredient: same search, every in-stock hit with its pack quantity and cost, cheapest first. */
+  app.get('/api/v1/recipes/:id/ingredients/:idx/alternatives', requireSession, async (c) => {
+    const userId = c.get('session').userId;
+    const row = await loadRecipe(c, userId, c.req.param('id') ?? '');
+    const idxText = c.req.param('idx') ?? '';
+    if (!row || !/^\d{1,2}$/.test(idxText)) return c.json({ error: 'not_found' }, 404);
+    const idx = Number(idxText);
+    const ing = (JSON.parse(row.ingredients_json) as RecipeIngredient[])[idx];
+    if (!ing) return c.json({ error: 'not_found' }, 404);
+    const current = await c.env.DB.prepare('SELECT product_id FROM recipe_products WHERE recipe_id = ?1 AND ingredient_idx = ?2')
+      .bind(row.id, idx)
+      .first<{ product_id: string | null }>();
+    let items: CatalogProduct[];
+    try {
+      items = (await fetchItems(await storeOf(c, userId), { query: ing.searchQuery, offset: 0, limit: 16 })).items;
+    } catch (e) {
+      if (e instanceof CatalogError) return c.json({ error: 'catalog_unavailable' }, 502);
+      throw e;
+    }
+    const stems = words(ing.searchQuery).map(stem);
+    const options = items
+      .filter((p) => p.inStock && stems.some((s) => p.name.toLowerCase().replace(/ё/g, 'е').includes(s)))
+      .map((p) => {
+        const quantityMilli = purchaseQuantityMilli(ing, p);
+        return {
+          productId: p.id,
+          name: p.name,
+          imageUrl: p.imageUrl,
+          isWeight: p.isWeight,
+          quantityMilli,
+          lineEstimateKop: mulMilliHalfUp(kopecks(p.unitPriceKop), quantityMilli),
+          lineSavingsKop: lineSavingsKop(p.unitPriceKop, p.unitRegularPriceKop, quantityMilli),
+          discountPercent: discountOf(p.unitPriceKop, p.unitRegularPriceKop),
+          isOwnBrand: isOwnBrand(p.name),
+          isCurrent: p.id === current?.product_id,
+        };
+      })
+      .sort((a, b) => a.lineEstimateKop - b.lineEstimateKop)
+      .slice(0, 10);
+    return c.json({ ingredient: ing, options });
+  });
+
+  /** Replace the product for one ingredient; the product is re-read from the Lenta catalog (never trusted from the client). */
+  app.put('/api/v1/recipes/:id/ingredients/:idx', requireSession, async (c) => {
+    const userId = c.get('session').userId;
+    const row = await loadRecipe(c, userId, c.req.param('id') ?? '');
+    const idxText = c.req.param('idx') ?? '';
+    if (!row || !/^\d{1,2}$/.test(idxText)) return c.json({ error: 'not_found' }, 404);
+    const idx = Number(idxText);
+    const ing = (JSON.parse(row.ingredients_json) as RecipeIngredient[])[idx];
+    if (!ing) return c.json({ error: 'not_found' }, 404);
+    const parsed = await readJsonBody(c);
+    if (!parsed.ok) return parsed.res;
+    const productId = isRecord(parsed.body) ? parsed.body['productId'] : null;
+    if (typeof productId !== 'string' || !/^\d{1,12}$/.test(productId)) return c.json({ error: 'invalid_request' }, 400);
+    const storeId = await storeOf(c, userId);
+    let p: CatalogProduct | null;
+    try {
+      p = await fetchItem(storeId, productId);
+    } catch (e) {
+      if (e instanceof CatalogError) return c.json({ error: 'catalog_unavailable' }, 502);
+      throw e;
+    }
+    if (!p || !p.inStock) return c.json({ error: 'product_unavailable' }, 409);
+    const now = nowIso();
+    const db = c.env.DB;
+    await db.batch([
+      ...productStatements(c, p, storeId, now),
+      db
+        .prepare(
+          `INSERT INTO recipe_products (recipe_id, ingredient_idx, product_id, quantity_milli, resolved_at) VALUES (?1, ?2, ?3, ?4, ?5)
+           ON CONFLICT(recipe_id, ingredient_idx) DO UPDATE SET product_id = excluded.product_id,
+             quantity_milli = excluded.quantity_milli, resolved_at = excluded.resolved_at`,
+        )
+        .bind(row.id, idx, p.id, purchaseQuantityMilli(ing, p), now),
+    ]);
+    await logEvent(c, userId, 'substitution', row.id, { items: 1, ownBrandItems: isOwnBrand(p.name) ? 1 : 0, promoItems: p.discountPercent ? 1 : 0 });
+    return c.json(await recipeDetail(c, userId, row));
   });
 
   app.get('/api/v1/plan', requireSession, async (c) => c.json(await planView(c, c.get('session').userId)));
@@ -666,6 +888,15 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     const userId = c.get('session').userId;
     const p = await planView(c, userId);
     const added = await addToBasket(c, userId, p.items.map((i) => ({ productId: i.productId, quantityMilli: i.quantityMilli })));
-    return c.json({ added, pendingCount: p.pendingCount, totalEstimateKop: p.totalEstimateKop });
+    if (added > 0) {
+      await logEvent(c, userId, 'plan_to_basket', null, {
+        items: added,
+        amountKop: p.totalEstimateKop,
+        ownBrandItems: p.ownBrandCount,
+        promoItems: p.promoCount,
+        savingsKop: p.savingsKop,
+      });
+    }
+    return c.json({ added, pendingCount: p.pendingCount, totalEstimateKop: p.totalEstimateKop, savingsKop: p.savingsKop });
   });
 }

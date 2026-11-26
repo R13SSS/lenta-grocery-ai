@@ -51,6 +51,8 @@ export interface RecipeContext {
   avoidTitles: string[];
   foodNotes: string;
   servings: number;
+  /** Products currently on a strong promotion at the user's Lenta store (names only — never prices). */
+  promoProducts?: string[];
   count: number;
 }
 
@@ -181,6 +183,9 @@ export function buildPrompt(ctx: RecipeContext): { system: string; user: string 
     'Не используй готовые блюда и полуфабрикаты как основу (пицца, пельмени, блины, наггетсы, готовые салаты).',
     ctx.frequentProducts.length
       ? `Для справки, пользователь часто покупает: ${ctx.frequentProducts.join(', ')}. Это лишь подсказка о вкусах: блюдо не обязано их содержать, готовые продукты из этого списка не используй.`
+      : '',
+    ctx.promoProducts?.length
+      ? `Сейчас в Ленте по акции: ${ctx.promoProducts.join(', ')}. Хотя бы в одном рецепте используй 1–3 из этих продуктов, если они подходят к блюду.`
       : '',
     ctx.liked.length ? `Понравились блюда: ${ctx.liked.join('; ')}. Предлагай похожее по духу, но не повторяй.` : '',
     ctx.disliked.length ? `Не понравились: ${ctx.disliked.join('; ')}. Избегай похожего.` : '',
@@ -395,8 +400,8 @@ export async function generateDishImage(
   try {
     const form = new FormData();
     form.append('prompt', prompt);
-    form.append('width', '1024');
-    form.append('height', '768');
+    form.append('width', '768');
+    form.append('height', '576');
     // FormData has no public serialized body/boundary: let Response encode it (pattern from Cloudflare's docs).
     const encoded = new Response(form);
     const res = await ai.run(IMAGE_MODEL, { multipart: { body: encoded.body, contentType: encoded.headers.get('content-type') ?? '' } });

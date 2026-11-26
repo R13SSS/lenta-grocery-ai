@@ -120,28 +120,39 @@ export function registerBudgetRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     return c.json(await budgetView(c, userId, scope === 'default' ? undefined : (scope as string)));
   });
 
-  app.get('/api/v1/preferences', requireSession, async (c) => {
-    const row = await c.env.DB.prepare('SELECT food_notes, servings FROM user_preferences WHERE user_id = ?1')
+  const readPrefs = async (c: AppContext) => {
+    const row = await c.env.DB.prepare('SELECT food_notes, servings, presentation_mode FROM user_preferences WHERE user_id = ?1')
       .bind(c.get('session').userId)
-      .first<{ food_notes: string; servings: number }>();
-    return c.json({ foodNotes: row?.food_notes ?? '', servings: row?.servings ?? 2 });
-  });
+      .first<{ food_notes: string; servings: number; presentation_mode: number }>();
+    return { foodNotes: row?.food_notes ?? '', servings: row?.servings ?? 2, presentationMode: row?.presentation_mode === 1 };
+  };
 
+  app.get('/api/v1/preferences', requireSession, async (c) => c.json(await readPrefs(c)));
+
+  /** Partial update: { foodNotes?, servings?, presentationMode? } (presentation mode hides technical notes for demos). */
   app.put('/api/v1/preferences', requireSession, async (c) => {
     const parsed = await readJsonBody(c);
     if (!parsed.ok) return parsed.res;
     const b = parsed.body;
-    const notes = isRecord(b) ? b['foodNotes'] : undefined;
-    const servings = isRecord(b) ? b['servings'] : undefined;
-    if (typeof notes !== 'string' || notes.length > 500 || typeof servings !== 'number' || !Number.isInteger(servings) || servings < 1 || servings > 12) {
+    if (!isRecord(b)) return c.json({ error: 'invalid_request' }, 400);
+    const cur = await readPrefs(c);
+    const notes = 'foodNotes' in b ? b['foodNotes'] : cur.foodNotes;
+    const servings = 'servings' in b ? b['servings'] : cur.servings;
+    const pres = 'presentationMode' in b ? b['presentationMode'] : cur.presentationMode;
+    if (
+      typeof notes !== 'string' || notes.length > 500 ||
+      typeof servings !== 'number' || !Number.isInteger(servings) || servings < 1 || servings > 12 ||
+      typeof pres !== 'boolean'
+    ) {
       return c.json({ error: 'invalid_request' }, 400);
     }
     await c.env.DB.prepare(
-      `INSERT INTO user_preferences (user_id, food_notes, servings, updated_at) VALUES (?1, ?2, ?3, ?4)
-       ON CONFLICT(user_id) DO UPDATE SET food_notes = excluded.food_notes, servings = excluded.servings, updated_at = excluded.updated_at`,
+      `INSERT INTO user_preferences (user_id, food_notes, servings, presentation_mode, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
+       ON CONFLICT(user_id) DO UPDATE SET food_notes = excluded.food_notes, servings = excluded.servings,
+         presentation_mode = excluded.presentation_mode, updated_at = excluded.updated_at`,
     )
-      .bind(c.get('session').userId, notes.trim(), servings, nowIso())
+      .bind(c.get('session').userId, notes.trim(), servings, pres ? 1 : 0, nowIso())
       .run();
-    return c.json({ foodNotes: notes.trim(), servings });
+    return c.json({ foodNotes: notes.trim(), servings, presentationMode: pres });
   });
 }

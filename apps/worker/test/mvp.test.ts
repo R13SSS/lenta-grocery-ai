@@ -5,20 +5,23 @@ import { mulDivHalfUp } from '../src/budget.js';
 import { AI_DAILY_CALL_LIMIT, AI_DAILY_IMAGE_LIMIT, aiProvider, mergedQuantityMilli, pickProduct } from '../src/recipes.js';
 import { IMAGE_MODEL, imagePrompt } from '../src/ai-recipes.js';
 import { mapProduct, type CatalogProduct } from '../src/lenta-catalog.js';
+import { isOwnBrand, selectPromos, shortName } from '../src/promo.js';
+import { discountOf, lineSavingsKop } from '../src/recipes.js';
 
 const BASE = 'https://lga.example';
 const PASSWORD = 'test-owner-password-0123456789';
 const CDN = 'https://cdn.api.lenta.com/resample/webp';
 
-function rawItem(o: { id: number; name: string; price: number; weight?: boolean; gross?: number; pkg?: string; count?: number }) {
+function rawItem(o: { id: number; name: string; price: number; regular?: number; weight?: boolean; gross?: number; pkg?: string; count?: number; categoryId?: number }) {
+  const reg = o.regular ?? o.price;
   return {
-    categoryId: 3,
+    categoryId: o.categoryId ?? 3,
     count: o.count ?? 10,
     id: o.id,
     images: [{ id: o.id, pathPreview: `${CDN}/250x250/photo/${o.id}/a.png`, pathMedium: `${CDN}/500x500/photo/${o.id}/a.png`, position: 1 }],
     isWeight: o.weight ?? false,
     name: o.name,
-    prices: { cost: o.price, costRegular: o.price, discount: 0, discountPercentage: 0, isLoyaltyCardPrice: false, isPromoactionPrice: false, price: o.price, priceRegular: o.price },
+    prices: { cost: o.price, costRegular: reg, discount: reg - o.price, discountPercentage: reg > o.price ? Math.trunc(((reg - o.price) * 100) / reg) : 0, isLoyaltyCardPrice: false, isPromoactionPrice: reg > o.price, price: o.price, priceRegular: reg },
     slug: 'x',
     storeId: 10,
     weight: { gross: o.gross ?? 500, net: 0, package: o.pkg ?? '' },
@@ -35,7 +38,18 @@ const SEARCH: Record<string, unknown[]> = {
   'сливки': [CREAM],
   'лук репчатый': [ONION],
   'соль': [rawItem({ id: 1005, name: 'Соль поваренная пищевая йодированная, 1кг', price: 2999, pkg: '1кг' })],
+  'сметана': [
+    rawItem({ id: 3001, name: 'Сметана ПРОСТОКВАШИНО 20%, 300г', price: 12999, pkg: '300г' }),
+    rawItem({ id: 3002, name: 'Сметана ЛЕНТА 20%, 300г', price: 10999, regular: 13999, pkg: '300г' }),
+    rawItem({ id: 3003, name: 'Сметана ВКУСНОТЕЕВО 20%, 300г', price: 9999, pkg: '300г' }),
+  ],
 };
+
+const PORK_PROMO = rawItem({ id: 2001, name: 'Шея свиная бескостная ЛЕНТА FRESH, весовая', price: 39999, regular: 66999, weight: true, gross: 900, categoryId: 136 });
+const CATEGORY: Record<string, unknown[]> = {
+  '136': [PORK_PROMO, rawItem({ id: 2002, name: 'Фарш говяжий, 400г', price: 29999, regular: 31999, categoryId: 136 })],
+};
+// Own brand vs national brand for the same ingredient; cheaper national brand is an alternative.
 
 const RECIPE_A = {
   title: 'Курица со сливками и рисом',
@@ -90,12 +104,21 @@ beforeEach(async () => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     if (url.hostname !== 'integration.api.lenta.com') return new Response('nope', { status: 599 });
     if (url.pathname === '/catalog/v1/items') {
-      const items = SEARCH[url.searchParams.get('query') ?? ''] ?? [];
+      const cat = url.searchParams.get('categoryId');
+      const items = cat ? (CATEGORY[cat] ?? []) : (SEARCH[url.searchParams.get('query') ?? ''] ?? []);
       return Response.json({ items, total: items.length });
+    }
+    const one = /^\/catalog\/v1\/items\/(\d+)$/.exec(url.pathname);
+    if (one) {
+      const all = [...Object.values(SEARCH).flat(), ...Object.values(CATEGORY).flat()] as { id: number }[];
+      const hit = all.find((x) => String(x.id) === one[1]);
+      return hit ? Response.json(hit) : new Response('{}', { status: 404 });
     }
     return new Response('?', { status: 404 });
   });
   await env.DB.batch([
+    env.DB.prepare('DELETE FROM events'),
+    env.DB.prepare('DELETE FROM promo_snapshots'),
     env.DB.prepare('DELETE FROM recipe_images'),
     env.DB.prepare('DELETE FROM recipe_products'),
     env.DB.prepare('DELETE FROM recipes'),
@@ -172,6 +195,23 @@ describe('pure helpers', () => {
     ];
     expect(mergedQuantityMilli({ ings, summedMilli: 2000, product: rice })).toBe(1000); // 850 g → one pack, not two
   });
+  it('own brands, discounts and savings are computed deterministically', () => {
+    expect(isOwnBrand('Шея свиная бескостная ЛЕНТА FRESH, весовая')).toBe(true);
+    expect(isOwnBrand('Яйцо куриное 365 ДНЕЙ СО, 10шт')).toBe(true);
+    expect(isOwnBrand('Молоко ПРОСТОКВАШИНО 2,5%')).toBe(false);
+    expect(isOwnBrand('Лентяйка для пола')).toBe(false);
+    expect(shortName('Шея свиная бескостная ЛЕНТА FRESH, весовая')).toBe('Шея свиная бескостная');
+    expect(discountOf(39999, 66999)).toBe(40);
+    expect(discountOf(100, 100)).toBeNull();
+    expect(lineSavingsKop(39999, 66999, 500)).toBe(13500); // (669.99 − 399.99) × 0.5 kg
+    const promos = selectPromos(new Map([[136, [product(PORK_PROMO), product(CATEGORY['136']![1])]]]));
+    expect(promos.map((p) => [p.shortName, p.discountPercent])).toEqual([['Шея свиная бескостная', 40]]); // 6% is not a real promo
+  });
+
+  it('pickProduct: among equally relevant hits Lenta own brand wins', () => {
+    expect(pickProduct('сметана', SEARCH['сметана']!.map(product))?.id).toBe('3002');
+  });
+
   it('pickProduct prefers a name that shares query stems and skips unrelated hits', () => {
     const items = SEARCH['куриное филе']!.map(product);
     expect(pickProduct('куриное филе', items)?.id).toBe('1001');
@@ -203,10 +243,13 @@ describe('budget and preferences', () => {
 
   it('preferences round-trip with validation', async () => {
     const cookie = await ownerCookie();
-    expect(await (await owner(cookie, '/api/v1/preferences')).json()).toEqual({ foodNotes: '', servings: 2 });
+    expect(await (await owner(cookie, '/api/v1/preferences')).json()).toEqual({ foodNotes: '', servings: 2, presentationMode: false });
     expect((await owner(cookie, '/api/v1/preferences', 'PUT', { foodNotes: 'без грибов', servings: 0 })).status).toBe(400);
     const r = await owner(cookie, '/api/v1/preferences', 'PUT', { foodNotes: '  без грибов ', servings: 3 });
-    expect(await r.json()).toEqual({ foodNotes: 'без грибов', servings: 3 });
+    expect(await r.json()).toEqual({ foodNotes: 'без грибов', servings: 3, presentationMode: false });
+    const p2 = await owner(cookie, '/api/v1/preferences', 'PUT', { presentationMode: true }); // partial update keeps the rest
+    expect(await p2.json()).toEqual({ foodNotes: 'без грибов', servings: 3, presentationMode: true });
+    expect((await owner(cookie, '/api/v1/preferences', 'PUT', { presentationMode: 'yes' })).status).toBe(400);
   });
 
   it('budget endpoints require a session', async () => {
@@ -368,6 +411,58 @@ describe('AI recipes, plan and basket', () => {
     expect(p).toContain('golden rice pilaf');
     expect(p).toMatch(/^Realistic photo of/);
     expect(imagePrompt({ title: 'Плов', photoPrompt: null })).toContain('"Плов"');
+  });
+
+  it('promotions reach the prompt (names only); substitutions; «Для Ленты» metrics from real actions', async () => {
+    const cookie = await ownerCookie();
+    let lastInput = '';
+    vi.mocked(aiProvider.get).mockReturnValue({
+      run: async (m: string, input: Record<string, unknown>) => {
+        if (m === IMAGE_MODEL) return { image: JPEG_B64 };
+        if (JSON.stringify(input).includes('food photographer')) return { response: { photoPrompt: 'x y z' } };
+        lastInput = JSON.stringify(input);
+        return { response: JSON.stringify({ recipes: [{ ...RECIPE_A, ingredients: [...RECIPE_A.ingredients, { name: 'Сметана', amount: 100, unit: 'г', searchQuery: 'сметана', optional: false }] }] }) };
+      },
+    });
+    const gen = (await (await owner(cookie, '/api/v1/recipes/generate', 'POST', {})).json()) as { recipes: { id: number }[] };
+    expect(lastInput).toContain('по акции: Шея свиная бескостная');
+    expect(lastInput).not.toContain('399');
+    const id = gen.recipes[0]!.id;
+    const d = (await (await owner(cookie, `/api/v1/recipes/${id}`)).json()) as {
+      ingredients: { name: string; idx: number; product: { productId: string; isOwnBrand: boolean; discountPercent: number | null } | null; lineSavingsKop: number }[];
+      savingsKop: number; ownBrandCount: number; promoCount: number;
+    };
+    const sour = d.ingredients.find((i) => i.name === 'Сметана')!;
+    expect(sour.product).toMatchObject({ productId: '3002', isOwnBrand: true, discountPercent: 21 });
+    expect(sour.lineSavingsKop).toBe(3000);
+    expect(d).toMatchObject({ savingsKop: 3000, ownBrandCount: 1, promoCount: 1 });
+
+    const alt = (await (await owner(cookie, `/api/v1/recipes/${id}/ingredients/${sour.idx}/alternatives`)).json()) as { options: { productId: string; lineEstimateKop: number; isCurrent: boolean }[] };
+    expect(alt.options.map((o) => o.productId)).toEqual(['3003', '3002', '3001']); // cheapest first
+    expect(alt.options.find((o) => o.isCurrent)?.productId).toBe('3002');
+    let r = await owner(cookie, `/api/v1/recipes/${id}/ingredients/${sour.idx}`, 'PUT', { productId: '3003' });
+    expect(r.status).toBe(200);
+    const d2 = (await r.json()) as { ingredients: { name: string; product: { productId: string } | null }[] };
+    expect(d2.ingredients.find((i) => i.name === 'Сметана')?.product?.productId).toBe('3003');
+    expect((await owner(cookie, `/api/v1/recipes/${id}/ingredients/${sour.idx}`, 'PUT', { productId: '999999' })).status).toBe(409);
+    expect((await owner(cookie, `/api/v1/recipes/${id}/ingredients/${sour.idx}`, 'PUT', { productId: 'x' })).status).toBe(400);
+
+    await owner(cookie, `/api/v1/recipes/${id}`, 'PUT', { status: 'liked' });
+    r = await owner(cookie, `/api/v1/recipes/${id}/to-basket`, 'POST', {});
+    const tb = (await r.json()) as { totalEstimateKop: number };
+    const ins = (await (await owner(cookie, '/api/v1/insights')).json()) as Record<string, unknown>;
+    expect(ins).toMatchObject({
+      recipesGenerated: 1,
+      likes: 1,
+      likeRatePercent: 100,
+      recipesAddedToBasket: 1,
+      recipeToBasketPercent: 100,
+      basketActions: 1,
+      itemsAddedFromRecipes: 4,
+      amountAddedFromRecipesKop: tb.totalEstimateKop,
+      averageRecipeBasketKop: tb.totalEstimateKop,
+      substitutions: 1,
+    });
   });
 
   it('another user cannot see the recipe (ids are scoped to the session user)', async () => {
