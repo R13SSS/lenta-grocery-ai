@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist-types",
+    "rootDir": ".",
+    "lib": ["ES2023"],
+    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"]
+  },
+  "include": ["src", "test"],
+  "references": [
+    { "path": "../../packages/money" },
+    { "path": "../../packages/lenta-time" },
+    { "path": "../../packages/infra-crypto" }
+  ]
+}

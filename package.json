@@ -1,0 +1,30 @@
+{
+  "name": "lenta-grocery-ai",
+  "private": true,
+  "version": "0.3.0",
+  "description": "Personal grocery, receipts and budget platform around Lenta (zero-cost, Cloudflare Workers Free).",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "typecheck": "tsc -b",
+    "lint": "eslint .",
+    "test": "vitest run && npm run test -w @lga/worker",
+    "test:unit": "vitest run",
+    "check:forbidden": "node scripts/check-forbidden.mjs",
+    "ci": "npm run check:forbidden && npm run lint && npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "fast-check": "^4.11.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^4.1.12"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  // Lenta Grocery AI — main Worker (Cloudflare Workers Free). See docs/DEPLOYMENT_GUIDE.md.
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "lga-app",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "../web/public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "lga-db",
+      // Replaced in CI with the real id of `lga-db` (scripts/ci-resolve-d1.mjs). Placeholder for local tests.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../../packages/infra-db/migrations"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "vars": {
+    "APP_VERSION": "dev"
+  }
+}

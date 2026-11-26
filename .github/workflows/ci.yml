@@ -1,0 +1,125 @@
+# CI + deploy for Lenta Grocery AI (Phase 03 Foundation).
+# Zero-cost: GitHub Free included usage only; Cloudflare Workers Free; no paid features.
+name: ci
+
+on:
+  push:
+    branches: [main, 'phase-03/**']
+    paths-ignore: ['docs/**', '**/*.md']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Forbidden patterns (TLS bypass, secrets, money/time anti-patterns)
+        run: npm run check:forbidden
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Unit tests (money, lenta-time, crypto)
+        run: npm run test:unit
+      - name: Worker tests (workerd + local D1 migrations)
+        run: npm test -w @lga/worker
+      - name: Build check and bundle size
+        working-directory: apps/worker
+        run: |
+          npx wrangler deploy --dry-run --outdir dist 2>&1 | tee build.log
+          SIZE=$(cat dist/*.js | gzip -c | wc -c)
+          echo "Worker gzip size: ${SIZE} bytes"
+          test "$SIZE" -lt 1000000
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks (history)
+        run: |
+          docker run --rm -v "$PWD:/repo" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+            ghcr.io/gitleaks/gitleaks:latest git /repo --redact --no-banner
+
+  deploy:
+    needs: [check, secret-scan]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/phase-03/foundation')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Skip when Cloudflare secrets are not configured
+        id: gate
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare secrets missing — deploy skipped (see docs/DEPLOYMENT_GUIDE.md)."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.enabled == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.enabled == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+        if: steps.gate.outputs.enabled == 'true'
+      - name: Resolve (or create) D1 database lga-db
+        if: steps.gate.outputs.enabled == 'true'
+        run: node scripts/ci-resolve-d1.mjs
+      - name: Apply D1 migrations (remote)
+        if: steps.gate.outputs.enabled == 'true'
+        working-directory: apps/worker
+        run: npx wrangler d1 migrations apply lga-db --remote
+      - name: Deploy Worker
+        if: steps.gate.outputs.enabled == 'true'
+        working-directory: apps/worker
+        run: |
+          npx wrangler deploy --var "APP_VERSION:${GITHUB_SHA::7}" 2>&1 | tee deploy.log
+          URL=$(grep -oE 'https://lga-app\.[a-z0-9-]+\.workers\.dev' deploy.log | head -1)
+          echo "WORKER_URL=$URL" >> "$GITHUB_ENV"
+      - name: Set owner password verifier (ADR-022)
+        if: steps.gate.outputs.enabled == 'true'
+        working-directory: apps/worker
+        env:
+          LGA_OWNER_PASSWORD: ${{ secrets.LGA_OWNER_PASSWORD }}
+        run: |
+          if [ -z "$LGA_OWNER_PASSWORD" ]; then
+            echo "LGA_OWNER_PASSWORD not set — login stays disabled (503)."
+            exit 0
+          fi
+          VERIFIER=$(node -e "const p=process.env.LGA_OWNER_PASSWORD; if(p.length<16){console.error('LGA_OWNER_PASSWORD must be at least 16 characters');process.exit(1)} process.stdout.write(require('node:crypto').createHash('sha256').update('lga-owner-password-v1:'+p).digest('hex'))")
+          echo "::add-mask::$VERIFIER"
+          printf '%s' "$VERIFIER" | npx wrangler secret put OWNER_PASSWORD_SHA256
+      - name: Smoke test
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          test -n "$WORKER_URL"
+          for i in 1 2 3 4 5; do
+            BODY=$(curl -fsS "$WORKER_URL/api/v1/health" || true)
+            echo "$BODY" | grep -q '"ok":true' && { echo "health OK: $BODY"; exit 0; }
+            sleep 5
+          done
+          echo "health check failed"; exit 1

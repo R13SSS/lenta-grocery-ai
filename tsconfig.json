@@ -1,0 +1,9 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/money" },
+    { "path": "packages/lenta-time" },
+    { "path": "packages/infra-crypto" },
+    { "path": "apps/worker" }
+  ]
+}

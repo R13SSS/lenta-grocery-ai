@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lenta Grocery AI</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <h1>Lenta Grocery AI</h1>
+    <p class="muted" id="health">Проверка сервиса…</p>
+
+    <section id="login-section" hidden>
+      <form id="login-form" autocomplete="on">
+        <label for="password">Пароль владельца</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required minlength="1" maxlength="256">
+        <button type="submit">Войти</button>
+      </form>
+      <p class="error" id="login-error" hidden></p>
+    </section>
+
+    <section id="me-section" hidden>
+      <p>Вы вошли. Сессия действует до <span id="session-until"></span>.</p>
+      <p class="muted">Это каркас Phase 03: чеки, бюджет и рецепты появятся в следующих фазах.</p>
+      <button id="logout" type="button">Выйти</button>
+    </section>
+  </main>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

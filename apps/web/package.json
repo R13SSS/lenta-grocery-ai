@@ -1,0 +1,6 @@
+{
+  "name": "@lga/web",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Static placeholder UI served by the Worker (public/). React PWA comes in a later phase."
+}
