@@ -59,6 +59,8 @@ const RECIPE_B = {
     { name: 'Куриное филе', amount: 0.5, unit: 'кг', searchQuery: 'куриное филе', optional: false },
     { name: 'Рис', amount: 800, unit: 'г', searchQuery: 'рис', optional: false },
     { name: 'Лук репчатый', amount: 2, unit: 'шт', searchQuery: 'лук репчатый', optional: false },
+    { name: 'Соль', amount: null, unit: 'по вкусу', searchQuery: 'соль', optional: false },
+    { name: 'Укроп', amount: 10, unit: 'г', searchQuery: 'укроп свежий', optional: true },
   ],
 };
 
@@ -127,13 +129,14 @@ describe('pure helpers', () => {
     expect(mulDivHalfUp(0, 30, 1)).toBe(0);
   });
   it('validateRecipe accepts a clean recipe and normalises unit aliases', () => {
-    const r = validateRecipe({ ...RECIPE_A, ingredients: [{ ...RECIPE_A.ingredients[0], unit: 'гр' }, RECIPE_A.ingredients[1]] });
+    const r = validateRecipe({ ...RECIPE_A, ingredients: [{ ...RECIPE_A.ingredients[0], unit: 'гр' }, ...RECIPE_A.ingredients.slice(1)] });
     expect(r?.ingredients[0]?.unit).toBe('г');
   });
   it('validateRecipe rejects prices-free garbage: bad time, unknown unit, missing steps', () => {
     expect(validateRecipe({ ...RECIPE_A, timeMinutes: 2 })).toBeNull();
-    expect(validateRecipe({ ...RECIPE_A, ingredients: [{ ...RECIPE_A.ingredients[0], unit: 'ведро' }, RECIPE_A.ingredients[1]] })).toBeNull();
-    expect(validateRecipe({ ...RECIPE_A, steps: ['one'] })).toBeNull();
+    expect(validateRecipe({ ...RECIPE_A, ingredients: [{ ...RECIPE_A.ingredients[0], unit: 'ведро' }, ...RECIPE_A.ingredients.slice(1)] })).toBeNull();
+    expect(validateRecipe({ ...RECIPE_A, steps: ['one', 'two'] })).toBeNull();
+    expect(validateRecipe({ ...RECIPE_A, ingredients: RECIPE_A.ingredients.slice(0, 3) })).toBeNull(); // too thin
   });
   it('extractJson handles fences and chat-completion shapes', () => {
     expect(extractJson('Вот:\n```json\n{"a":1}\n```')).toEqual({ a: 1 });

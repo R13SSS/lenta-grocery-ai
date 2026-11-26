@@ -18,6 +18,9 @@ const JSON_MODE_MODELS = new Set(['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@
 export const UNITS = ['г', 'кг', 'мл', 'л', 'шт', 'ст.л.', 'ч.л.', 'по вкусу'] as const;
 export type Unit = (typeof UNITS)[number];
 export const DIFFICULTIES = ['легко', 'средне', 'сложно'] as const;
+/** Quality floor: thin "3 products in a pan" answers are rejected, not shown. */
+export const MIN_INGREDIENTS = 5;
+export const MIN_STEPS = 3;
 
 export interface RecipeIngredient {
   name: string;
@@ -80,7 +83,7 @@ export function validateRecipe(raw: unknown): GeneratedRecipe | null {
   const tags = Array.isArray(raw['tags']) ? raw['tags'].map((t) => clean(t, 30)).filter((t): t is string => !!t).slice(0, 6) : [];
 
   const ingRaw = raw['ingredients'];
-  if (!Array.isArray(ingRaw) || ingRaw.length < 2 || ingRaw.length > 20) return null;
+  if (!Array.isArray(ingRaw) || ingRaw.length < MIN_INGREDIENTS || ingRaw.length > 20) return null;
   const ingredients: RecipeIngredient[] = [];
   for (const i of ingRaw) {
     if (!isObj(i)) return null;
@@ -103,7 +106,7 @@ export function validateRecipe(raw: unknown): GeneratedRecipe | null {
     });
   }
   const stepsRaw = raw['steps'];
-  if (!Array.isArray(stepsRaw) || stepsRaw.length < 2 || stepsRaw.length > 15) return null;
+  if (!Array.isArray(stepsRaw) || stepsRaw.length < MIN_STEPS || stepsRaw.length > 15) return null;
   const steps = stepsRaw.map((s) => clean(s, 400));
   if (steps.some((s) => !s)) return null;
 
@@ -174,7 +177,7 @@ export function buildPrompt(ctx: RecipeContext): { system: string; user: string 
     `Количества реалистичные для ${ctx.servings} порц. (например, 150–200 г мяса или рыбы и 60–80 г крупы или макарон на порцию).`,
     'Не используй готовые блюда и полуфабрикаты как основу (пицца, пельмени, блины, наггетсы, готовые салаты).',
     ctx.frequentProducts.length
-      ? `Пользователь часто покупает: ${ctx.frequentProducts.join(', ')}. Используй подходящие из них, где это естественно, но не подстраивай блюдо под случайные продукты.`
+      ? `Для справки, пользователь часто покупает: ${ctx.frequentProducts.join(', ')}. Это лишь подсказка о вкусах: блюдо не обязано их содержать, готовые продукты из этого списка не используй.`
       : '',
     ctx.liked.length ? `Понравились блюда: ${ctx.liked.join('; ')}. Предлагай похожее по духу, но не повторяй.` : '',
     ctx.disliked.length ? `Не понравились: ${ctx.disliked.join('; ')}. Избегай похожего.` : '',
@@ -208,6 +211,7 @@ export const RECIPES_JSON_SCHEMA = {
           tags: { type: 'array', items: { type: 'string' } },
           ingredients: {
             type: 'array',
+            minItems: MIN_INGREDIENTS,
             items: {
               type: 'object',
               properties: {
@@ -220,7 +224,7 @@ export const RECIPES_JSON_SCHEMA = {
               required: ['name', 'amount', 'unit', 'searchQuery', 'optional'],
             },
           },
-          steps: { type: 'array', items: { type: 'string' } },
+          steps: { type: 'array', minItems: 4, items: { type: 'string' } },
         },
         required: ['title', 'summary', 'timeMinutes', 'servings', 'difficulty', 'tags', 'ingredients', 'steps'],
       },
