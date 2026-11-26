@@ -394,11 +394,11 @@ async function insertRecipes(c: AppContext, userId: number, model: string, list:
   return res.map((r) => (r.results[0] as { id: number }).id);
 }
 
-/** Creates the dish photo once (daily cap reserved first). Returns false when it cannot be made now. */
-async function ensureImage(c: AppContext, row: Pick<RecipeRow, 'id' | 'title' | 'photo_prompt'>): Promise<boolean> {
+/** Creates the dish photo once (daily cap reserved first). Returns true, or the reason it cannot be made now. */
+async function ensureImage(c: AppContext, row: Pick<RecipeRow, 'id' | 'title' | 'photo_prompt'>): Promise<true | string> {
   const db = c.env.DB;
   const ai = aiProvider.get(c);
-  if (!ai) return false;
+  if (!ai) return 'ai_not_configured';
   if (await db.prepare('SELECT 1 AS x FROM recipe_images WHERE recipe_id = ?1').bind(row.id).first()) return true;
   const day = nowIso().slice(0, 10);
   const reserved = await db
@@ -408,7 +408,7 @@ async function ensureImage(c: AppContext, row: Pick<RecipeRow, 'id' | 'title' | 
     )
     .bind(day, AI_DAILY_IMAGE_LIMIT)
     .first();
-  if (!reserved) return false;
+  if (!reserved) return 'daily_image_limit';
   const t0 = Date.now();
   try {
     const b64 = await generateDishImage(ai, imagePrompt({ title: row.title, photoPrompt: row.photo_prompt }), row.id % 1_000_000);
@@ -419,8 +419,9 @@ async function ensureImage(c: AppContext, row: Pick<RecipeRow, 'id' | 'title' | 
     console.log('recipes.image', { recipeId: row.id, ms: Date.now() - t0, b64Chars: b64.length });
     return true;
   } catch (e) {
-    console.warn('recipes.image failed', { recipeId: row.id, ms: Date.now() - t0, error: e instanceof Error ? e.message.slice(0, 200) : 'error' });
-    return false;
+    const reason = e instanceof Error ? e.message.slice(0, 200) : 'error';
+    console.warn('recipes.image failed', { recipeId: row.id, ms: Date.now() - t0, error: reason });
+    return `generation_failed: ${reason}`;
   }
 }
 
@@ -517,7 +518,10 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     const userId = c.get('session').userId;
     const row = await loadRecipe(c, userId, c.req.param('id') ?? '');
     if (!row) return c.json({ error: 'not_found' }, 404);
-    if (row.has_photo !== 1 && !(await ensureImage(c, row))) return c.json({ error: 'no_image' }, 404);
+    if (row.has_photo !== 1) {
+      const made = await ensureImage(c, row);
+      if (made !== true) return c.json({ error: 'no_image', reason: made }, 404);
+    }
     const img = await c.env.DB.prepare('SELECT mime, data_b64 FROM recipe_images WHERE recipe_id = ?1').bind(row.id).first<{ mime: string; data_b64: string }>();
     if (!img) return c.json({ error: 'no_image' }, 404);
     return new Response(base64Bytes(img.data_b64), {
