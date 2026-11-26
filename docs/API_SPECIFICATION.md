@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | v1 (Phase 04) |
+| Version | v1 (Phase 04 + MVP) |
 | Base | `https://lga-app.roflicht.workers.dev/api/v1` |
 | Format | JSON; money = **integer kopecks** (`…Kop`), quantities = integer thousandths (`quantityMilli`), timestamps = ISO-8601 UTC |
 | Errors | `{ "error": "<code>" }` with HTTP status |
