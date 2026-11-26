@@ -23,10 +23,10 @@ any failure ──────────────────────�
 ```
 
 ### `GET /ingest/config`
-`200 { windowStart, windowEnd, listPageSize: 20, detailsBatchSize: 10, firstSync }` — first sync looks back 400 days, later syncs 45 days (Moscow dates).
+`200 { windowStart, windowEnd, listPageSize: 20, detailsBatchSize: 10, firstSync }` — looks back 400 days until one 400-day sync has finished with `status: ok` (`sync_state.full_sync_completed_at`), then 45 days (Moscow dates). A failed first sync therefore never leaves old receipts behind.
 
 ### `POST /ingest/list`
-Request: `{ clientVersion, windowStart, windowEnd, sessionTokenPresent: boolean, items: [<Lenta OrderList item, verbatim>] }` (≤ 1000 items, body ≤ 1 MB).
+Request: `{ clientVersion, windowStart, windowEnd, sessionTokenPresent: boolean, items: [<Lenta OrderList item, verbatim>], clientContext?: "app"|"shortcuts"|"widget"|"other", diag?: string }` (≤ 1000 items, body ≤ 1 MB). `diag` ≤ 300 chars of `[A-Za-z0-9_.,:;=+- ]` — the script sends cookie **names** and the Lenta access-token expiry in minutes, never values; stored in `ingest_runs.diag` for troubleshooting.
 
 Response: `200 { runId, reauthRequired, need: [<Lenta Id>], detailsBatchSize }` or `{ runId, reauthRequired: true, reason: "NO_SESSION_TOKEN" | "EMPTY_LIST_WITH_KNOWN_RECEIPTS", need: [] }`.
 
@@ -42,7 +42,7 @@ Idempotent: re-sending a stored receipt → `unchanged`; concurrent duplicates i
 ### `POST /ingest/finish`
 Request: `{ runId?, status: "ok" | "error" | "reauth_required", errorCode?: /[A-Z0-9_]{1,40}/, message?, clientVersion? }`. Without `runId` a run is created and closed (failure before `list`). Updates `sync_state`.
 
-Client error codes used by `lga-sync.js` 1.0.0: `LENTA_UNREACHABLE`, `LENTA_LOAD_TIMEOUT`, `LENTA_PAGE_ERROR`, `LENTA_HTTP_<n>`, `LENTA_DETAILS_HTTP_<n>`, `APP_HTTP_<n>`, `SCRIPT_ERROR`.
+Client error codes used by `lga-sync.js` (1.1.0 retries Lenta 5xx on details up to 3 times and updates itself from `/lga-sync.js` when a newer `VERSION` is published): `LENTA_UNREACHABLE`, `LENTA_LOAD_TIMEOUT`, `LENTA_PAGE_ERROR`, `LENTA_HTTP_<n>`, `LENTA_DETAILS_HTTP_<n>`, `APP_HTTP_<n>`, `SCRIPT_ERROR`.
 
 ### Parse failure codes (`@lga/lenta-receipts`)
 `SHAPE`, `ID`, `MONEY`, `QUANTITY`, `TIME`, `NEGATIVE` (refunds — not modelled yet), `EMPTY`, `SUM_MISMATCH` (Σ lines ≠ PaySum), `LIST_DETAIL_MISMATCH`, `FLAG`, `LIMIT`.

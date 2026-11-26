@@ -83,7 +83,7 @@ beforeEach(async () => {
     env.DB.prepare('DELETE FROM ingest_runs'),
     env.DB.prepare('DELETE FROM ingest_tokens'),
     env.DB.prepare(
-      "UPDATE sync_state SET last_attempt_at = NULL, last_success_at = NULL, last_status = NULL, last_error_code = NULL, reauth_required = 0, consecutive_failures = 0, last_client_version = NULL",
+      "UPDATE sync_state SET last_attempt_at = NULL, last_success_at = NULL, last_status = NULL, last_error_code = NULL, reauth_required = 0, consecutive_failures = 0, last_client_version = NULL, full_sync_completed_at = NULL",
     ),
     env.DB.prepare('DELETE FROM sessions'),
     env.DB.prepare('DELETE FROM auth_failures'),
@@ -331,6 +331,53 @@ describe('sync health (R36, watchdog)', () => {
     expect((await phone(token, '/api/v1/ingest/details', { runId: l.runId, receipts: eleven })).status).toBe(400);
     expect((await phone(other.token, '/api/v1/ingest/details', { runId: l.runId, receipts: [{}] })).status).toBe(404);
     expect((await phone(token, '/api/v1/ingest/details', { runId: 999999, receipts: [{}] })).status).toBe(404);
+  });
+});
+
+describe('full-history backfill and phone diagnostics', () => {
+  it('keeps the long window until a long-window sync finishes cleanly', async () => {
+    const { token } = await newToken(await ownerCookie());
+    const cfg = async () => (await (await phone(token, '/api/v1/ingest/config')).json()) as { firstSync: boolean; windowStart: string; windowEnd: string };
+
+    const c1 = await cfg();
+    expect(c1.firstSync).toBe(true);
+    // A failed long run (Lenta 500 on some details) does not complete the backfill.
+    const a = await list(token, [PIECES], { windowStart: c1.windowStart, windowEnd: c1.windowEnd });
+    await send(token, a.runId, [PIECES]);
+    await finish(token, { runId: a.runId, status: 'error', errorCode: 'LENTA_DETAILS_HTTP_500' });
+    expect((await cfg()).firstSync).toBe(true);
+
+    // A clean short-window run does not complete it either.
+    const b = await list(token, [PIECES]);
+    await finish(token, { runId: b.runId, status: 'ok' });
+    expect((await cfg()).firstSync).toBe(true);
+
+    // A clean long-window run does; later syncs use the regular 45-day window.
+    const c = await list(token, [PIECES, WEIGHED], { windowStart: c1.windowStart, windowEnd: c1.windowEnd });
+    expect(c.need).toEqual([WEIGHED.id]);
+    await send(token, c.runId, [WEIGHED]);
+    await finish(token, { runId: c.runId, status: 'ok' });
+    const c2 = await cfg();
+    expect(c2.firstSync).toBe(false);
+    expect(c2.windowStart > c1.windowStart).toBe(true);
+  });
+
+  it('stores run context and sanitized diagnostics; rejects anything that is not plain technical text', async () => {
+    const cookie = await ownerCookie();
+    const { token } = await newToken(cookie);
+    const l = await list(token, [], {
+      sessionTokenPresent: false,
+      clientContext: 'shortcuts',
+      diag: 'ck=PassportExpiresIn,UserSessionId,Utk_DvcGuid;pexp=-35;ver=1.1.0',
+    });
+    expect(l.reauthRequired).toBe(true);
+    const run = await env.DB.prepare('SELECT client_context, diag FROM ingest_runs WHERE id = ?1').bind(l.runId).first();
+    expect(run).toEqual({ client_context: 'shortcuts', diag: 'ck=PassportExpiresIn,UserSessionId,Utk_DvcGuid;pexp=-35;ver=1.1.0' });
+    const bad = (extra: Record<string, unknown>) =>
+      phone(token, '/api/v1/ingest/list', { clientVersion: '1.1.0', ...WINDOW, sessionTokenPresent: true, items: [], ...extra });
+    expect((await bad({ clientContext: 'evil' })).status).toBe(400);
+    expect((await bad({ diag: '<script>' })).status).toBe(400);
+    expect((await bad({ diag: 'x'.repeat(301) })).status).toBe(400);
   });
 });
 

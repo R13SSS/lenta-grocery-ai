@@ -27,12 +27,17 @@ export const INGEST_TOKEN_PREFIX = 'lgai_';
 const INGEST_TOKEN_RE = /^Bearer (lgai_[A-Za-z0-9_-]{43})$/;
 const CLIENT_VERSION_RE = /^[0-9A-Za-z.+-]{1,20}$/;
 const ERROR_CODE_RE = /^[A-Z0-9_]{1,40}$/;
+const CLIENT_CONTEXT_RE = /^(app|shortcuts|widget|other)$/;
+/** Phone diagnostics: technical tokens only (cookie names, flags, numbers); never cookie values. */
+const DIAG_RE = /^[A-Za-z0-9_.,:;=+\- ]{0,300}$/;
 export const MAX_LIST_ITEMS = 1000;
 /** D1 on Workers Free allows 50 queries per invocation (a batch counts as one): ≤ 1 batch per receipt. */
 export const MAX_DETAILS_PER_CALL = 10;
 export const DETAILS_BATCH_SIZE = 10;
 /** First sync looks back this far; later syncs re-list this many days (late corrections, gaps). */
 export const FIRST_SYNC_DAYS = 400;
+/** A run whose window spans at least this many days counts as a completed full-history sync. */
+const FULL_SYNC_MIN_SPAN_DAYS = FIRST_SYNC_DAYS - 2;
 export const REGULAR_SYNC_DAYS = 45;
 const LAST_USED_UPDATE_MS = 10 * 60_000;
 
@@ -155,16 +160,19 @@ export function registerIngestRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     const p = c.get('ingest');
     const tz = await userTimeZone(c, p.userId);
     const now = Date.now();
-    const any = await c.env.DB.prepare("SELECT 1 AS x FROM receipts WHERE user_id = ?1 AND source = 'lenta' LIMIT 1")
+    // Until one long-window sync has finished cleanly, keep listing the long window: receipts that a
+    // failed first sync missed (e.g. Lenta HTTP 500 on details) are older than the regular window.
+    const st = await c.env.DB.prepare('SELECT full_sync_completed_at FROM sync_state WHERE user_id = ?1')
       .bind(p.userId)
-      .first<{ x: number }>();
-    const days = any ? REGULAR_SYNC_DAYS : FIRST_SYNC_DAYS;
+      .first<{ full_sync_completed_at: string | null }>();
+    const full = !!st?.full_sync_completed_at;
+    const days = full ? REGULAR_SYNC_DAYS : FIRST_SYNC_DAYS;
     return c.json({
       windowStart: localDateOf(now - days * 86_400_000, tz),
       windowEnd: localDateOf(now + 86_400_000, tz),
       listPageSize: 20,
       detailsBatchSize: DETAILS_BATCH_SIZE,
-      firstSync: !any,
+      firstSync: !full,
     });
   });
 
@@ -180,7 +188,9 @@ export function registerIngestRoutes(app: Hono<AppEnv>, requireSession: Middlewa
       !isIsoDate(b['windowEnd']) ||
       b['windowStart'] > b['windowEnd'] ||
       typeof b['sessionTokenPresent'] !== 'boolean' ||
-      !Array.isArray(b['items'])
+      !Array.isArray(b['items']) ||
+      (b['clientContext'] !== undefined && (typeof b['clientContext'] !== 'string' || !CLIENT_CONTEXT_RE.test(b['clientContext']))) ||
+      (b['diag'] !== undefined && (typeof b['diag'] !== 'string' || !DIAG_RE.test(b['diag'])))
     ) {
       return c.json({ error: 'invalid_request' }, 400);
     }
@@ -192,10 +202,21 @@ export function registerIngestRoutes(app: Hono<AppEnv>, requireSession: Middlewa
 
     const run = await db
       .prepare(
-        `INSERT INTO ingest_runs (user_id, token_id, client_version, started_at, status, window_start, window_end, listed)
-         VALUES (?1, ?2, ?3, ?4, 'running', ?5, ?6, ?7) RETURNING id`,
+        `INSERT INTO ingest_runs (user_id, token_id, client_version, started_at, status, window_start, window_end, listed,
+           client_context, diag)
+         VALUES (?1, ?2, ?3, ?4, 'running', ?5, ?6, ?7, ?8, ?9) RETURNING id`,
       )
-      .bind(p.userId, p.tokenId, b['clientVersion'], now, b['windowStart'], b['windowEnd'], items.length)
+      .bind(
+        p.userId,
+        p.tokenId,
+        b['clientVersion'],
+        now,
+        b['windowStart'],
+        b['windowEnd'],
+        items.length,
+        (b['clientContext'] as string | undefined) ?? null,
+        (b['diag'] as string | undefined) || null,
+      )
       .first<{ id: number }>();
     const runId = run!.id;
     await db
@@ -414,9 +435,13 @@ export function registerIngestRoutes(app: Hono<AppEnv>, requireSession: Middlewa
         db
           .prepare(
             `UPDATE sync_state SET last_status = 'ok', last_success_at = ?2, last_attempt_at = ?2, reauth_required = 0,
-               consecutive_failures = 0, last_error_code = NULL WHERE user_id = ?1`,
+               consecutive_failures = 0, last_error_code = NULL,
+               full_sync_completed_at = COALESCE(full_sync_completed_at, (
+                 SELECT ?2 FROM ingest_runs WHERE id = ?3
+                 AND julianday(window_end) - julianday(window_start) >= ?4))
+             WHERE user_id = ?1`,
           )
-          .bind(p.userId, now),
+          .bind(p.userId, now, runId, FULL_SYNC_MIN_SPAN_DAYS),
       );
     } else {
       stmts.push(

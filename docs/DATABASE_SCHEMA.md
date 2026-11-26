@@ -4,7 +4,7 @@
 |---|---|
 | Engine | Cloudflare D1 (SQLite), database `lga-db` |
 | Migrations | `packages/infra-db/migrations/*.sql`, applied by CI (`wrangler d1 migrations apply lga-db --remote`) and in tests (`applyD1Migrations`) |
-| Schema version | 3 (`app_meta.schema_version`) |
+| Schema version | 4 (`app_meta.schema_version`) |
 
 ## Rules
 
@@ -38,6 +38,10 @@
 | `receipt_conflicts` | `UNIQUE(user_id, source_receipt_id, incoming_fingerprint)` | Same Lenta id, different content; original kept |
 | `receipt_parse_failures` | `PK(user_id, source_receipt_id)`, `code`, `message`, `parser_version`, `attempts` | Excluded from totals; cleared when a later sync imports the receipt |
 | `sync_state` | `user_id PK`, `last_attempt_at`, `last_success_at`, `last_status`, `last_error_code`, `reauth_required 0/1`, `consecutive_failures`, `last_client_version` | Single row for the owner |
+
+## Migration 0004_sync_diagnostics
+
+`ingest_runs.client_context` (`app`/`shortcuts`/`widget`/`other`), `ingest_runs.diag` (≤ 300 chars, cookie names and flags only), `sync_state.full_sync_completed_at` (set by the first clean 400-day sync).
 
 Money invariant enforced before insert: Σ `position_value_kop` = `pay_sum_kop` for every receipt.
 

@@ -1,4 +1,4 @@
-// Lenta Sync — загрузка чеков Ленты в Lenta Grocery AI (Scriptable, iPhone). Версия 1.0.0
+// Lenta Sync — загрузка чеков Ленты в Lenta Grocery AI (Scriptable, iPhone). Версия 1.1.0
 //
 // Как это работает (ADR-021):
 //  1. Скрипт без окна открывает лёгкую страницу lenta.com/robots.txt в WebView — с вашими cookie Ленты,
@@ -9,8 +9,10 @@
 //
 // Настройка: в приложении «Профиль → Подключить iPhone» → скопировать код → запустить этот скрипт.
 // Запуск по расписанию: «Команды» → «Автоматизация» → «Время суток» → «Запустить скрипт: Lenta Sync».
+// Обновления: при каждом запуске скрипт сверяет версию с приложением и при необходимости
+// заменяет сам себя новой версией (код берётся только с адреса вашего приложения).
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const SETUP_KEY = "lga.sync.setup";
 const NOTIFY_KEY = "lga.sync.lastNotify";
 const LOG_NAME = "lga-sync-log.jsonl";
@@ -104,6 +106,10 @@ function pageScript(body) {
       ck = readCk();
     }
     out.session = !!ck.Utk_SessionToken;
+    // Диагностика: только ИМЕНА cookie и срок доступа Ленты в минутах — без значений.
+    const pe = Number(ck.PassportExpiresIn);
+    out.diag = "ck=" + Object.keys(ck).filter((n) => /^[A-Za-z0-9_]{1,40}$/.test(n)).sort().join(",").slice(0, 200) +
+      ";pexp=" + (pe > 1e12 ? Math.trunc((pe - Date.now()) / 60000) : "na");
     const H = {
       "Accept": "application/json",
       "SessionToken": ck.Utk_SessionToken || "",
@@ -145,10 +151,18 @@ function detailsScript(ids) {
   return pageScript(`
     out.details = [];
     for (const id of ${JSON.stringify(ids)}) {
-      const r = await fetch("/api-gateway/v1/purchases/details?id=" + encodeURIComponent(id), { credentials: "include", headers: H });
-      let body = null;
-      if (r.status === 200) { try { body = await r.json(); } catch (e) {} }
-      out.details.push({ id: id, status: r.status, body: body });
+      let status = 0, body = null;
+      // Лента иногда отвечает 500 на отдельные чеки: до 3 попыток с паузой.
+      for (const wait of [0, 1500, 4000]) {
+        if (wait) await new Promise((res) => setTimeout(res, wait));
+        try {
+          const r = await fetch("/api-gateway/v1/purchases/details?id=" + encodeURIComponent(id), { credentials: "include", headers: H });
+          status = r.status;
+          if (r.status === 200) { try { body = await r.json(); } catch (e) { status = -1; } }
+        } catch (e) { status = 0; }
+        if (body || (status >= 400 && status < 500)) break;
+      }
+      out.details.push({ id: id, status: status, body: body });
       await new Promise((res) => setTimeout(res, 150));
     }`);
 }
@@ -178,6 +192,7 @@ async function sync(setup) {
 
     const listed = await runInPage(wv, listScript(cfg.windowStart, cfg.windowEnd, cfg.listPageSize || 20), 90000);
     res.session = listed.session;
+    res.diag = listed.diag;
     if (listed.session && listed.status !== 200) throw new SyncError("LENTA_HTTP_" + listed.status);
     res.listed = listed.items.length;
 
@@ -187,6 +202,8 @@ async function sync(setup) {
       windowEnd: cfg.windowEnd,
       sessionTokenPresent: !!listed.session,
       items: listed.items,
+      clientContext: runContext(),
+      diag: ((listed.diag || "") + ";ver=" + VERSION).replace(/[^A-Za-z0-9_.,:;=+\- ]/g, "").slice(0, 300),
     });
     runId = l.runId;
     if (l.reauthRequired) {
@@ -239,12 +256,54 @@ async function sync(setup) {
   }
 }
 
+// ---------- самообновление ----------
+function newer(a, b) {
+  const x = a.split(".").map(Number), y = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+
+async function selfUpdate(setup) {
+  try {
+    const r = new Request(setup.u + "/lga-sync.js");
+    r.timeoutInterval = 15;
+    const code = await r.loadString();
+    if (!r.response || r.response.statusCode !== 200) return null;
+    const m = /const VERSION = "(\d+\.\d+\.\d+)";/.exec(code);
+    if (!m || !code.startsWith("// Lenta Sync") || code.length < 5000 || !newer(m[1], VERSION)) return null;
+    const path = module.filename;
+    const icloud = FileManager.iCloud();
+    const fm = icloud.isFileStoredIniCloud(path) ? icloud : FileManager.local();
+    fm.writeString(path, code);
+    appendLog({ t: new Date().toISOString(), v: VERSION, ctx: runContext(), status: "updated", to: m[1] });
+    return m[1];
+  } catch {
+    return null;
+  }
+}
+
 // ---------- вход в Ленту (вручную, вы вводите номер и SMS сами) ----------
-async function lentaLogin() {
+async function hasLentaSession() {
+  const wv = new WebView();
+  try {
+    await withTimeout(wv.loadURL(LIGHT_URL), 20000, "load");
+    const v = await withTimeout(wv.evaluateJavaScript("document.cookie.indexOf('Utk_SessionToken=') >= 0 ? 'yes' : 'no'", false), 5000, "check");
+    return v === "yes";
+  } catch {
+    return false;
+  }
+}
+
+async function lentaLogin(setup) {
   const wv = new WebView();
   await wv.loadURL(HOME_URL);
   await wv.present(true);
-  await info("Готово", "Если вы вошли в личный кабинет Ленты, нажмите «Синхронизировать».");
+  if (await hasLentaSession()) {
+    const r = await sync(setup);
+    await info(r.status === "ok" ? "Вход выполнен" : "Вход выполнен, но синхронизация не удалась", describe(r));
+  } else {
+    await info("Вход не найден", "Похоже, вход в Ленту не завершён. Откройте «Войти в Ленту» ещё раз и войдите по номеру телефона.");
+  }
 }
 
 // ---------- журнал и уведомления ----------
@@ -304,6 +363,7 @@ function describe(r) {
 // ---------- точка входа ----------
 async function main() {
   let setup = loadSetup();
+  if (setup) await selfUpdate(setup); // новая версия начнёт работать со следующего запуска
   if (!config.runsInApp) {
     if (!setup) {
       await notifyOnce("Lenta Sync не настроен", "Откройте скрипт Lenta Sync и вставьте код подключения из приложения.");
@@ -331,9 +391,18 @@ async function main() {
   const c = await a.presentSheet();
   if (c === 0) {
     const r = await sync(setup);
-    await info(r.status === "ok" ? "Готово" : "Не получилось", describe(r));
+    if (r.status === "reauth_required") {
+      const q = new Alert();
+      q.title = "Нужно войти в Ленту";
+      q.message = "Сеанс Ленты на этом iPhone закончился. Войти сейчас? Номер и код из SMS вводите сами.";
+      q.addAction("Войти");
+      q.addCancelAction("Позже");
+      if ((await q.present()) === 0) await lentaLogin(setup);
+    } else {
+      await info(r.status === "ok" ? "Готово" : "Не получилось", describe(r));
+    }
   } else if (c === 1) {
-    await lentaLogin();
+    await lentaLogin(setup);
   } else if (c === 2) {
     await showLog();
   } else if (c === 3) {
