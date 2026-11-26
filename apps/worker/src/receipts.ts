@@ -3,7 +3,13 @@
  * All sums are computed by SQLite over integer kopecks — exact, no floating point.
  */
 import type { Hono } from 'hono';
+import { nowIso } from './auth.js';
 import { isMonth, localDateOf, shiftMonth, type AppContext, type AppEnv, type Middleware } from './app-env.js';
+import { productStatements } from './catalog.js';
+import { fetchItem } from './lenta-catalog.js';
+
+/** Receipt lines without an image get one from the catalog (≤ this many lookups per view). */
+const MAX_IMAGE_LOOKUPS = 10;
 
 /** The phone syncs at least daily; older than this is shown as stale. */
 export const STALE_AFTER_HOURS = 30;
@@ -168,14 +174,44 @@ export function registerReceiptRoutes(app: Hono<AppEnv>, requireSession: Middlew
         .bind(id, userId),
       db
         .prepare(
-          `SELECT l.line_no, l.product_id, l.name, l.is_weighted, l.quantity_milli, l.unit_price_kop, l.position_value_kop, l.image_url
+          `SELECT l.line_no, l.product_id, l.name, l.is_weighted, l.quantity_milli, l.unit_price_kop, l.position_value_kop,
+             COALESCE(l.image_url, p.image_url) AS image_url, p.product_id IS NOT NULL AS known
            FROM receipt_lines l JOIN receipts r ON r.id = l.receipt_id
+           LEFT JOIN products p ON p.product_id = l.product_id
            WHERE l.receipt_id = ?1 AND r.user_id = ?2 ORDER BY l.line_no`,
         )
         .bind(id, userId),
     ]);
     const h = head?.results[0] as Record<string, string | number | null> | undefined;
     if (!h) return c.json({ error: 'not_found' }, 404);
+    type LineRow = {
+      line_no: number;
+      product_id: string;
+      name: string;
+      is_weighted: number;
+      quantity_milli: number;
+      unit_price_kop: number;
+      position_value_kop: number;
+      image_url: string | null;
+      known: number;
+    };
+    const lineRows = (lines?.results ?? []) as LineRow[];
+    // Fill missing product images from the public catalog once; cached in `products`.
+    const missing = [...new Set(lineRows.filter((l) => !l.image_url && !l.known).map((l) => l.product_id))].slice(0, MAX_IMAGE_LOOKUPS);
+    if (missing.length > 0) {
+      const store = await db.prepare('SELECT lenta_store_id FROM users WHERE id = ?1').bind(userId).first<{ lenta_store_id: number | null }>();
+      const storeId = store?.lenta_store_id ?? 46;
+      const found = await Promise.allSettled(missing.map((id) => fetchItem(storeId, id)));
+      const now = nowIso();
+      const images = new Map<string, string>();
+      const stmts = found.flatMap((f) => {
+        if (f.status !== 'fulfilled' || !f.value) return [];
+        if (f.value.imageUrl) images.set(f.value.id, f.value.imageUrl);
+        return productStatements(c, f.value, storeId, now);
+      });
+      if (stmts.length > 0) await db.batch(stmts);
+      for (const l of lineRows) if (!l.image_url) l.image_url = images.get(l.product_id) ?? null;
+    }
     return c.json({
       receipt: {
         id: h['id'],
@@ -194,17 +230,7 @@ export function registerReceiptRoutes(app: Hono<AppEnv>, requireSession: Middlew
         lineCount: h['line_count'],
         importedAt: h['imported_at'],
       },
-      lines: (lines?.results ?? []).map((r) => {
-        const l = r as {
-          line_no: number;
-          product_id: string;
-          name: string;
-          is_weighted: number;
-          quantity_milli: number;
-          unit_price_kop: number;
-          position_value_kop: number;
-          image_url: string | null;
-        };
+      lines: lineRows.map((l) => {
         return {
           lineNo: l.line_no,
           productId: l.product_id,
