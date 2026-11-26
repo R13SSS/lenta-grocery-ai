@@ -4,7 +4,7 @@
 |---|---|
 | Engine | Cloudflare D1 (SQLite), database `lga-db` |
 | Migrations | `packages/infra-db/migrations/*.sql`, applied by CI (`wrangler d1 migrations apply lga-db --remote`) and in tests (`applyD1Migrations`) |
-| Schema version | 4 (`app_meta.schema_version`) |
+| Schema version | 5 (`app_meta.schema_version`) |
 
 ## Rules
 
@@ -44,6 +44,14 @@
 `ingest_runs.client_context` (`app`/`shortcuts`/`widget`/`other`), `ingest_runs.diag` (≤ 300 chars, cookie names and flags only), `sync_state.full_sync_completed_at` (set by the first clean 400-day sync).
 
 Money invariant enforced before insert: Σ `position_value_kop` = `pay_sum_kop` for every receipt.
+
+## Migration 0005_catalog_basket
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `products` | `product_id TEXT PK`, `name`, `image_url`, `is_weight`, `package_label`, `gross_grams`, `category_id`, `updated_at` | Catalog metadata cache (also receipt-line images) |
+| `price_observations` | `id PK`, `product_id → products`, `store_id`, `channel`, `observed_at`, `unit_price_kop`, `unit_regular_kop`, `pack_price_kop` (INTEGER kopecks), `is_promo`, `is_loyalty_price`, `in_stock` | Append-only dated history; index `(product_id, observed_at)` |
+| `basket_items` | `PK(user_id, product_id)`, `quantity_milli` (1…1 000 000), `added_at`, `updated_at` | Owner's shopping list |
 
 ## Planned (next phases)
 

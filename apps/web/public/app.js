@@ -325,6 +325,7 @@ function financeScreen(param) {
 }
 
 function receiptScreen(id) {
+  if (!basketState.loaded) loadBasket();
   return asyncScreen(async () => {
     const r = await api(`/api/v1/receipts/${encodeURIComponent(id ?? '')}`);
     if (r.status === 404) {
@@ -346,9 +347,11 @@ function receiptScreen(id) {
       ),
       h('div', { class: 'card card-list' },
         lines.map((l) => h('div', { class: 'line-row' },
+          productImage(l.imageUrl, '', 'thumb'),
           h('span', { class: 'line-main' },
             h('span', { class: 'line-name' }, l.name),
             h('span', { class: 'text-secondary caption' }, `${qty(l.quantityMilli, l.isWeighted)} × ${rub(l.unitPriceKop)}${l.isWeighted ? '/кг' : ''}`),
+            basketControl({ id: l.productId, name: l.name, isWeight: l.isWeighted, grossGrams: l.isWeighted ? l.quantityMilli : null }, { compact: true }),
           ),
           h('span', { class: 'line-sum' }, rub(l.positionValueKop)),
         )),
@@ -454,18 +457,258 @@ function setupCard({ setupCode, label }) {
   );
 }
 
+// ---------- catalog & basket ----------
+// Prices are Lenta Online (delivery) catalog estimates for the owner's store; receipts hold paid prices.
+const basketState = { loaded: false, items: new Map(), summary: null };
+
+async function loadBasket(refresh = false) {
+  const r = await api(`/api/v1/basket${refresh ? '' : '?refresh=0'}`);
+  if (r.status === 200) applyBasket(r.body);
+  return r;
+}
+
+function applyBasket(b) {
+  basketState.loaded = true;
+  basketState.summary = b;
+  basketState.items = new Map(b.items.map((i) => [i.productId, i.quantityMilli]));
+  const badge = document.getElementById('basket-badge');
+  if (badge) {
+    badge.textContent = b.itemCount > 0 ? String(b.itemCount) : '';
+    badge.hidden = b.itemCount === 0;
+  }
+}
+
+/** Quantity step: 1 piece, or 100 g for weighed goods. */
+const stepOf = (p) => (p.isWeight ? 100 : 1000);
+/** First add: one piece, or the typical pack weight (rounded to 10 g) for weighed goods. */
+const firstQty = (p) => (p.isWeight ? Math.max(100, Math.trunc((p.grossGrams || 1000) / 10) * 10) : 1000);
+
+async function setQty(productId, quantityMilli) {
+  const r = await api(`/api/v1/basket/items/${encodeURIComponent(productId)}`, { method: 'PUT', body: JSON.stringify({ quantityMilli }) });
+  if (r.status === 200) { applyBasket(r.body); return true; }
+  alertNotice(r.status === 502 || r.status === 504 ? 'Каталог Ленты сейчас не отвечает. Попробуйте ещё раз.' : 'Не удалось изменить корзину.');
+  return false;
+}
+
+/** "+" button or "− 2 шт +" stepper; re-renders itself after each change. */
+function basketControl(p, { compact = false } = {}) {
+  const box = h('div', { class: compact ? 'qty-box qty-box-compact' : 'qty-box' });
+  let busy = false;
+  const render = () => {
+    const q = basketState.items.get(p.id ?? p.productId) ?? 0;
+    const id = p.id ?? p.productId;
+    const change = async (next) => {
+      if (busy) return;
+      busy = true;
+      box.classList.add('is-busy');
+      await setQty(id, Math.max(0, next));
+      busy = false;
+      box.classList.remove('is-busy');
+      render();
+      if (box.isConnected && typeof box.onchange === 'function') box.onchange();
+    };
+    if (q === 0) {
+      box.replaceChildren(h('button', { class: 'btn-add', type: 'button', 'aria-label': `Добавить «${p.name}» в корзину`, icon: 'plus', onclick: () => change(firstQty(p)) }));
+    } else {
+      box.replaceChildren(h('div', { class: 'stepper' },
+        h('button', { type: 'button', 'aria-label': 'Меньше', onclick: () => change(q - stepOf(p)) }, '−'),
+        h('span', { class: 'stepper-value', 'aria-live': 'polite' }, qty(q, p.isWeight)),
+        h('button', { type: 'button', 'aria-label': 'Больше', onclick: () => change(q + stepOf(p)) }, '+'),
+      ));
+    }
+  };
+  render();
+  return box;
+}
+
+function productImage(url, alt, cls = 'product-img') {
+  return url
+    ? h('img', { class: cls, src: url, alt, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' })
+    : h('span', { class: `${cls} is-empty`, icon: 'basket', 'aria-hidden': 'true' });
+}
+
+function productCard(p) {
+  const promo = p.unitRegularPriceKop > p.unitPriceKop;
+  return h('article', { class: 'product-card' },
+    h('div', { class: 'product-media' },
+      productImage(p.imageUrl, ''),
+      p.discountPercent && h('span', { class: 'discount-badge' }, `−${p.discountPercent}%`),
+      !p.inStock && h('span', { class: 'stock-badge' }, 'Нет в наличии'),
+    ),
+    h('div', { class: 'product-price' },
+      h('span', { class: promo ? 'price is-promo' : 'price' }, rub(p.unitPriceKop)),
+      promo && h('span', { class: 'price-old' }, rub(p.unitRegularPriceKop)),
+    ),
+    h('h3', { class: 'product-name' }, p.name),
+    h('p', { class: 'product-meta' }, p.isWeight ? `за 1 кг${p.grossGrams ? ` · упаковка ≈ ${qty(p.grossGrams, true)}` : ''}` : (p.packageLabel ?? '')),
+    basketControl(p),
+  );
+}
+
+function searchForm(value = '') {
+  const input = h('input', { class: 'input search-input', type: 'search', name: 'q', placeholder: 'Найти в Ленте', value, enterkeyhint: 'search', 'aria-label': 'Поиск товаров', maxlength: '100' });
+  return h('form', { class: 'search search-form', role: 'search', icon: 'search', onsubmit: (e) => {
+    e.preventDefault();
+    const q = input.value.trim();
+    if (q) location.hash = `#/catalog/s/${encodeURIComponent(q)}`;
+  } }, input);
+}
+
+const catNames = new Map();
+
+function productGrid(loadPage) {
+  const grid = h('div', { class: 'product-grid' });
+  const more = h('div', { class: 'more-row' });
+  const status = h('p', { class: 'text-secondary caption' });
+  let offset = 0;
+  const next = async () => {
+    more.replaceChildren(h('span', { class: 'text-secondary caption' }, 'Загружаем…'));
+    const r = await loadPage(offset);
+    if (r.status !== 200) {
+      more.replaceChildren(h('div', { class: 'notice notice-danger', role: 'alert', icon: 'alert' },
+        h('span', {}, 'Каталог Ленты не ответил. '), h('button', { class: 'link-button', type: 'button', onclick: next }, 'Повторить')));
+      return;
+    }
+    const { items, total, pageSize } = r.body;
+    grid.append(...items.map(productCard));
+    offset += pageSize;
+    status.textContent = total ? `${total} ${plural(total, 'товар', 'товара', 'товаров')}` : '';
+    if (grid.children.length === 0) {
+      more.replaceChildren(emptyState({ iconName: 'search', title: 'Ничего не нашлось', text: 'Попробуйте другое слово или посмотрите категории.', compact: true }));
+    } else if (offset < total) {
+      more.replaceChildren(h('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: next }, 'Показать ещё'));
+    } else {
+      more.replaceChildren();
+    }
+  };
+  next();
+  return h('div', { class: 'screen' }, status, grid, more);
+}
+
+function catalogScreen(mode, rest = []) {
+  if (!basketState.loaded) loadBasket();
+  if (mode === 's') {
+    const q = decodeURIComponent(rest[1] ?? '');
+    return h('div', { class: 'screen' },
+      h('a', { class: 'back-link', href: '#/catalog', icon: 'back' }, h('span', {}, 'Каталог')),
+      searchForm(q),
+      h('h1', { class: 'screen-title' }, `«${q}»`),
+      productGrid((offset) => api(`/api/v1/catalog/items?q=${encodeURIComponent(q)}&offset=${offset}`)),
+    );
+  }
+  if (mode === 'c') {
+    const id = Number(rest[1]);
+    const sub = rest[2] ? Number(rest[2]) : null;
+    const title = h('h1', { class: 'screen-title' }, catNames.get(id) ?? '');
+    if (!catNames.has(id)) {
+      api('/api/v1/catalog/categories').then((r) => {
+        if (r.status !== 200) return;
+        r.body.categories.forEach((cc) => catNames.set(cc.id, cc.name));
+        title.textContent = catNames.get(id) ?? 'Каталог';
+      });
+    }
+    const chips = h('div', { class: 'chips', role: 'list' });
+    api(`/api/v1/catalog/categories?parentId=${id}`).then((r) => {
+      if (r.status !== 200 || !r.body.categories.length) return;
+      r.body.categories.forEach((cc) => catNames.set(cc.id, cc.name));
+      chips.replaceChildren(
+        h('a', { class: 'chip', href: `#/catalog/c/${id}`, role: 'listitem', 'aria-current': sub ? false : 'true' }, 'Все'),
+        ...r.body.categories.map((cc) => h('a', { class: 'chip', role: 'listitem', href: `#/catalog/c/${id}/${cc.id}`, 'aria-current': sub === cc.id ? 'true' : false }, cc.name)),
+      );
+    });
+    return h('div', { class: 'screen' },
+      h('a', { class: 'back-link', href: '#/catalog', icon: 'back' }, h('span', {}, 'Каталог')),
+      title,
+      chips,
+      productGrid((offset) => api(`/api/v1/catalog/items?categoryId=${sub ?? id}&offset=${offset}`)),
+    );
+  }
+  return asyncScreen(async () => {
+    const r = await api('/api/v1/catalog/categories');
+    if (r.status !== 200) throw new Error('load');
+    r.body.categories.forEach((cc) => catNames.set(cc.id, cc.name));
+    return h('div', { class: 'screen' },
+      screenIntro('Каталог', 'Цены и наличие — Лента Онлайн для вашего магазина'),
+      searchForm(),
+      h('div', { class: 'category-grid' },
+        r.body.categories.map((cc) => h('a', { class: 'category-tile', href: `#/catalog/c/${cc.id}` },
+          h('span', { class: 'category-name' }, cc.name),
+          cc.imageUrl && h('img', { class: 'category-img', src: cc.imageUrl, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }),
+        ))),
+    );
+  });
+}
+
+function basketScreen() {
+  return asyncScreen(async () => {
+    const r = await loadBasket(true);
+    if (r.status !== 200) throw new Error('load');
+    const b = r.body;
+    if (b.itemCount === 0) {
+      return h('div', { class: 'screen' },
+        screenIntro('Корзина'),
+        emptyState({ iconName: 'basket', title: 'Корзина пока пустая', text: 'Добавляйте товары из каталога или из своих чеков — здесь будет список покупок и примерная сумма.',
+          action: h('a', { class: 'btn btn-primary', href: '#/catalog' }, 'В каталог') }),
+      );
+    }
+    const total = h('p', { class: 'money-value' });
+    const meta = h('p', { class: 'text-secondary caption' });
+    const refreshTotals = () => {
+      const s = basketState.summary;
+      total.textContent = `≈ ${rub(s.totalEstimateKop)}`;
+      meta.textContent = `${s.itemCount} ${plural(s.itemCount, 'товар', 'товара', 'товаров')}` +
+        (s.unpricedCount ? ` · без цены: ${s.unpricedCount}` : '') +
+        (s.pricesObservedSince ? ` · цены от ${fmtDateTime(s.pricesObservedSince)}` : '');
+    };
+    refreshTotals();
+    const list = h('div', { class: 'card card-list' },
+      b.items.map((i) => {
+        const line = h('span', { class: 'line-sum' }, i.lineEstimateKop === null ? '—' : rub(i.lineEstimateKop));
+        const ctl = basketControl({ ...i, id: i.productId }, { compact: true });
+        const row = h('div', { class: 'basket-row' },
+          productImage(i.imageUrl, '', 'thumb'),
+          h('span', { class: 'line-main' },
+            h('span', { class: 'line-name' }, i.name),
+            h('span', { class: 'text-secondary caption' }, i.unitPriceKop === null ? 'Нет цены' : `${rub(i.unitPriceKop)}${i.isWeight ? '/кг' : ''}${i.inStock === false ? ' · нет в наличии' : ''}`),
+            ctl,
+          ),
+          line,
+        );
+        ctl.onchange = () => {
+          const now = basketState.summary.items.find((x) => x.productId === i.productId);
+          if (!now) row.remove(); else line.textContent = now.lineEstimateKop === null ? '—' : rub(now.lineEstimateKop);
+          refreshTotals();
+          if (basketState.summary.itemCount === 0) renderShell();
+        };
+        return row;
+      }));
+    return h('div', { class: 'screen' },
+      h('div', { class: 'section-header' },
+        h('h1', { class: 'screen-title' }, 'Корзина'),
+        h('button', { class: 'link-more', type: 'button', onclick: async () => {
+          const ok = await confirmDialog({ title: 'Очистить корзину?', text: 'Все товары будут удалены из списка.', confirm: 'Очистить' });
+          if (!ok) return;
+          const c = await api('/api/v1/basket/clear', { method: 'POST', body: '{}' });
+          if (c.status === 200) applyBasket(c.body);
+          renderShell();
+        } }, 'Очистить'),
+      ),
+      list,
+      h('div', { class: 'card basket-total' },
+        h('p', { class: 'text-secondary body' }, 'Примерная сумма'),
+        total,
+        meta,
+        h('p', { class: 'text-muted caption' }, 'По ценам доставки Ленты Онлайн для вашего магазина. В магазине цена может отличаться — точную сумму покажет чек.'),
+      ),
+      h('a', { class: 'btn btn-secondary btn-block', href: '#/catalog', icon: 'plus' }, 'Добавить товары'),
+    );
+  });
+}
+
 const SCREENS = {
   home: homeScreen,
-  catalog: () =>
-    h('div', { class: 'screen' },
-      screenIntro('Каталог'),
-      emptyState({ iconName: 'catalog', title: 'Каталог Ленты скоро будет здесь', text: 'Поиск товаров и актуальные цены вашего магазина появятся в одном из следующих обновлений.', note: 'Раздел в разработке' }),
-    ),
-  basket: () =>
-    h('div', { class: 'screen' },
-      screenIntro('Корзина'),
-      emptyState({ iconName: 'basket', title: 'Корзина пока пустая', text: 'Добавляйте продукты и ингредиенты из рецептов — здесь будет список покупок с ценами.', note: 'Раздел в разработке' }),
-    ),
+  catalog: catalogScreen,
+  basket: basketScreen,
   finance: financeScreen,
   receipt: receiptScreen,
   recipes: () =>
@@ -511,14 +754,15 @@ const TITLES = { home: 'Главная', catalog: 'Каталог', basket: 'К�
 const NAV_PARENT = { recipes: null, plan: null, profile: null, receipt: 'finance' };
 
 function currentRoute() {
-  const [name, param] = location.hash.replace(/^#\/?/, '').split('/');
-  return name in SCREENS ? { name, param } : { name: 'home', param: undefined };
+  const parts = location.hash.replace(/^#\/?/, '').split('/');
+  const name = parts[0] ?? '';
+  return name in SCREENS ? { name, param: parts[1], rest: parts.slice(1) } : { name: 'home', param: undefined, rest: [] };
 }
 
 // ---------- layouts ----------
 function renderShell() {
   renderSeq++;
-  const { name: route, param } = currentRoute();
+  const { name: route, param, rest } = currentRoute();
   const city = state.me?.user?.city;
   const header = h('header', { class: 'app-header' },
     city
@@ -534,6 +778,7 @@ function renderShell() {
       h('a', { class: 'nav-item', href: `#/${id}`, 'aria-current': active === id ? 'page' : false },
         icon(iconName, 'nav-icon'),
         h('span', {}, label),
+        id === 'basket' && h('span', { class: 'nav-badge', id: 'basket-badge', hidden: !basketState.summary?.itemCount }, basketState.summary?.itemCount ? String(basketState.summary.itemCount) : ''),
       )),
   );
 
@@ -542,7 +787,7 @@ function renderShell() {
     main.append(h('div', { class: 'notice notice-danger', role: 'alert', icon: 'alert' },
       h('span', {}, 'Сервис сейчас недоступен. Данные могут быть неактуальны.')));
   }
-  main.append(SCREENS[route](param));
+  main.append(SCREENS[route](param, rest));
 
   root.replaceChildren(h('div', { class: 'app' }, header, nav, main));
   document.title = route === 'home' ? 'Lenta Grocery AI' : `${TITLES[route]} — Lenta Grocery AI`;
@@ -656,6 +901,7 @@ async function boot() {
   if (me.status === 200) {
     state.me = me.body;
     renderShell();
+    loadBasket();
   } else {
     state.me = null;
     renderLogin({ notConfigured: health.body ? !health.body.authConfigured : false });

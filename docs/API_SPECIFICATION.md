@@ -65,4 +65,21 @@ Client error codes used by `lga-sync.js` (1.1.0 retries Lenta 5xx on details up 
 | `POST /ingest-tokens` `{ label }` | `201 { id, label, createdAt, token, setupCode }` — shown once; `setupCode = "LGA1." + base64url({"u": origin, "t": token})`; max 5 active |
 | `POST /ingest-tokens/:id/revoke` | `{ ok: true }` |
 
+## 4. Catalog and basket (owner session)
+
+Source: Lenta Integration API (`integration.api.lenta.com`, store from `users.lenta_store_id` = 46, channel `lo`, no auth). Catalog prices are **online-delivery estimates**, never receipt prices.
+
+| Method & path | Response |
+|---|---|
+| `GET /catalog/categories[?parentId=N]` | `{ categories: [{ id, name, imageUrl, hasChildren }] }` — top level without `parentId`; adult categories hidden |
+| `GET /catalog/items?q=…|categoryId=N&offset=K` | `{ total, offset, pageSize: 24, items: [CatalogProduct] }`; `502 catalog_unavailable` / `504 catalog_timeout` when Lenta fails |
+| `GET /catalog/items/:id` | `{ item }` + records a price observation |
+| `GET /basket[?refresh=0]` | `{ items: [{ productId, name, imageUrl, isWeight, quantityMilli, unitPriceKop, unitRegularPriceKop, inStock, priceObservedAt, lineEstimateKop }], itemCount, totalEstimateKop, unpricedCount, pricesObservedSince, priceSource }` — prices older than 6 h re-checked (≤ 15 per call); last known price kept if Lenta is down |
+| `PUT /basket/items/:productId` `{ quantityMilli }` | basket view; 0 removes; pieces in multiples of 1000, weighed goods in 10 g steps (≤ 1000 kg); name, image and price always come from Lenta, never from the client |
+| `POST /basket/clear` | empty basket view |
+
+`CatalogProduct`: `{ id, name, imageUrl (250 px), imageLargeUrl (500 px), isWeight, packageLabel, grossGrams, unitPriceKop (per piece, or per kg for weighed goods = Lenta "cost"), unitRegularPriceKop, packPriceKop (Lenta "price"), discountPercent, isPromo, isLoyaltyPrice, inStock, categoryId }`.
+
+Line estimate = `mulMilliHalfUp(unitPriceKop, quantityMilli)` = (price × qty + 500) div 1000 — integer arithmetic. Receipt lines without an image get one from the catalog (cached in `products`).
+
 Monthly totals are `SUM(pay_sum_kop)` over receipts whose `accounting_month` (Moscow month of the purchase instant) matches; parse failures and conflicts never change totals.
