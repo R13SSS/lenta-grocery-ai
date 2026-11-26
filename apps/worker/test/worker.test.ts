@@ -31,7 +31,7 @@ describe('health', () => {
     const res = await req('/api/v1/health');
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body).toMatchObject({ ok: true, db: 'ok', schemaVersion: '5', version: 'test', authConfigured: true });
+    expect(body).toMatchObject({ ok: true, db: 'ok', schemaVersion: '6', version: 'test', authConfigured: true });
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(res.headers.get('Content-Security-Policy')).toContain("default-src 'self'");
   });
@@ -84,7 +84,7 @@ describe('owner authentication (ADR-022)', () => {
     const cookie = cookieFrom(login);
     const me = await req('/api/v1/me', { headers: { Cookie: cookie } });
     expect(me.status).toBe(200);
-    expect(await me.json()).toMatchObject({ user: { id: 1, timezone: 'Europe/Moscow', currency: 'RUB', lentaStoreId: 46, city: 'Санкт-Петербург' } });
+    expect(await me.json()).toMatchObject({ user: { id: 1, timezone: 'Europe/Moscow', currency: 'RUB', lentaStoreId: 10, city: 'Санкт-Петербург' } });
 
     // Only the hash of the token is stored.
     const stored = await env.DB.prepare('SELECT token_hash FROM sessions').all<{ token_hash: string }>();

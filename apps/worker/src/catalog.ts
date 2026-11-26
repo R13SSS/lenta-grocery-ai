@@ -18,7 +18,7 @@ const PRODUCT_ID_RE = /^\d{1,12}$/;
 
 async function storeOf(c: AppContext, userId: number): Promise<number> {
   const row = await c.env.DB.prepare('SELECT lenta_store_id FROM users WHERE id = ?1').bind(userId).first<{ lenta_store_id: number | null }>();
-  return row?.lenta_store_id ?? 46;
+  return row?.lenta_store_id ?? 10;
 }
 
 function upstreamError(c: AppContext, e: unknown) {
@@ -79,8 +79,11 @@ const BASKET_SQL = `
          o.unit_price_kop, o.unit_regular_kop, o.in_stock, o.observed_at
   FROM basket_items b
   JOIN products p ON p.product_id = b.product_id
+  JOIN users u ON u.id = b.user_id
   LEFT JOIN price_observations o ON o.id = (
-    SELECT id FROM price_observations WHERE product_id = b.product_id ORDER BY observed_at DESC, id DESC LIMIT 1)
+    SELECT id FROM price_observations
+    WHERE product_id = b.product_id AND store_id = COALESCE(u.lenta_store_id, 10)
+    ORDER BY observed_at DESC, id DESC LIMIT 1)
   WHERE b.user_id = ?1
   ORDER BY b.added_at, b.product_id`;
 
@@ -113,7 +116,7 @@ function basketView(rows: BasketRow[]) {
     totalEstimateKop: sum(priced.map((i) => kopecks(i.lineEstimateKop as number))),
     unpricedCount: items.length - priced.length,
     pricesObservedSince: oldest,
-    priceSource: 'Лента Онлайн, доставка (каталог), оценка',
+    priceSource: 'Каталог Ленты для вашего магазина (как на lenta.com); цены по Карте №1 с лимитом могут быть ниже',
   };
 }
 
@@ -209,10 +212,11 @@ export function registerCatalogRoutes(app: Hono<AppEnv>, requireSession: Middlew
 
     let known = await db
       .prepare(
-        `SELECT p.is_weight, (SELECT MAX(observed_at) FROM price_observations o WHERE o.product_id = p.product_id) AS observed_at
+        `SELECT p.is_weight, (SELECT MAX(observed_at) FROM price_observations o
+           WHERE o.product_id = p.product_id AND o.store_id = (SELECT COALESCE(lenta_store_id, 10) FROM users WHERE id = ?2)) AS observed_at
          FROM products p WHERE p.product_id = ?1`,
       )
-      .bind(id)
+      .bind(id, userId)
       .first<{ is_weight: number; observed_at: string | null }>();
     const stmts: D1PreparedStatement[] = [];
     if (!known || !known.observed_at || known.observed_at < nowIso(Date.now() - PRICE_MAX_AGE_HOURS * 3_600_000)) {

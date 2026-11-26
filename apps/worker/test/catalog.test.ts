@@ -30,7 +30,7 @@ function rawItem(o: { id: number; name: string; price: number; regular?: number;
       priceRegular: o.regular ?? o.price,
     },
     slug: 'x',
-    storeId: 46,
+    storeId: 10,
     weight: { gross: o.gross ?? 950, net: 0, package: o.pkg ?? '' },
   };
 }
@@ -147,8 +147,8 @@ describe('catalog proxy', () => {
     const items = (await (await owner(cookie, '/api/v1/catalog/items?categoryId=128&offset=24')).json()) as { total: number; items: unknown[] };
     expect(items.total).toBe(81);
     expect(items.items).toHaveLength(2);
-    expect(calls).toContain('/catalog/v1/categories?stores=46&channel=lo&retailBrand=lo&levels=1');
-    expect(calls).toContain('/catalog/v1/items?stores=46&channel=lo&retailBrand=lo&categoryId=128&offset=24&limit=24');
+    expect(calls).toContain('/catalog/v1/categories?stores=10&channel=lo&retailBrand=lo&levels=1');
+    expect(calls).toContain('/catalog/v1/items?stores=10&channel=lo&retailBrand=lo&categoryId=128&offset=24&limit=24');
   });
 
   it('validates input, needs the session, maps upstream failures to 502', async () => {
@@ -216,6 +216,19 @@ describe('basket', () => {
     expect(n?.n).toBe(2);
   });
 
+  it('uses only price observations of the owner store', async () => {
+    respond = catalogResponder([MILK]);
+    const cookie = await ownerCookie();
+    await owner(cookie, '/api/v1/basket/items/891993', 'PUT', { quantityMilli: 1000 });
+    // A newer observation from another store (e.g. the old delivery hub 46) must be ignored.
+    await env.DB.prepare(
+      `INSERT INTO price_observations (product_id, store_id, channel, observed_at, unit_price_kop, unit_regular_kop, pack_price_kop, is_promo, is_loyalty_price, in_stock)
+       VALUES ('891993', 46, 'lo', '2099-01-01T00:00:00.000Z', 1, 1, 1, 0, 0, 1)`,
+    ).run();
+    const b = (await (await owner(cookie, '/api/v1/basket?refresh=0')).json()) as { totalEstimateKop: number };
+    expect(b.totalEstimateKop).toBe(20899);
+  });
+
   it('keeps working with the last known price when Lenta is down', async () => {
     respond = catalogResponder([MILK]);
     const cookie = await ownerCookie();
@@ -250,11 +263,11 @@ describe('receipt images', () => {
       'https://cdn.example.test/img/1x1/small',
     ]);
     expect(calls.filter((c) => c.startsWith('/catalog/v1/items/')).sort()).toEqual([
-      '/catalog/v1/items/123456?stores=46&channel=lo&retailBrand=lo',
-      '/catalog/v1/items/98765?stores=46&channel=lo&retailBrand=lo',
+      '/catalog/v1/items/123456?stores=10&channel=lo&retailBrand=lo',
+      '/catalog/v1/items/98765?stores=10&channel=lo&retailBrand=lo',
     ]);
     calls = [];
     await owner(cookie, `/api/v1/receipts/${id}`);
-    expect(calls).toEqual(['/catalog/v1/items/98765?stores=46&channel=lo&retailBrand=lo']); // unknown one retried, found one cached
+    expect(calls).toEqual(['/catalog/v1/items/98765?stores=10&channel=lo&retailBrand=lo']); // unknown one retried, found one cached
   });
 });

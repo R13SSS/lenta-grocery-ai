@@ -3,12 +3,16 @@
  * Unauthenticated, JSON, reachable from Cloudflare (VERIFIED Phase 02). Replaceable module:
  * routes depend only on the mapped types below, never on Lenta's raw shapes.
  *
- * Price semantics (VERIFIED 2026-11-26, store 46, channel lo):
+ * Store: the owner's shop ТК10 = Integration API store 10 (store 46 is a delivery hub).
+ * Channel `lo` with store 10 matches lenta.com for 23/24 sampled products (2026-11-26); the exception
+ * was a card-only limited promo ("С Картой №1, до 5 кг"), which this API does not expose.
+ *
+ * Price semantics (VERIFIED 2026-11-26, channel lo):
  *  - all amounts are integers in kopecks;
  *  - piece goods: `price` = price per piece, `priceRegular` = without promo;
  *  - weighed goods (`isWeight`): `cost` = price per kg, `price` = price of the typical pack
  *    (`weight.gross` grams), e.g. cost 18199 × 1.2 kg = price 21839.
- * Catalog prices are online-delivery estimates — never receipt prices (paid prices come from receipts).
+ * Catalog prices are estimates — never receipt prices (paid prices come from receipts).
  */
 
 export const CATALOG_BASE = 'https://integration.api.lenta.com';

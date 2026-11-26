@@ -200,7 +200,7 @@ export function registerReceiptRoutes(app: Hono<AppEnv>, requireSession: Middlew
     const missing = [...new Set(lineRows.filter((l) => !l.image_url && !l.known).map((l) => l.product_id))].slice(0, MAX_IMAGE_LOOKUPS);
     if (missing.length > 0) {
       const store = await db.prepare('SELECT lenta_store_id FROM users WHERE id = ?1').bind(userId).first<{ lenta_store_id: number | null }>();
-      const storeId = store?.lenta_store_id ?? 46;
+      const storeId = store?.lenta_store_id ?? 10;
       const found = await Promise.allSettled(missing.map((id) => fetchItem(storeId, id)));
       const now = nowIso();
       const images = new Map<string, string>();
