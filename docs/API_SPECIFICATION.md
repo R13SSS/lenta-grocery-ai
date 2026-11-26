@@ -108,6 +108,7 @@ Model: Cloudflare Workers AI free allocation (binding `AI`, default `@cf/meta/ll
 | `GET /recipes/:id` | `{ recipe: RecipeCard + steps, ingredients: [Line], totalEstimateKop, pendingCount, priceSource }` — resolves ≤ 12 unmatched ingredients per request against the catalog |
 | `PUT /recipes/:id` `{ status?: 'liked'\|'disliked'\|'new', rating?: 1..5\|null, inPlan?: boolean }` | `{ recipe }`; planning or rating implies `liked`; `disliked` removes from the plan |
 | `POST /recipes/:id/to-basket` | `{ added, pendingCount, totalEstimateKop }` |
+| `POST /recipes/:id/ingredients/:idx/to-basket` | `{ added: 1, product, quantityMilli, lineEstimateKop }` — one ingredient on request (used for «обычно есть дома» staples): matched in the Lenta catalog on demand, one pack or the needed amount, `MAX` semantics; `404 product_not_found`, `502 catalog_unavailable`. Staples stay out of the recipe total, the recipe «Добавить в корзину» and the plan list |
 | `GET /plan` | `{ recipes, items: [{ ...product, quantityMilli, lineEstimateKop, forRecipes, ingredientNames }], totalEstimateKop, pendingCount, atHome }` |
 | `POST /plan/to-basket` | `{ added, pendingCount, totalEstimateKop }` |
 

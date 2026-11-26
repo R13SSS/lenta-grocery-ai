@@ -34,6 +34,7 @@ const SEARCH: Record<string, unknown[]> = {
   'рис': [RICE],
   'сливки': [CREAM],
   'лук репчатый': [ONION],
+  'соль': [rawItem({ id: 1005, name: 'Соль поваренная пищевая йодированная, 1кг', price: 2999, pkg: '1кг' })],
 };
 
 const RECIPE_A = {
@@ -273,6 +274,28 @@ describe('AI recipes, plan and basket', () => {
     const basket = (await (await owner(cookie, '/api/v1/basket?refresh=0')).json()) as { items: { productId: string; quantityMilli: number }[]; totalEstimateKop: number };
     expect(Object.fromEntries(basket.items.map((i) => [i.productId, i.quantityMilli]))).toEqual({ '1001': 400, '1002': 1000, '1003': 2000 });
     expect(basket.totalEstimateKop).toBe(18400 + 9999 + 23998);
+  });
+
+  it('a staple («обычно есть дома») is added to the basket only on request and stays out of totals and the plan', async () => {
+    const cookie = await ownerCookie();
+    const gen = (await (await owner(cookie, '/api/v1/recipes/generate', 'POST', {})).json()) as { recipes: { id: number; title: string }[] };
+    const a = gen.recipes.find((x) => x.title === RECIPE_A.title)!;
+    const before = (await (await owner(cookie, `/api/v1/recipes/${a.id}`)).json()) as { totalEstimateKop: number };
+    // idx 3 = «Соль, по вкусу»
+    let r = await owner(cookie, `/api/v1/recipes/${a.id}/ingredients/3/to-basket`, 'POST', {});
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ added: 1, quantityMilli: 1000, lineEstimateKop: 2999, product: { productId: '1005' } });
+    r = await owner(cookie, `/api/v1/recipes/${a.id}/ingredients/3/to-basket`, 'POST', {}); // repeat: no doubling
+    const basket = (await (await owner(cookie, '/api/v1/basket?refresh=0')).json()) as { items: { productId: string; quantityMilli: number }[] };
+    expect(basket.items).toEqual([expect.objectContaining({ productId: '1005', quantityMilli: 1000 })]);
+    const after = (await (await owner(cookie, `/api/v1/recipes/${a.id}`)).json()) as { totalEstimateKop: number; ingredients: { name: string; matchState: string; inBasketPlan: boolean }[] };
+    expect(after.totalEstimateKop).toBe(before.totalEstimateKop);
+    expect(after.ingredients.find((i) => i.name === 'Соль')).toMatchObject({ matchState: 'not_needed', inBasketPlan: false });
+    await owner(cookie, `/api/v1/recipes/${a.id}`, 'PUT', { inPlan: true });
+    const plan = (await (await owner(cookie, '/api/v1/plan')).json()) as { items: { productId: string }[]; atHome: string[] };
+    expect(plan.items.map((i) => i.productId)).not.toContain('1005');
+    expect(plan.atHome).toContain('Соль');
+    expect((await owner(cookie, `/api/v1/recipes/${a.id}/ingredients/99/to-basket`, 'POST', {})).status).toBe(404);
   });
 
   it('weekly plan merges the same product across recipes before rounding to packs', async () => {

@@ -651,3 +651,16 @@ a.recipe-placeholder { text-decoration: none; color: inherit; }
 .recipe-card[data-depth="1"] { transform: translateY(12px) scale(.95); opacity: 1; filter: brightness(.92); }
 .recipe-card[data-depth="2"] { transform: translateY(24px) scale(.9); opacity: 1; filter: brightness(.85); }
 .recipe-card:not(.is-top) .recipe-card-body, .recipe-card:not(.is-top) .swipe-hint { visibility: hidden; }
+
+/* «Обычно есть дома» — tap to buy */
+.home-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px 0 10px;
+  border: 1px dashed var(--color-border-strong, #C9CDD4); border-radius: var(--radius-pill);
+  background: var(--color-surface); color: var(--color-text-primary); font: 500 14px/1 var(--font-family, system-ui); cursor: pointer;
+  transition: background var(--motion-fast) var(--easing), border-color var(--motion-fast) var(--easing);
+}
+.home-chip:hover { border-color: var(--color-brand); color: var(--color-brand); }
+.home-chip:focus-visible { outline: 3px solid var(--color-info); outline-offset: 2px; }
+.home-chip-icon svg { width: 16px; height: 16px; }
+.home-chip[data-state="busy"] { opacity: .6; cursor: progress; }
+.home-chip[data-state="in"] { border-style: solid; border-color: transparent; background: var(--color-brand-soft); color: var(--color-brand); cursor: default; }

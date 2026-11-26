@@ -236,7 +236,8 @@ async function recipeDetail(c: AppContext, userId: number, row: RecipeRow) {
       product,
       quantityMilli,
       lineEstimateKop: lineKop,
-      inBasketPlan: !!product && !ing.optional,
+      // Staples («обычно есть дома») are bought only on explicit request (POST …/ingredients/:idx/to-basket).
+      inBasketPlan: !!product && !ing.optional && needsProduct(ing),
     };
   });
   const toBuy = lines.filter((l) => l.inBasketPlan && l.lineEstimateKop !== null);
@@ -288,7 +289,7 @@ async function planView(c: AppContext, userId: number) {
   for (const m of matches) {
     const ing = ingsOf.get(m.recipe_id)?.[m.ingredient_idx];
     const product = productOf(m);
-    if (!ing || !product || ing.optional || !m.quantity_milli) continue;
+    if (!ing || !product || ing.optional || !needsProduct(ing) || !m.quantity_milli) continue;
     const n = needs.get(product.productId) ?? { productId: product.productId, product, ings: [], summedMilli: 0, recipes: new Set<number>() };
     n.ings.push(ing);
     n.summedMilli += m.quantity_milli;
@@ -596,6 +597,55 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
       .run();
     const updated = await loadRecipe(c, userId, String(row.id));
     return c.json({ recipe: cardOf(updated!) });
+  });
+
+  /**
+   * Adds one ingredient (typically a staple «обычно есть дома» or an optional one) to the basket:
+   * matched against the Lenta catalog on demand, one pack (or the needed amount), MAX semantics.
+   */
+  app.post('/api/v1/recipes/:id/ingredients/:idx/to-basket', requireSession, async (c) => {
+    const userId = c.get('session').userId;
+    const row = await loadRecipe(c, userId, c.req.param('id') ?? '');
+    const idxText = c.req.param('idx') ?? '';
+    if (!row || !/^\d{1,2}$/.test(idxText)) return c.json({ error: 'not_found' }, 404);
+    const idx = Number(idxText);
+    const ing = (JSON.parse(row.ingredients_json) as RecipeIngredient[])[idx];
+    if (!ing) return c.json({ error: 'not_found' }, 404);
+    const db = c.env.DB;
+    let m = (await db.prepare(MATCH_SQL('rp.recipe_id = ?1 AND rp.ingredient_idx = ?2')).bind(row.id, idx).all<MatchRow>()).results[0];
+    if (!m || !m.product_id) {
+      const storeId = await storeOf(c, userId);
+      let found: CatalogProduct | null = null;
+      try {
+        const res = await fetchItems(storeId, { query: ing.searchQuery, offset: 0, limit: 8 });
+        found = pickProduct(ing.searchQuery, res.items) ?? pickProduct(ing.name, res.items);
+      } catch (e) {
+        if (e instanceof CatalogError) return c.json({ error: 'catalog_unavailable' }, 502);
+        throw e;
+      }
+      if (!found) return c.json({ error: 'product_not_found' }, 404);
+      const now = nowIso();
+      await db.batch([
+        ...productStatements(c, found, storeId, now),
+        db
+          .prepare(
+            `INSERT INTO recipe_products (recipe_id, ingredient_idx, product_id, quantity_milli, resolved_at) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(recipe_id, ingredient_idx) DO UPDATE SET product_id = excluded.product_id,
+               quantity_milli = excluded.quantity_milli, resolved_at = excluded.resolved_at`,
+          )
+          .bind(row.id, idx, found.id, purchaseQuantityMilli(ing, found), now),
+      ]);
+      m = (await db.prepare(MATCH_SQL('rp.recipe_id = ?1 AND rp.ingredient_idx = ?2')).bind(row.id, idx).all<MatchRow>()).results[0];
+    }
+    const product = m ? productOf(m) : null;
+    if (!m || !product || !m.quantity_milli) return c.json({ error: 'product_not_found' }, 404);
+    await addToBasket(c, userId, [{ productId: product.productId, quantityMilli: m.quantity_milli }]);
+    return c.json({
+      added: 1,
+      product,
+      quantityMilli: m.quantity_milli,
+      lineEstimateKop: product.unitPriceKop === null ? null : mulMilliHalfUp(kopecks(product.unitPriceKop), m.quantity_milli),
+    });
   });
 
   app.post('/api/v1/recipes/:id/to-basket', requireSession, async (c) => {

@@ -1060,6 +1060,34 @@ function ingredientRow(l) {
     right);
 }
 
+/** «Обычно есть дома» chip: tap → the product is found in Lenta and one pack goes to the basket. */
+function homeChip(recipeId, l) {
+  const label = `${l.name}${l.unit === 'по вкусу' ? '' : ` · ${amountText(l)}`}`;
+  const btn = h('button', { class: 'home-chip', type: 'button' });
+  const set = (state, text) => {
+    btn.dataset.state = state;
+    btn.disabled = state === 'busy' || state === 'in';
+    btn.setAttribute('aria-label', state === 'in' ? `${l.name} в корзине` : `Добавить ${l.name} в корзину`);
+    btn.replaceChildren(h('span', { class: 'home-chip-icon', icon: state === 'in' ? 'check' : 'plus', 'aria-hidden': 'true' }), h('span', {}, text ?? label));
+  };
+  const inBasket = l.product && basketState.items.has(l.product.productId);
+  set(inBasket ? 'in' : 'idle');
+  btn.onclick = async () => {
+    set('busy');
+    const r = await api(`/api/v1/recipes/${recipeId}/ingredients/${l.idx}/to-basket`, { method: 'POST', body: '{}' });
+    if (r.status === 200) {
+      await loadBasket();
+      set('in');
+      const p = r.body.product;
+      toast(`${p.name} — ${qty(r.body.quantityMilli, p.isWeight)}${r.body.lineEstimateKop !== null ? ` · ${rub(r.body.lineEstimateKop)}` : ''} в корзине`);
+      return;
+    }
+    set('idle');
+    toast(r.status === 404 ? `Не нашли «${l.name}» в Ленте` : 'Не удалось добавить. Попробуйте ещё раз.');
+  };
+  return btn;
+}
+
 function recipeDetailScreen(id) {
   return asyncScreen(async () => {
     let r = await api(`/api/v1/recipes/${encodeURIComponent(id ?? '')}`);
@@ -1120,8 +1148,8 @@ function recipeDetailScreen(id) {
           h('h2', { class: 'card-title' }, 'Ингредиенты'),
           h('div', { class: 'card-list' }, buyRows.map(ingredientRow)),
           atHome.length > 0 && h('div', { class: 'at-home' },
-            h('p', { class: 'caption text-secondary' }, 'Обычно есть дома'),
-            h('div', { class: 'kv-row' }, atHome.map((l) => h('span', { class: 'badge' }, `${l.name}${l.unit === 'по вкусу' ? '' : ` · ${amountText(l)}`}`)))),
+            h('p', { class: 'caption text-secondary' }, 'Обычно есть дома — нажмите, если нужно купить'),
+            h('div', { class: 'kv-row' }, atHome.map((l) => homeChip(rec.id, l)))),
           d.pendingCount > 0 && h('p', { class: 'text-muted' }, `Ещё подбираем товары: ${d.pendingCount}. Обновите страницу через пару секунд.`),
           h('p', { class: 'text-muted' }, 'Количество — ближайшая упаковка Ленты, округлённая вверх. Цены — каталог Ленты для вашего магазина; на кассе могут отличаться.'),
         ),
