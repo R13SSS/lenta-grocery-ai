@@ -5,8 +5,15 @@
  * Every model response is parsed and validated strictly; invalid recipes are dropped, not repaired.
  */
 
-export const DEFAULT_AI_MODEL = '@cf/google/gemma-4-26b-a4b-it';
-export const FALLBACK_AI_MODEL = '@cf/zai-org/glm-4.7-flash';
+/**
+ * Non-reasoning models with schema-constrained JSON (Workers AI "JSON Mode").
+ * 2026-11-26 production check: gemma-4-26b and glm-4.7-flash (reasoning) returned no usable JSON
+ * after ~80 s each, so they are not used.
+ */
+export const DEFAULT_AI_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+export const FALLBACK_AI_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
+/** Models documented to support response_format json_schema. */
+const JSON_MODE_MODELS = new Set(['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct']);
 
 export const UNITS = ['г', 'кг', 'мл', 'л', 'шт', 'ст.л.', 'ч.л.', 'по вкусу'] as const;
 export type Unit = (typeof UNITS)[number];
@@ -178,6 +185,59 @@ export function buildPrompt(ctx: RecipeContext): { system: string; user: string 
   return { system, user: lines.filter(Boolean).join('\n') };
 }
 
+/** JSON Schema for JSON Mode (kept loose on lengths; validateRecipe enforces the real rules). */
+export const RECIPES_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    recipes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          summary: { type: 'string' },
+          timeMinutes: { type: 'integer' },
+          servings: { type: 'integer' },
+          difficulty: { type: 'string', enum: [...DIFFICULTIES] },
+          kcalPerServing: { type: 'integer' },
+          tags: { type: 'array', items: { type: 'string' } },
+          ingredients: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                amount: { type: ['number', 'null'] },
+                unit: { type: 'string', enum: [...UNITS] },
+                searchQuery: { type: 'string' },
+                optional: { type: 'boolean' },
+              },
+              required: ['name', 'amount', 'unit', 'searchQuery', 'optional'],
+            },
+          },
+          steps: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['title', 'summary', 'timeMinutes', 'servings', 'difficulty', 'tags', 'ingredients', 'steps'],
+      },
+    },
+  },
+  required: ['recipes'],
+} as const;
+
+/** Short, secret-free description of a model reply for logs (shape, length, token usage). */
+export function describeReply(res: unknown): Record<string, unknown> {
+  const reply = replyOf(res);
+  const usage = isObj(res) && isObj(res['usage']) ? res['usage'] : null;
+  return {
+    resType: Array.isArray(res) ? 'array' : typeof res,
+    keys: isObj(res) ? Object.keys(res).slice(0, 8).join(',') : null,
+    replyType: reply === null ? 'null' : typeof reply,
+    replyChars: typeof reply === 'string' ? reply.length : isObj(reply) ? JSON.stringify(reply).length : 0,
+    head: typeof reply === 'string' ? reply.slice(0, 160) : isObj(reply) ? JSON.stringify(reply).slice(0, 160) : null,
+    usage,
+  };
+}
+
 export async function generateRecipes(ai: AiBinding, model: string, ctx: RecipeContext) {
   const { system, user } = buildPrompt(ctx);
   const res = await ai.run(model, {
@@ -185,10 +245,11 @@ export async function generateRecipes(ai: AiBinding, model: string, ctx: RecipeC
       { role: 'system', content: system },
       { role: 'user', content: user },
     ],
-    max_tokens: 4096,
-    temperature: 0.8,
+    max_tokens: 3500,
+    temperature: 0.7,
+    ...(JSON_MODE_MODELS.has(model) ? { response_format: { type: 'json_schema', json_schema: RECIPES_JSON_SCHEMA } } : {}),
   });
-  return parseRecipes(res);
+  return { ...parseRecipes(res), diag: describeReply(res) };
 }
 
 // ---------- ingredient → package quantity (deterministic) ----------

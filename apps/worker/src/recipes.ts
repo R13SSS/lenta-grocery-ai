@@ -22,7 +22,8 @@ import { productStatements } from './catalog.js';
 import { CatalogError, fetchItems, type CatalogProduct } from './lenta-catalog.js';
 
 /** Free-tier guard: at most this many model calls per UTC day (Workers AI free allocation is a hard ceiling). */
-export const AI_DAILY_CALL_LIMIT = 40;
+/** ≈ 500–700 Neurons per call with llama-3.3-70b-fast → stays inside the 10 000/day free allocation. */
+export const AI_DAILY_CALL_LIMIT = 15;
 export const RECIPES_PER_CALL = 3;
 /** Generation is refused while this many undecided recipes are waiting in the feed. */
 const MAX_PENDING = 9;
@@ -413,21 +414,22 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     const primary = c.env.AI_MODEL || DEFAULT_AI_MODEL;
     let model = primary;
     let out: Awaited<ReturnType<typeof generateRecipes>> | null = null;
-    let lastError = '';
-    for (const m of [primary, FALLBACK_AI_MODEL]) {
+    const attempts: Record<string, unknown>[] = [];
+    for (const m of primary === FALLBACK_AI_MODEL ? [primary] : [primary, FALLBACK_AI_MODEL]) {
       model = m;
+      const t0 = Date.now();
       try {
         out = await generateRecipes(ai, m, ctx);
+        attempts.push({ model: m, ms: Date.now() - t0, valid: out.recipes.length, rejected: out.rejected, ...out.diag });
         if (out.recipes.length > 0) break;
-        lastError = `no_valid_recipes(rejected=${out.rejected})`;
       } catch (e) {
-        lastError = e instanceof Error ? e.message.slice(0, 200) : 'error';
+        attempts.push({ model: m, ms: Date.now() - t0, error: e instanceof Error ? e.message.slice(0, 200) : 'error' });
       }
-      if (m === FALLBACK_AI_MODEL) break;
     }
+    console.log('recipes.generate', { attempts });
     if (!out || out.recipes.length === 0) {
       await db.prepare('UPDATE ai_usage SET failures = failures + 1 WHERE day = ?1').bind(day).run();
-      console.warn('recipes.generate failed', { model, lastError });
+      console.warn('recipes.generate failed', { attempts });
       return c.json({ error: 'ai_failed', ...(await feed(c, userId)) }, 502);
     }
     const fresh = out.recipes.slice(0, RECIPES_PER_CALL);

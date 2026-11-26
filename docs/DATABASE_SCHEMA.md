@@ -65,7 +65,7 @@ Owner's store corrected from 46 (delivery hub) to 10 (hypermarket ТК10). Schem
 | `user_preferences` | `user_id PK`, `food_notes ≤ 500`, `servings 1..12` | Sent to the recipe model |
 | `recipes` | `id PK`, `user_id`, `source` (model id), title/summary/time/servings/difficulty/kcal, `tags_json`, `ingredients_json`, `steps_json` (validated JSON), `status new/liked/disliked`, `in_plan`, `rating 1..5`, `decided_at` | Third-party model output; never prices |
 | `recipe_products` | `PK(recipe_id, ingredient_idx)`, `product_id → products` (NULL = not found), `quantity_milli` | Deterministic ingredient → Lenta product match |
-| `ai_usage` | `day PK`, `calls`, `failures` | Daily cap (40 calls) reserved before each model call |
+| `ai_usage` | `day PK`, `calls`, `failures` | Daily cap (15 calls) reserved before each model call |
 
 Schema 7.
 

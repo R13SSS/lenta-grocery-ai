@@ -56,7 +56,7 @@
 |---|---|
 | Monthly budget: limit (every month or one month), remaining, linear forecast, daily allowance, basket vs budget on Home/Finance/Basket | Done — `GET/PUT /budget`, migration 0007 |
 | Food preferences (notes, servings) in Profile | Done |
-| AI recipes with swipe (Workers AI free allocation, gemma-4-26b → glm-4.7-flash fallback, 40 calls/day cap, strict validation) | Done — real model output to be verified on production |
+| AI recipes with swipe (Workers AI free allocation, llama-3.3-70b-fast with JSON Mode → llama-4-scout fallback, 15 calls/day cap, strict validation) | Done — real model output to be verified on production |
 | Recipe card: ingredients matched to Lenta products with photos, package quantities, deterministic cost, «Добавить продукты в корзину», rating, saved list | Done |
 | Weekly plan → merged shopping list (same product summed before rounding to packs), plan vs budget, «Всё в корзину» | Done |
 | Tests | 59 worker tests (14 new: budget, preferences, AI parsing/validation, matching, package rules, plan merge, daily cap) |

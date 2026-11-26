@@ -97,11 +97,11 @@ Deterministic rules (integers, half-up): `forecast = spent × daysInMonth / days
 
 ## 6. AI recipes, plan (owner session, MVP 2026-11-26)
 
-Model: Cloudflare Workers AI free allocation (binding `AI`, default `@cf/google/gemma-4-26b-a4b-it`, fallback `@cf/zai-org/glm-4.7-flash`; `AI_MODEL` var overrides). The model receives preferences, liked/disliked titles and the first words of frequently bought product names — **never prices, receipts or personal data** — and returns only recipe text. Every reply is validated strictly (`validateRecipe`); invalid recipes are dropped.
+Model: Cloudflare Workers AI free allocation (binding `AI`, default `@cf/meta/llama-3.3-70b-instruct-fp8-fast` with JSON Mode (`response_format: json_schema`), fallback `@cf/meta/llama-4-scout-17b-16e-instruct`; gemma-4-26b and glm-4.7-flash returned no usable JSON in a production check (~80 s each); `AI_MODEL` var overrides). The model receives preferences, liked/disliked titles and the first words of frequently bought product names — **never prices, receipts or personal data** — and returns only recipe text. Every reply is validated strictly (`validateRecipe`); invalid recipes are dropped.
 
 | Method & path | Response |
 |---|---|
-| `GET /recipes/feed` | `{ recipes: [RecipeCard], aiCallsToday, aiDailyLimit: 40, aiConfigured }` — undecided recipes |
+| `GET /recipes/feed` | `{ recipes: [RecipeCard], aiCallsToday, aiDailyLimit: 15, aiConfigured }` — undecided recipes |
 | `POST /recipes/generate` | `{ generated, rejected, ...feed }`; `429 ai_daily_limit`, `409 feed_full` (≥ 9 undecided), `502 ai_failed` (primary + fallback produced nothing valid), `503 ai_not_configured` |
 | `GET /recipes?status=liked\|disliked` | `{ recipes: [RecipeCard] }` |
 | `GET /recipes/:id` | `{ recipe: RecipeCard + steps, ingredients: [Line], totalEstimateKop, pendingCount, priceSource }` — resolves ≤ 12 unmatched ingredients per request against the catalog |
