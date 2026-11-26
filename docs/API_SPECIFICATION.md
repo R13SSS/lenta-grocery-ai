@@ -90,7 +90,7 @@ Monthly totals are `SUM(pay_sum_kop)` over receipts whose `accounting_month` (Mo
 |---|---|
 | `GET /budget[?month=YYYY-MM]` | `BudgetView` (below) |
 | `PUT /budget` `{ scope: 'default'\|'YYYY-MM', amountKop: integer\|null }` | `BudgetView`; `null` removes the budget for that scope; a month value overrides `default` |
-| `GET /preferences` · `PUT /preferences` `{ foodNotes ≤ 500, servings 1..12 }` | `{ foodNotes, servings }` |
+| `GET /preferences` · `PUT /preferences` `{ foodNotes? ≤ 500, servings? 1..12, presentationMode?: boolean }` (partial) | `{ foodNotes, servings, presentationMode }` — presentation mode hides technical notes in the UI |
 
 `BudgetView`: `{ month, isCurrentMonth, budgetKop, budgetSource: 'month'|'default'|null, spentKop, remainingKop, daysInMonth, daysElapsed, forecastKop, forecastOverKop, dailyAllowanceKop, basketEstimateKop }`.
 Deterministic rules (integers, half-up): `forecast = spent × daysInMonth / daysElapsed` for the current month (today counts as elapsed), `= spent` for past months; `dailyAllowance = remaining div daysLeft` (today counts as still spendable); `basketEstimate` = same rule as the basket. No AI involved.
@@ -109,8 +109,15 @@ Model: Cloudflare Workers AI free allocation (binding `AI`, default `@cf/meta/ll
 | `PUT /recipes/:id` `{ status?: 'liked'\|'disliked'\|'new', rating?: 1..5\|null, inPlan?: boolean }` | `{ recipe }`; planning or rating implies `liked`; `disliked` removes from the plan |
 | `POST /recipes/:id/to-basket` | `{ added, pendingCount, totalEstimateKop }` |
 | `POST /recipes/:id/ingredients/:idx/to-basket` | `{ added: 1, product, quantityMilli, lineEstimateKop }` — one ingredient on request (used for «обычно есть дома» staples): matched in the Lenta catalog on demand, one pack or the needed amount, `MAX` semantics; `404 product_not_found`, `502 catalog_unavailable`. Staples stay out of the recipe total, the recipe «Добавить в корзину» and the plan list |
+| `POST /recipes/feed/reset` | `{ removed, ...feed }` — deletes undecided recipes (not liked, rated or planned) |
+| `GET /recipes/:id/ingredients/:idx/alternatives` | `{ ingredient, options: [{ productId, name, imageUrl, isWeight, quantityMilli, lineEstimateKop, lineSavingsKop, discountPercent, isOwnBrand, isCurrent }] }` — in-stock search hits sharing a stem, cheapest first (≤ 10) |
+| `PUT /recipes/:id/ingredients/:idx` `{ productId }` | recipe detail; the product is re-read from the Lenta catalog (`409 product_unavailable` when missing or out of stock) |
+| `GET /promos` | `{ promos: [{ productId, name, shortName, discountPercent, categoryId }], minDiscountPercent: 20 }` — snapshot ≤ 12 h (categories 136, 144, 3, 183, 25, 2; ready meals and sweets excluded) |
+| `GET /insights` | `{ since, recipesGenerated, swipes, likes, likeRatePercent, likedRecipes, recipesAddedToBasket, recipeToBasketPercent, basketActions, itemsAddedFromRecipes, amountAddedFromRecipesKop, averageRecipeBasketKop, ownBrandSharePercent, promoSharePercent, customerSavingsKop, extraItems, substitutions, note }` — from the `events` log of real actions only |
 | `GET /plan` | `{ recipes, items: [{ ...product, quantityMilli, lineEstimateKop, forRecipes, ingredientNames }], totalEstimateKop, pendingCount, atHome }` |
 | `POST /plan/to-basket` | `{ added, pendingCount, totalEstimateKop }` |
+
+Recipe detail and plan also return `savingsKop`, `ownBrandCount`, `promoCount`; product objects carry `isOwnBrand` and `discountPercent`; lines carry `lineSavingsKop` = (regular − current) × quantity, integer kopecks. Matching: relevance (shared word stems) first, then own brand (ЛЕНТА / ЛЕНТА FRESH / 365 ДНЕЙ), then deeper discount.
 
 `RecipeCard`: `{ id, createdAt, title, summary, timeMinutes, servings, difficulty, kcalPerServing, tags, status, inPlan, rating, ingredientNames, photoUrl, hasPhoto, coverImageUrl (photo of the first matched Lenta product — fallback), model }`.
 `Line`: ingredient `{ name, amount, unit, searchQuery, optional }` + `{ idx, atHome, matchState: 'matched'|'not_found'|'pending'|'not_needed', product, quantityMilli, lineEstimateKop, inBasketPlan }`.

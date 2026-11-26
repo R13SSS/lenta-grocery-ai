@@ -4,7 +4,7 @@
 |---|---|
 | Engine | Cloudflare D1 (SQLite), database `lga-db` |
 | Migrations | `packages/infra-db/migrations/*.sql`, applied by CI (`wrangler d1 migrations apply lga-db --remote`) and in tests (`applyD1Migrations`) |
-| Schema version | 9 (`app_meta.schema_version`) |
+| Schema version | 10 (`app_meta.schema_version`) |
 
 ## Rules
 
@@ -76,6 +76,10 @@ Schema 7.
 ## Migration 0009_image_style
 
 `recipe_images.style_version` (default 1); photos below the current style (2: klein-4b + English description) are regenerated once on request. Schema 9.
+
+## Migration 0010_demo_promo_insights
+
+`user_preferences.presentation_mode` (0/1); `promo_snapshots` (`store_id PK`, `fetched_at`, `items_json` — versioned `{v, items}`); `events` (`user_id`, `at`, `type` ∈ recipes_generated / recipe_liked / recipe_disliked / recipe_to_basket / plan_to_basket / ingredient_to_basket / substitution, `recipe_id`, `items`, `amount_kop`, `own_brand_items`, `promo_items`, `savings_kop` — integer kopecks; index `(user_id, type, at)`). Deletes undecided early test recipes with < 5 ingredients. Schema 10.
 
 ## Planned (next phases)
 
