@@ -211,12 +211,12 @@ describe('AI recipes, plan and basket', () => {
     expect(r.status).toBe(200);
     const gen = (await r.json()) as { generated: number; rejected: number; recipes: { id: number; title: string }[] };
     expect(gen).toMatchObject({ generated: 2, rejected: 1 });
-    expect(gen.recipes.map((x) => x.title)).toEqual([RECIPE_A.title, RECIPE_B.title]);
+    expect(gen.recipes.map((x) => x.title)).toEqual([RECIPE_B.title, RECIPE_A.title]); // newest first
     expect(aiCalls).toBe(1);
     expect((gen.recipes as unknown as { coverImageUrl: string | null }[])[0]?.coverImageUrl).toBe(`${CDN}/250x250/photo/1001/a.png`);
 
-    const a = gen.recipes[0]!;
-    const b = gen.recipes[1]!;
+    const a = gen.recipes.find((x) => x.title === RECIPE_A.title)!;
+    const b = gen.recipes.find((x) => x.title === RECIPE_B.title)!;
     r = await owner(cookie, `/api/v1/recipes/${a.id}`);
     const d = (await r.json()) as {
       ingredients: { name: string; matchState: string; quantityMilli: number | null; lineEstimateKop: number | null; product: { productId: string } | null }[];

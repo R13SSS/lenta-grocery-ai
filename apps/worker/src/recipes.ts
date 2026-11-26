@@ -382,7 +382,7 @@ async function insertRecipes(c: AppContext, userId: number, model: string, list:
 }
 
 async function feed(c: AppContext, userId: number) {
-  const rows = (await c.env.DB.prepare(`SELECT ${RECIPE_COLS} FROM recipes WHERE user_id = ?1 AND status = 'new' ORDER BY id LIMIT 20`).bind(userId).all<RecipeRow>())
+  const rows = (await c.env.DB.prepare(`SELECT ${RECIPE_COLS} FROM recipes WHERE user_id = ?1 AND status = 'new' ORDER BY id DESC LIMIT 20`).bind(userId).all<RecipeRow>())
     .results;
   const day = nowIso().slice(0, 10);
   const usage = await c.env.DB.prepare('SELECT calls FROM ai_usage WHERE day = ?1').bind(day).first<{ calls: number }>();

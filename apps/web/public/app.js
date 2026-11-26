@@ -877,7 +877,7 @@ function swipeDeck(initial) {
     deck.replaceChildren(h('div', { class: 'deck-loading card', 'aria-busy': 'true' },
       icon('spark', 'deck-loading-icon'),
       h('p', { class: 'card-title' }, 'Подбираем рецепты…'),
-      h('p', { class: 'body text-secondary' }, 'ИИ учитывает ваши покупки и что вам понравилось. Обычно 10–30 секунд.')));
+      h('p', { class: 'body text-secondary' }, 'ИИ учитывает ваши покупки и что вам понравилось. Обычно 30–60 секунд.')));
     actions.replaceChildren();
     const r = await generateRecipes();
     if (!box.isConnected) return;
