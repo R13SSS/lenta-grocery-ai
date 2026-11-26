@@ -381,6 +381,26 @@ describe('full-history backfill and phone diagnostics', () => {
   });
 });
 
+describe('widget summary (phone token)', () => {
+  it('returns the current month aggregate and sync health, never receipts', async () => {
+    const { token } = await newToken(await ownerCookie());
+    const empty = (await (await phone(token, '/api/v1/ingest/summary')).json()) as Record<string, unknown>;
+    expect(empty).toMatchObject({ totalKop: 0, receiptCount: 0, lastSuccessAt: null, stale: true, reauthRequired: false });
+    expect(empty['month']).toMatch(/^\d{4}-\d{2}$/);
+
+    const l = await list(token, [PIECES]);
+    await send(token, l.runId, [PIECES]);
+    await finish(token, { runId: l.runId, status: 'ok' });
+    const s = (await (await phone(token, '/api/v1/ingest/summary')).json()) as Record<string, unknown>;
+    expect(s).toMatchObject({ stale: false, lastStatus: 'ok', reauthRequired: false });
+    expect(Object.keys(s).sort()).toEqual(
+      ['lastPurchaseAtUtc', 'lastStatus', 'lastSuccessAt', 'month', 'previousMonth', 'previousTotalKop', 'reauthRequired', 'receiptCount', 'savingKop', 'stale', 'totalKop'],
+    );
+    expect(JSON.stringify(s)).not.toContain('Молоко');
+    expect((await req('/api/v1/ingest/summary')).status).toBe(401);
+  });
+});
+
 describe('read API', () => {
   it('requires the owner session and validates months', async () => {
     expect((await req('/api/v1/spending')).status).toBe(401);

@@ -25,6 +25,9 @@ any failure ──────────────────────�
 ### `GET /ingest/config`
 `200 { windowStart, windowEnd, listPageSize: 20, detailsBatchSize: 10, firstSync }` — looks back 400 days until one 400-day sync has finished with `status: ok` (`sync_state.full_sync_completed_at`), then 45 days (Moscow dates). A failed first sync therefore never leaves old receipts behind.
 
+### `GET /ingest/summary` (home-screen widget)
+`200 { month, totalKop, savingKop, receiptCount, lastPurchaseAtUtc, previousMonth, previousTotalKop, lastSuccessAt, lastStatus, reauthRequired, stale }` — current Moscow month aggregate and sync health only; the phone token can never read receipts or lines (ADR-024 amendment, 2026-11-26).
+
 ### `POST /ingest/list`
 Request: `{ clientVersion, windowStart, windowEnd, sessionTokenPresent: boolean, items: [<Lenta OrderList item, verbatim>], clientContext?: "app"|"shortcuts"|"widget"|"other", diag?: string }` (≤ 1000 items, body ≤ 1 MB). `diag` ≤ 300 chars of `[A-Za-z0-9_.,:;=+- ]` — the script sends cookie **names** and the Lenta access-token expiry in minutes, never values; stored in `ingest_runs.diag` for troubleshooting.
 

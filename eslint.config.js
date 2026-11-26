@@ -38,6 +38,7 @@ export default tseslint.config(
         Alert: 'readonly', Data: 'readonly', Device: 'readonly', FileManager: 'readonly', Keychain: 'readonly',
         Notification: 'readonly', Pasteboard: 'readonly', QuickLook: 'readonly', Request: 'readonly', Script: 'readonly',
         Timer: 'readonly', WebView: 'readonly', config: 'readonly', module: 'readonly',
+        ListWidget: 'readonly', Color: 'readonly', Font: 'readonly', Size: 'readonly', DateFormatter: 'readonly',
       },
     },
   },

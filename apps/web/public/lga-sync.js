@@ -1,4 +1,4 @@
-// Lenta Sync — загрузка чеков Ленты в Lenta Grocery AI (Scriptable, iPhone). Версия 1.1.0
+// Lenta Sync — загрузка чеков Ленты в Lenta Grocery AI (Scriptable, iPhone). Версия 1.2.0
 //
 // Как это работает (ADR-021):
 //  1. Скрипт без окна открывает лёгкую страницу lenta.com/robots.txt в WebView — с вашими cookie Ленты,
@@ -9,16 +9,21 @@
 //
 // Настройка: в приложении «Профиль → Подключить iPhone» → скопировать код → запустить этот скрипт.
 // Запуск по расписанию: «Команды» → «Автоматизация» → «Время суток» → «Запустить скрипт: Lenta Sync».
+// Виджет: добавьте на экран «Домой» виджет Scriptable и выберите в нём скрипт «Lenta Sync».
+// Когда iOS обновляет виджет (телефон разблокирован), он сам забирает новые чеки и показывает расходы.
 // Обновления: при каждом запуске скрипт сверяет версию с приложением и при необходимости
 // заменяет сам себя новой версией (код берётся только с адреса вашего приложения).
 
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const SETUP_KEY = "lga.sync.setup";
 const NOTIFY_KEY = "lga.sync.lastNotify";
 const LOG_NAME = "lga-sync-log.jsonl";
 const LIGHT_URL = "https://lenta.com/robots.txt";
 const HOME_URL = "https://lenta.com/";
 const NOTIFY_EVERY_MS = 12 * 3600 * 1000;
+const WIDGET_SYNC_KEY = "lga.sync.lastWidgetSync";
+const WIDGET_SYNC_EVERY_MS = 20 * 60 * 1000;
+const WIDGET_SYNC_BUDGET_MS = 25000;
 
 function sleep(ms) {
   return new Promise((resolve) => Timer.schedule(ms, false, resolve));
@@ -360,10 +365,125 @@ function describe(r) {
   return "Ошибка: " + r.err + (r.msg && r.msg !== r.err ? " — " + r.msg : "");
 }
 
+
+// ---------- виджет ----------
+const C = {
+  brand: new Color("#FFD400"),
+  brandSoft: new Color("#FFF5C2"),
+  text: Color.dynamic(new Color("#242424"), new Color("#F5F5F5")),
+  secondary: Color.dynamic(new Color("#6E727A"), new Color("#A7AAB1")),
+  bg: Color.dynamic(new Color("#FFFFFF"), new Color("#1C1C1E")),
+  warning: new Color("#D98B18"),
+};
+const MONTHS = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"];
+
+/** Целые копейки → «1 823 ₽» (округление половины вверх целочисленно). */
+function rubles(kop) {
+  const r = Math.trunc((Math.abs(kop) + 50) / 100);
+  return (kop < 0 ? "−" : "") + String(r).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0") + "\u00a0₽";
+}
+
+function hhmm(iso) {
+  const d = new Date(iso);
+  const f = new DateFormatter();
+  f.locale = "ru_RU";
+  const sameDay = new Date().toDateString() === d.toDateString();
+  f.dateFormat = sameDay ? "HH:mm" : "d MMM, HH:mm";
+  return f.string(d);
+}
+
+async function widgetSyncIfDue(setup) {
+  const last = Keychain.contains(WIDGET_SYNC_KEY) ? Number(Keychain.get(WIDGET_SYNC_KEY)) : 0;
+  if (Date.now() - last < WIDGET_SYNC_EVERY_MS) return null;
+  Keychain.set(WIDGET_SYNC_KEY, String(Date.now()));
+  try {
+    return await withTimeout(sync(setup), WIDGET_SYNC_BUDGET_MS, "widget-sync");
+  } catch (e) {
+    appendLog({ t: new Date().toISOString(), v: VERSION, ctx: runContext(), status: "widget_sync_timeout", msg: String(e).slice(0, 120) });
+    return null;
+  }
+}
+
+function buildWidget(sum, problem) {
+  const w = new ListWidget();
+  w.backgroundColor = C.bg;
+  w.setPadding(14, 14, 14, 14);
+  w.url = "scriptable:///run/" + encodeURIComponent(Script.name());
+  w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
+  const small = config.widgetFamily === "small" || !config.widgetFamily;
+
+  const head = w.addStack();
+  head.centerAlignContent();
+  const dot = head.addStack();
+  dot.size = new Size(10, 10);
+  dot.cornerRadius = 5;
+  dot.backgroundColor = C.brand;
+  head.addSpacer(6);
+  const title = head.addText(sum ? "Лента · " + MONTHS[Number(sum.month.slice(5, 7)) - 1] : "Лента");
+  title.font = Font.semiboldSystemFont(13);
+  title.textColor = C.secondary;
+  w.addSpacer(small ? 8 : 6);
+
+  if (!sum) {
+    const t = w.addText(problem || "Нет связи с приложением");
+    t.font = Font.mediumSystemFont(14);
+    t.textColor = C.text;
+    w.addSpacer();
+    return w;
+  }
+
+  const amount = w.addText(rubles(sum.totalKop));
+  amount.font = Font.boldRoundedSystemFont(small ? 26 : 30);
+  amount.textColor = C.text;
+  amount.minimumScaleFactor = 0.6;
+  amount.lineLimit = 1;
+  w.addSpacer(2);
+  const cnt = w.addText(sum.receiptCount + " " + (sum.receiptCount % 10 === 1 && sum.receiptCount % 100 !== 11 ? "чек" : (sum.receiptCount % 10 >= 2 && sum.receiptCount % 10 <= 4 && (sum.receiptCount % 100 < 12 || sum.receiptCount % 100 > 14) ? "чека" : "чеков")) +
+    (sum.savingKop > 0 && !small ? " · экономия " + rubles(sum.savingKop) : ""));
+  cnt.font = Font.systemFont(12);
+  cnt.textColor = C.secondary;
+  if (!small && sum.previousTotalKop > 0) {
+    const pv = w.addText(MONTHS[Number(sum.previousMonth.slice(5, 7)) - 1] + ": " + rubles(sum.previousTotalKop));
+    pv.font = Font.systemFont(12);
+    pv.textColor = C.secondary;
+  }
+  w.addSpacer();
+
+  const foot = w.addText(
+    sum.reauthRequired ? "⚠︎ Войдите в Ленту" :
+    problem ? "⚠︎ " + problem :
+    sum.lastSuccessAt ? (sum.stale ? "⚠︎ " : "") + "Обновлено " + hhmm(sum.lastSuccessAt) : "Ещё не синхронизировано",
+  );
+  foot.font = Font.mediumSystemFont(11);
+  foot.textColor = sum.reauthRequired || problem || sum.stale ? C.warning : C.secondary;
+  foot.lineLimit = 2;
+  return w;
+}
+
+async function widgetMain(setup) {
+  if (!setup) {
+    Script.setWidget(buildWidget(null, "Откройте Lenta Sync и вставьте код подключения"));
+    return;
+  }
+  const r = await widgetSyncIfDue(setup);
+  let sum = null;
+  try {
+    sum = await appApi(setup, "GET", "/api/v1/ingest/summary");
+  } catch {
+    sum = null;
+  }
+  const problem = r && r.status === "error" ? "Ошибка: " + r.err : null;
+  Script.setWidget(buildWidget(sum, sum ? problem : "Нет связи с приложением"));
+}
+
 // ---------- точка входа ----------
 async function main() {
   let setup = loadSetup();
   if (setup) await selfUpdate(setup); // новая версия начнёт работать со следующего запуска
+  if (config.runsInWidget) {
+    await widgetMain(setup);
+    return;
+  }
   if (!config.runsInApp) {
     if (!setup) {
       await notifyOnce("Lenta Sync не настроен", "Откройте скрипт Lenta Sync и вставьте код подключения из приложения.");
@@ -386,6 +506,7 @@ async function main() {
   a.addAction("Синхронизировать");
   a.addAction("Войти в Ленту");
   a.addAction("Журнал");
+  a.addAction("Показать виджет");
   a.addAction("Другой код подключения");
   a.addCancelAction("Отмена");
   const c = await a.presentSheet();
@@ -406,6 +527,10 @@ async function main() {
   } else if (c === 2) {
     await showLog();
   } else if (c === 3) {
+    let sum = null;
+    try { sum = await appApi(setup, "GET", "/api/v1/ingest/summary"); } catch { sum = null; }
+    await buildWidget(sum, sum ? null : "Нет связи с приложением").presentSmall();
+  } else if (c === 4) {
     await askSetup();
   }
 }

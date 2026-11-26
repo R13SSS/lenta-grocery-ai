@@ -21,7 +21,8 @@ import {
   type ParsedReceipt,
 } from '@lga/lenta-receipts';
 import { nowIso } from './auth.js';
-import { isIsoDate, isRecord, localDateOf, readJsonBody, type AppContext, type AppEnv, type Middleware } from './app-env.js';
+import { isIsoDate, isRecord, localDateOf, readJsonBody, shiftMonth, type AppContext, type AppEnv, type Middleware } from './app-env.js';
+import { STALE_AFTER_HOURS } from './receipts.js';
 
 export const INGEST_TOKEN_PREFIX = 'lgai_';
 const INGEST_TOKEN_RE = /^Bearer (lgai_[A-Za-z0-9_-]{43})$/;
@@ -155,6 +156,46 @@ function insertReceiptStatements(c: AppContext, userId: number, r: ParsedReceipt
 
 export function registerIngestRoutes(app: Hono<AppEnv>, requireSession: Middleware): void {
   // ---------- iPhone (ingest token) ----------
+
+  /**
+   * Home-screen widget (ADR-024 amendment): the phone token may read the current month's aggregate
+   * and sync health — never receipts or lines.
+   */
+  app.get('/api/v1/ingest/summary', requireIngestToken, async (c) => {
+    const p = c.get('ingest');
+    const tz = await userTimeZone(c, p.userId);
+    const now = Date.now();
+    const month = localDateOf(now, tz).slice(0, 7);
+    const prev = shiftMonth(month, -1);
+    const db = c.env.DB;
+    const [cur, before, state] = await db.batch([
+      db
+        .prepare(
+          `SELECT COALESCE(SUM(pay_sum_kop), 0) AS total, COALESCE(SUM(saving_kop), 0) AS saving, COUNT(*) AS n,
+             MAX(purchased_at_utc) AS last FROM receipts WHERE user_id = ?1 AND accounting_month = ?2`,
+        )
+        .bind(p.userId, month),
+      db.prepare('SELECT COALESCE(SUM(pay_sum_kop), 0) AS total FROM receipts WHERE user_id = ?1 AND accounting_month = ?2').bind(p.userId, prev),
+      db.prepare('SELECT last_success_at, last_status, reauth_required FROM sync_state WHERE user_id = ?1').bind(p.userId),
+    ]);
+    const t = cur?.results[0] as { total: number; saving: number; n: number; last: string | null };
+    const b = before?.results[0] as { total: number };
+    const s = state?.results[0] as { last_success_at: string | null; last_status: string | null; reauth_required: number } | undefined;
+    const lastSuccessAt = s?.last_success_at ?? null;
+    return c.json({
+      month,
+      totalKop: t.total,
+      savingKop: t.saving,
+      receiptCount: t.n,
+      lastPurchaseAtUtc: t.last,
+      previousMonth: prev,
+      previousTotalKop: b.total,
+      lastSuccessAt,
+      lastStatus: s?.last_status ?? null,
+      reauthRequired: s?.reauth_required === 1,
+      stale: lastSuccessAt === null || lastSuccessAt < nowIso(now - STALE_AFTER_HOURS * 3_600_000),
+    });
+  });
 
   app.get('/api/v1/ingest/config', requireIngestToken, async (c) => {
     const p = c.get('ingest');
