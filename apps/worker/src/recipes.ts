@@ -647,7 +647,8 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
         out = await generateRecipes(ai, m, ctx);
         // Only the requested real dishes are kept — the model may not swap in an invented dish.
         const aligned = alignToDishes(out.recipes, (ctx.dishes ?? []).map((d) => ({ name: d.name, kind: 'main' as const, keys: [] })));
-        out = { ...out, recipes: aligned.kept, rejected: out.rejected + aligned.dropped };
+        const strays = out.recipes.filter((r) => !aligned.kept.includes(r)).map((r) => `not_requested:${r.title.slice(0, 40)}`);
+        out = { ...out, recipes: aligned.kept, rejected: out.rejected + aligned.dropped, reasons: [...out.reasons, ...strays] };
         attempts.push({ model: m, ms: Date.now() - t0, valid: out.recipes.length, rejected: out.rejected, dishes: ctx.dishes?.map((d) => d.name), ...out.diag });
         if (out.recipes.length > 0) break;
       } catch (e) {
@@ -674,7 +675,12 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     }
     // Dish photos are made after the response (≈ 3–6 s each); cards fall back to a product photo meanwhile.
     background(c, Promise.allSettled(ids.map((id, k) => ensureImage(c, { id, title: fresh[k]!.title, photo_prompt: fresh[k]!.photoPrompt, summary: fresh[k]!.summary, ingredients_json: JSON.stringify(fresh[k]!.ingredients) }))));
-    return c.json({ generated: Math.min(out.recipes.length, RECIPES_PER_CALL), rejected: out.rejected, ...(await feed(c, userId)) });
+    return c.json({
+      generated: Math.min(out.recipes.length, RECIPES_PER_CALL),
+      rejected: out.rejected,
+      rejectReasons: out.reasons.slice(0, 10),
+      ...(await feed(c, userId)),
+    });
   });
 
   /** Saved (liked) recipes, newest decision first. */

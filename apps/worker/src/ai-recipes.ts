@@ -77,32 +77,37 @@ const UNIT_ALIASES: Record<string, Unit> = {
   'ст.л.': 'ст.л.', 'ст. л.': 'ст.л.', 'ст.л': 'ст.л.', 'ч.л.': 'ч.л.', 'ч. л.': 'ч.л.', 'ч.л': 'ч.л.', 'по вкусу': 'по вкусу',
 };
 
-export function validateRecipe(raw: unknown): GeneratedRecipe | null {
-  if (!isObj(raw)) return null;
+const reject = (why: string[] | undefined, code: string): null => {
+  why?.push(code);
+  return null;
+};
+
+export function validateRecipe(raw: unknown, why?: string[]): GeneratedRecipe | null {
+  if (!isObj(raw)) return reject(why, `not_object`);
   const title = clean(raw['title'], 120);
   const summary = clean(raw['summary'], 300) ?? '';
   const time = raw['timeMinutes'];
   const servings = raw['servings'];
   const difficulty = typeof raw['difficulty'] === 'string' ? raw['difficulty'].trim().toLowerCase() : '';
   const kcal = raw['kcalPerServing'];
-  if (!title || typeof time !== 'number' || !Number.isInteger(time) || time < 5 || time > 480) return null;
-  if (typeof servings !== 'number' || !Number.isInteger(servings) || servings < 1 || servings > 12) return null;
-  if (!(DIFFICULTIES as readonly string[]).includes(difficulty)) return null;
+  if (!title || typeof time !== 'number' || !Number.isInteger(time) || time < 5 || time > 480) return reject(why, `title_or_time`);
+  if (typeof servings !== 'number' || !Number.isInteger(servings) || servings < 1 || servings > 12) return reject(why, `servings`);
+  if (!(DIFFICULTIES as readonly string[]).includes(difficulty)) return reject(why, `difficulty`);
   const tags = Array.isArray(raw['tags']) ? raw['tags'].map((t) => clean(t, 30)).filter((t): t is string => !!t).slice(0, 6) : [];
 
   const ingRaw = raw['ingredients'];
-  if (!Array.isArray(ingRaw) || ingRaw.length < MIN_INGREDIENTS || ingRaw.length > 20) return null;
+  if (!Array.isArray(ingRaw) || ingRaw.length < MIN_INGREDIENTS || ingRaw.length > 20) return reject(why, `ingredients_count`);
   const ingredients: RecipeIngredient[] = [];
   for (const i of ingRaw) {
-    if (!isObj(i)) return null;
+    if (!isObj(i)) return reject(why, `ingredient_shape`);
     const name = clean(i['name'], 60);
     const unitRaw = typeof i['unit'] === 'string' ? i['unit'].trim().toLowerCase() : '';
     const unit = UNIT_ALIASES[unitRaw];
     const amount = i['amount'];
-    if (!name || !unit) return null;
+    if (!name || !unit) return reject(why, `ingredient_name_or_unit:${String(isObj(i) ? i['unit'] : '').slice(0, 12)}`);
     let amt: number | null = null;
     if (unit !== 'по вкусу') {
-      if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || amount > 10_000) return null;
+      if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || amount > 10_000) return reject(why, `ingredient_amount`);
       amt = Math.trunc(amount * 100) / 100;
     }
     ingredients.push({
@@ -114,11 +119,11 @@ export function validateRecipe(raw: unknown): GeneratedRecipe | null {
     });
   }
   const stepsRaw = raw['steps'];
-  if (!Array.isArray(stepsRaw) || stepsRaw.length < MIN_STEPS || stepsRaw.length > 15) return null;
+  if (!Array.isArray(stepsRaw) || stepsRaw.length < MIN_STEPS || stepsRaw.length > 15) return reject(why, `steps_count`);
   // Strip "Шаг 2:" prefixes; reject placeholder steps ("Подготовьте ингредиенты") — a step must say what to do and how.
   const steps = stepsRaw.map((s) => clean(typeof s === 'string' ? s.replace(/^\s*шаг\s*\d+\s*[:.)-]\s*/i, '') : s, 400));
-  if (steps.some((s) => !s || s.length < 15)) return null;
-  if ((steps as string[]).reduce((a, s) => a + s.length, 0) < (steps.length * 40)) return null;
+  if (steps.some((s) => !s || s.length < 15)) return reject(why, `step_too_short`);
+  if ((steps as string[]).reduce((a, s) => a + s.length, 0) < (steps.length * 40)) return reject(why, `steps_too_vague`);
 
   return {
     title,
@@ -164,17 +169,18 @@ export function replyOf(res: unknown): unknown {
   return null;
 }
 
-export function parseRecipes(res: unknown): { recipes: GeneratedRecipe[]; rejected: number } {
+export function parseRecipes(res: unknown): { recipes: GeneratedRecipe[]; rejected: number; reasons: string[] } {
   const json = extractJson(replyOf(res));
   const list = isObj(json) && Array.isArray(json['recipes']) ? json['recipes'] : Array.isArray(json) ? json : [];
   const recipes: GeneratedRecipe[] = [];
+  const reasons: string[] = [];
   let rejected = 0;
   for (const r of list) {
-    const v = validateRecipe(r);
+    const v = validateRecipe(r, reasons);
     if (v) recipes.push(v);
     else rejected++;
   }
-  return { recipes, rejected };
+  return { recipes, rejected, reasons };
 }
 
 export function buildPrompt(ctx: RecipeContext): { system: string; user: string } {
