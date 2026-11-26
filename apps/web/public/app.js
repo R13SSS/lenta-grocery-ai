@@ -1003,6 +1003,11 @@ function swipeDeck(initial) {
   render();
   box.append(status, deck, actions,
     h('p', { class: 'text-muted deck-note' }, 'Рецепты подбирает ИИ по вашим покупкам и вкусам. Цены и товары — только из каталога Ленты.'),
+    h('button', { class: 'link-inline deck-reset', type: 'button', onclick: async (e) => {
+      e.currentTarget.disabled = true;
+      const r = await api('/api/v1/recipes/feed/reset', { method: 'POST', body: '{}' });
+      if (r.status === 200) { cards = []; autoStarted = false; render(); } else toast('Не удалось обновить подборку');
+    } }, 'Обновить подборку'),
     h('p', { class: 'text-muted deck-note tech-note' }, `Бесплатный лимит ИИ: ${initial.aiCallsToday}/${initial.aiDailyLimit} подборок сегодня.`));
   return box;
 }

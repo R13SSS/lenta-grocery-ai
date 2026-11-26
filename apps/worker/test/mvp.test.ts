@@ -466,6 +466,18 @@ describe('AI recipes, plan and basket', () => {
     });
   });
 
+  it('feed reset removes only undecided recipes', async () => {
+    const cookie = await ownerCookie();
+    const gen = (await (await owner(cookie, '/api/v1/recipes/generate', 'POST', {})).json()) as { recipes: { id: number }[] };
+    await owner(cookie, `/api/v1/recipes/${gen.recipes[0]!.id}`, 'PUT', { status: 'liked' });
+    const before = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM recipes WHERE status = 'new'`).first<{ n: number }>())!.n;
+    const r = (await (await owner(cookie, '/api/v1/recipes/feed/reset', 'POST', {})).json()) as { removed: number; recipes: unknown[] };
+    expect(before).toBeGreaterThan(0);
+    expect(r).toMatchObject({ removed: before, recipes: [] });
+    const saved = (await (await owner(cookie, '/api/v1/recipes?status=liked')).json()) as { recipes: unknown[] };
+    expect(saved.recipes).toHaveLength(1);
+  });
+
   it('another user cannot see the recipe (ids are scoped to the session user)', async () => {
     const cookie = await ownerCookie();
     expect((await owner(cookie, '/api/v1/recipes/999999')).status).toBe(404);

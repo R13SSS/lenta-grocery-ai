@@ -580,6 +580,16 @@ async function feed(c: AppContext, userId: number) {
 export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middleware): void {
   app.get('/api/v1/recipes/feed', requireSession, async (c) => c.json(await feed(c, c.get('session').userId)));
 
+  /** «Обновить подборку»: drops undecided recipes (never liked, rated or planned) so the next batch starts clean. */
+  app.post('/api/v1/recipes/feed/reset', requireSession, async (c) => {
+    const userId = c.get('session').userId;
+    // RETURNING counts recipes only (meta.changes would include cascaded product/photo rows).
+    const res = await c.env.DB.prepare(`DELETE FROM recipes WHERE user_id = ?1 AND status = 'new' AND in_plan = 0 AND rating IS NULL RETURNING id`)
+      .bind(userId)
+      .all();
+    return c.json({ removed: res.results.length, ...(await feed(c, userId)) });
+  });
+
   app.post('/api/v1/recipes/generate', requireSession, async (c) => {
     const userId = c.get('session').userId;
     const ai = aiProvider.get(c);
