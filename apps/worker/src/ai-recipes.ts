@@ -388,7 +388,10 @@ function imageOf(res: unknown): { b64: string; mime: 'image/jpeg' | 'image/png' 
 }
 
 /** Generates the dish photo; klein-4b first (multipart input), flux-1-schnell as fallback. */
-export async function generateDishImage(ai: AiBinding, prompt: string): Promise<{ b64: string; mime: 'image/jpeg' | 'image/png' | 'image/webp'; model: string }> {
+export async function generateDishImage(
+  ai: AiBinding,
+  prompt: string,
+): Promise<{ b64: string; mime: 'image/jpeg' | 'image/png' | 'image/webp'; model: string; note?: string }> {
   try {
     const form = new FormData();
     form.append('prompt', prompt);
@@ -399,10 +402,11 @@ export async function generateDishImage(ai: AiBinding, prompt: string): Promise<
     const res = await ai.run(IMAGE_MODEL, { multipart: { body: encoded.body, contentType: encoded.headers.get('content-type') ?? '' } });
     return { ...imageOf(res), model: IMAGE_MODEL };
   } catch (e) {
-    console.warn('image: klein failed, falling back', e instanceof Error ? e.message.slice(0, 200) : e);
+    const note = `klein_failed: ${e instanceof Error ? e.message.slice(0, 160) : 'error'}`;
+    console.warn('image: klein failed, falling back', note);
     // flux-1-schnell accepts only { prompt, steps } — it rejects `seed` (error 5006, production check).
     const res = await ai.run(FALLBACK_IMAGE_MODEL, { prompt, steps: 8 });
-    return { ...imageOf(res), model: FALLBACK_IMAGE_MODEL };
+    return { ...imageOf(res), model: FALLBACK_IMAGE_MODEL, note };
   }
 }
 

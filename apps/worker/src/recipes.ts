@@ -434,7 +434,8 @@ async function ensureImage(
       )
       .bind(row.id, nowIso(), img.model, img.mime, img.b64, IMAGE_STYLE_VERSION)
       .run();
-    console.log('recipes.image', { recipeId: row.id, model: img.model, mime: img.mime, ms: Date.now() - t0, b64Chars: img.b64.length, photoPrompt });
+    console.log('recipes.image', { recipeId: row.id, model: img.model, note: img.note, mime: img.mime, ms: Date.now() - t0, b64Chars: img.b64.length, photoPrompt });
+    lastImageNote.set(row.id, img.note ?? '');
     return true;
   } catch (e) {
     const reason = e instanceof Error ? e.message.slice(0, 200) : 'error';
@@ -442,6 +443,9 @@ async function ensureImage(
     return `generation_failed: ${reason}`;
   }
 }
+
+/** Per-isolate note from the latest generation (fallback reason), exposed as a response header for diagnostics. */
+const lastImageNote = new Map<number, string>();
 
 /** Background work after the response when the runtime provides it (tests call fetch without a context). */
 function background(c: AppContext, p: Promise<unknown>): void {
@@ -541,12 +545,16 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
       const old = made === true ? null : await c.env.DB.prepare('SELECT 1 AS x FROM recipe_images WHERE recipe_id = ?1').bind(row.id).first();
       if (made !== true && !old) return c.json({ error: 'no_image', reason: made }, 404);
     }
-    const img = await c.env.DB.prepare('SELECT mime, data_b64 FROM recipe_images WHERE recipe_id = ?1').bind(row.id).first<{ mime: string; data_b64: string }>();
+    const img = await c.env.DB.prepare('SELECT mime, model, data_b64 FROM recipe_images WHERE recipe_id = ?1')
+      .bind(row.id)
+      .first<{ mime: string; model: string; data_b64: string }>();
     // An older-style photo is still better than nothing if regeneration is not possible today.
     if (!img) return c.json({ error: 'no_image' }, 404);
-    return new Response(base64Bytes(img.data_b64), {
-      headers: { 'Content-Type': img.mime, 'Cache-Control': 'private, max-age=31536000, immutable' },
-    });
+    const headers: Record<string, string> = { 'Content-Type': img.mime, 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Image-Model': img.model };
+    const note = lastImageNote.get(row.id);
+    if (note) headers['X-Image-Note'] = note.replace(/[^\x20-\x7E]/g, '?');
+    lastImageNote.delete(row.id);
+    return new Response(base64Bytes(img.data_b64), { headers });
   });
 
   app.get('/api/v1/recipes/:id', requireSession, async (c) => {
