@@ -66,7 +66,11 @@ const RECIPE_A = {
     { name: 'Соль', amount: null, unit: 'по вкусу', searchQuery: 'соль', optional: false },
     { name: 'Укроп', amount: 10, unit: 'г', searchQuery: 'укроп свежий', optional: true },
   ],
-  steps: ['Отварите рис.', 'Обжарьте филе.', 'Добавьте сливки и потушите 10 минут.'],
+  steps: [
+    'Отварите рис в подсоленной воде 15 минут до готовности.',
+    'Нарежьте филе полосками и обжарьте на сильном огне 6–7 минут.',
+    'Влейте сливки, посолите и потушите под крышкой 10 минут.',
+  ],
 };
 const RECIPE_B = {
   ...RECIPE_A,
@@ -171,6 +175,8 @@ describe('pure helpers', () => {
     expect(validateRecipe({ ...RECIPE_A, timeMinutes: 2 })).toBeNull();
     expect(validateRecipe({ ...RECIPE_A, ingredients: [{ ...RECIPE_A.ingredients[0], unit: 'ведро' }, ...RECIPE_A.ingredients.slice(1)] })).toBeNull();
     expect(validateRecipe({ ...RECIPE_A, steps: ['one', 'two'] })).toBeNull();
+    expect(validateRecipe({ ...RECIPE_A, steps: ['Шаг 1: Подготовьте ингредиенты', 'Шаг 2: Приготовьте стейк', 'Шаг 3: Подайте'] })).toBeNull(); // placeholders
+    expect(validateRecipe({ ...RECIPE_A, steps: RECIPE_A.steps.map((x, i) => `Шаг ${i + 1}: ${x} Перемешайте и держите на среднем огне.`) })?.steps[0]).toMatch(/^Отварите/);
     expect(validateRecipe({ ...RECIPE_A, ingredients: RECIPE_A.ingredients.slice(0, 3) })).toBeNull(); // too thin
   });
   it('extractJson handles fences and chat-completion shapes', () => {

@@ -111,8 +111,10 @@ export function validateRecipe(raw: unknown): GeneratedRecipe | null {
   }
   const stepsRaw = raw['steps'];
   if (!Array.isArray(stepsRaw) || stepsRaw.length < MIN_STEPS || stepsRaw.length > 15) return null;
-  const steps = stepsRaw.map((s) => clean(s, 400));
-  if (steps.some((s) => !s)) return null;
+  // Strip "Шаг 2:" prefixes; reject placeholder steps ("Подготовьте ингредиенты") — a step must say what to do and how.
+  const steps = stepsRaw.map((s) => clean(typeof s === 'string' ? s.replace(/^\s*шаг\s*\d+\s*[:.)-]\s*/i, '') : s, 400));
+  if (steps.some((s) => !s || s.length < 15)) return null;
+  if ((steps as string[]).reduce((a, s) => a + s.length, 0) < (steps.length * 40)) return null;
 
   return {
     title,
