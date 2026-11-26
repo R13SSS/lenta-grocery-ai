@@ -1,4 +1,4 @@
-// Lenta Sync — загрузка чеков Ленты в Lenta Grocery AI (Scriptable, iPhone). Версия 1.2.0
+// Lenta Sync — загрузка чеков Ленты в Lenta Grocery AI (Scriptable, iPhone). Версия 1.3.0
 //
 // Как это работает (ADR-021):
 //  1. Скрипт без окна открывает лёгкую страницу lenta.com/robots.txt в WebView — с вашими cookie Ленты,
@@ -14,7 +14,7 @@
 // Обновления: при каждом запуске скрипт сверяет версию с приложением и при необходимости
 // заменяет сам себя новой версией (код берётся только с адреса вашего приложения).
 
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const SETUP_KEY = "lga.sync.setup";
 const NOTIFY_KEY = "lga.sync.lastNotify";
 const LOG_NAME = "lga-sync-log.jsonl";
@@ -368,8 +368,8 @@ function describe(r) {
 
 // ---------- виджет ----------
 const C = {
-  brand: new Color("#FFD400"),
-  brandSoft: new Color("#FFF5C2"),
+  brand: new Color("#003C96"),
+  brandSoft: new Color("#E5EDF8"),
   text: Color.dynamic(new Color("#242424"), new Color("#F5F5F5")),
   secondary: Color.dynamic(new Color("#6E727A"), new Color("#A7AAB1")),
   bg: Color.dynamic(new Color("#FFFFFF"), new Color("#1C1C1E")),

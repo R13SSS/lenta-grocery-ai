@@ -37,3 +37,8 @@
 `--color-text-secondary #777B84` on white = **4.24:1** and `--color-text-muted #A1A4AA` on white = **2.50:1** — below WCAG AA (4.5:1) for normal-size text, while §11.3/§17 require sufficient contrast. Kept as specified for now. Proposed resolution: darken `text-secondary` to `#6E727A` (≈ 4.8:1) and use `text-muted` only for ≥ 14 px metadata or non-essential text.
 
 7. **Hero illustration colors** (bag, tomatoes, greens, bread) are illustration art in `app.css`, not UI tokens.
+
+## Owner decision 2026-11-26 — Lenta visual language
+
+The owner asked for the app to look "mostly like Lenta, with Yandex as the more modern reference" for the whole app. Tokens changed accordingly (`tokens.css`): primary brand blue `#003C96` (lenta.com CTA colour), sunflower accent `#FFC20E`, promo red `#EF4545` (prices and `−N%` pills), text `#111111`, white cards with `0 5px 15px rgba(0,0,0,.08)`. Prices in catalog cards use Lenta's format (kopecks as superscript, old price struck through with a red pill); weighed goods show the typical pack price and the price per kg, as on lenta.com. Spacing, rounded shapes and grid density follow Yandex Eda. Lenta's logo and fonts (Gilroy) are **not** copied — the app keeps its own mark and system fonts. This supersedes the yellow brand of DESIGN_SYSTEM.md §2.
+

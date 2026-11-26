@@ -507,8 +507,9 @@ function basketControl(p, { compact = false } = {}) {
       render();
       if (box.isConnected && typeof box.onchange === 'function') box.onchange();
     };
+    box.classList.toggle('is-in', q > 0);
     if (q === 0) {
-      box.replaceChildren(h('button', { class: 'btn-add', type: 'button', 'aria-label': `Добавить «${p.name}» в корзину`, icon: 'plus', onclick: () => change(firstQty(p)) }));
+      box.replaceChildren(h('button', { class: 'btn-add', type: 'button', 'aria-label': `Добавить «${p.name}» в корзину`, icon: 'basket', onclick: () => change(firstQty(p)) }));
     } else {
       box.replaceChildren(h('div', { class: 'stepper' },
         h('button', { type: 'button', 'aria-label': 'Меньше', onclick: () => change(q - stepOf(p)) }, '−'),
@@ -521,6 +522,16 @@ function basketControl(p, { compact = false } = {}) {
   return box;
 }
 
+/** Lenta-style price: "123⁰⁹ ₽" (kopecks as superscript, omitted when 00). */
+function priceNode(kop, cls) {
+  const r = String(Math.trunc(kop / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
+  const k = kop % 100;
+  return h('span', { class: cls }, r, k ? h('sup', {}, String(k).padStart(2, '0')) : null, `${NBSP}₽`);
+}
+
+/** Display-only half-up of price per kg × grams (same rule as the server). */
+const perPack = (perKg, grams) => Math.trunc((perKg * grams + 500) / 1000);
+
 function productImage(url, alt, cls = 'product-img') {
   return url
     ? h('img', { class: cls, src: url, alt, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' })
@@ -528,20 +539,31 @@ function productImage(url, alt, cls = 'product-img') {
 }
 
 function productCard(p) {
-  const promo = p.unitRegularPriceKop > p.unitPriceKop;
+  // Weighed goods: show the typical pack like lenta.com ("0,5 кг · 28 ₽", "55⁹⁹ ₽ за 1 кг").
+  const pack = p.isWeight && p.grossGrams && p.grossGrams !== 1000 ? p.grossGrams : null;
+  const main = pack ? p.packPriceKop : p.unitPriceKop;
+  const regular = pack ? perPack(p.unitRegularPriceKop, pack) : p.unitRegularPriceKop;
+  const promo = regular > main;
+  const meta = pack ? `≈ ${qty(pack, true)}` : p.isWeight ? 'Цена за 1 кг' : (p.packageLabel ?? '');
   return h('article', { class: 'product-card' },
     h('div', { class: 'product-media' },
       productImage(p.imageUrl, ''),
-      p.discountPercent && h('span', { class: 'discount-badge' }, `−${p.discountPercent}%`),
       !p.inStock && h('span', { class: 'stock-badge' }, 'Нет в наличии'),
     ),
-    h('div', { class: 'product-price' },
-      h('span', { class: promo ? 'price is-promo' : 'price' }, rub(p.unitPriceKop)),
-      promo && h('span', { class: 'price-old' }, rub(p.unitRegularPriceKop)),
+    h('div', { class: 'product-body' },
+      h('h3', { class: 'product-name' }, p.name),
+      h('p', { class: 'product-meta' }, meta),
+      pack && h('span', { class: 'price-unit' }, priceNode(p.unitPriceKop, ''), ' за 1 кг'),
+      h('div', { class: 'product-footer' },
+        h('div', { class: 'price-block' },
+          priceNode(main, promo ? 'price is-promo' : 'price'),
+          promo && h('span', { class: 'price-old-row' },
+            priceNode(regular, 'price-old'),
+            p.discountPercent && h('span', { class: 'discount-badge' }, `−${p.discountPercent}%`)),
+        ),
+        basketControl(p),
+      ),
     ),
-    h('h3', { class: 'product-name' }, p.name),
-    h('p', { class: 'product-meta' }, p.isWeight ? `за 1 кг${p.grossGrams ? ` · упаковка ≈ ${qty(p.grossGrams, true)}` : ''}` : (p.packageLabel ?? '')),
-    basketControl(p),
   );
 }
 
@@ -628,7 +650,7 @@ function catalogScreen(mode, rest = []) {
     if (r.status !== 200) throw new Error('load');
     r.body.categories.forEach((cc) => catNames.set(cc.id, cc.name));
     return h('div', { class: 'screen' },
-      screenIntro('Каталог', 'Цены и наличие — Лента Онлайн для вашего магазина'),
+      screenIntro('Каталог', 'Цены и наличие как на lenta.com для вашего гипермаркета'),
       searchForm(),
       h('div', { class: 'category-grid' },
         r.body.categories.map((cc) => h('a', { class: 'category-tile', href: `#/catalog/c/${cc.id}` },
@@ -698,7 +720,7 @@ function basketScreen() {
         h('p', { class: 'text-secondary body' }, 'Примерная сумма'),
         total,
         meta,
-        h('p', { class: 'text-muted caption' }, 'По ценам доставки Ленты Онлайн для вашего магазина. В магазине цена может отличаться — точную сумму покажет чек.'),
+        h('p', { class: 'text-muted caption' }, 'По ценам сайта Ленты для вашего гипермаркета. Акции «по Карте №1» с лимитом и цена на кассе могут отличаться — точную сумму покажет чек.'),
       ),
       h('a', { class: 'btn btn-secondary btn-block', href: '#/catalog', icon: 'plus' }, 'Добавить товары'),
     );

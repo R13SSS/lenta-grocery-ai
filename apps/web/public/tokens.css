@@ -1,24 +1,31 @@
-/* Design tokens — docs/DESIGN_SYSTEM.md §2–§5, §11. Components must use these variables only. */
+/* Design tokens. Owner decision 2026-11-26: visual language of Lenta (lenta.com — blue #003C96,
+   red promo prices, white cards with soft shadow) with Yandex-style spacing and cleanliness.
+   Supersedes the yellow brand of docs/DESIGN_SYSTEM.md §2 (see docs/DESIGN_IMPLEMENTATION.md). */
 :root {
-  /* Brand */
-  --color-brand: #FFD400;
-  --color-brand-hover: #F2C900;
-  --color-brand-soft: #FFF5C2;
-  --color-brand-light: #FFFAE5;
-  --color-brand-on: #242424;
+  /* Brand (Lenta blue) */
+  --color-brand: #003C96;
+  --color-brand-hover: #002F78;
+  --color-brand-soft: #E5EDF8;
+  --color-brand-light: #F2F6FC;
+  --color-brand-on: #FFFFFF;
+  /* Accent (sunflower yellow) and promo red, as on lenta.com */
+  --color-accent: #FFC20E;
+  --color-accent-soft: #FFF4D9;
+  --color-promo: #EF4545;
+  --color-promo-soft: #FFEFEF;
 
   /* Neutrals */
-  --color-background: #F5F5F5;
+  --color-background: #F5F6F8;
   --color-surface: #FFFFFF;
-  --color-surface-secondary: #F0F1F2;
-  --color-surface-tertiary: #E9EAEC;
-  --color-text-primary: #242424;
-  --color-text-secondary: #777B84;
-  --color-text-muted: #A1A4AA;
-  --color-border: #E7E8EA;
-  --color-divider: #ECEDEF;
-  --color-icon-primary: #292929;
-  --color-icon-secondary: #858990;
+  --color-surface-secondary: #F2F3F5;
+  --color-surface-tertiary: #E8EAED;
+  --color-text-primary: #111111;
+  --color-text-secondary: #6E6E6E;
+  --color-text-muted: #9A9A9A;
+  --color-border: #E4E6EA;
+  --color-divider: #ECEEF1;
+  --color-icon-primary: #111111;
+  --color-icon-secondary: #8A8F98;
 
   /* Semantic */
   --color-success: #269A62;
@@ -69,7 +76,7 @@
   --font-micro: 500 11px/1.3 var(--font-family);
 
   /* Elevation */
-  --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.045);
+  --shadow-card: 0 5px 15px rgba(0, 0, 0, 0.08);
   --shadow-popover: 0 8px 28px rgba(0, 0, 0, 0.10);
   --shadow-modal: 0 12px 40px rgba(0, 0, 0, 0.14);
 
