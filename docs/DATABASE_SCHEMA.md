@@ -4,7 +4,7 @@
 |---|---|
 | Engine | Cloudflare D1 (SQLite), database `lga-db` |
 | Migrations | `packages/infra-db/migrations/*.sql`, applied by CI (`wrangler d1 migrations apply lga-db --remote`) and in tests (`applyD1Migrations`) |
-| Schema version | 1 (`app_meta.schema_version`) |
+| Schema version | 2 (`app_meta.schema_version`) |
 
 ## Rules
 
@@ -22,6 +22,10 @@
 | `users` | `id INTEGER PK`, `display_name`, `timezone` (default `Europe/Moscow`), `currency` (`CHECK = 'RUB'`), `created_at` | Single owner row `id = 1` |
 | `sessions` | `token_hash TEXT PK CHECK(len 64)`, `user_id → users`, `created_at`, `expires_at`, `last_seen_at`, `user_agent` | Index on `expires_at`; expired rows deleted on login |
 | `auth_failures` | `window_start TEXT PK`, `failures INTEGER CHECK ≥ 0` | 15-minute windows; rows older than 24 h deleted |
+
+## Migration 0002_user_store
+
+`users.lenta_store_id INTEGER` (CHECK > 0) and `users.city TEXT`; owner row set to store 46, «Санкт-Петербург» (store verified via the public Integration API in Phase 01). Used by the header location and catalog prices (Phase 06).
 
 ## Planned (next phases, per ARCHITECTURE_PROPOSAL §5.2)
 

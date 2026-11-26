@@ -1,0 +1,103 @@
+/* Design tokens — docs/DESIGN_SYSTEM.md §2–§5, §11. Components must use these variables only. */
+:root {
+  /* Brand */
+  --color-brand: #FFD400;
+  --color-brand-hover: #F2C900;
+  --color-brand-soft: #FFF5C2;
+  --color-brand-light: #FFFAE5;
+  --color-brand-on: #242424;
+
+  /* Neutrals */
+  --color-background: #F5F5F5;
+  --color-surface: #FFFFFF;
+  --color-surface-secondary: #F0F1F2;
+  --color-surface-tertiary: #E9EAEC;
+  --color-text-primary: #242424;
+  --color-text-secondary: #777B84;
+  --color-text-muted: #A1A4AA;
+  --color-border: #E7E8EA;
+  --color-divider: #ECEDEF;
+  --color-icon-primary: #292929;
+  --color-icon-secondary: #858990;
+
+  /* Semantic */
+  --color-success: #269A62;
+  --color-success-soft: #E8F6EE;
+  --color-warning: #D98B18;
+  --color-warning-soft: #FFF3DC;
+  --color-danger: #D94343;
+  --color-danger-soft: #FCEAEA;
+  --color-info: #3976D3;
+  --color-info-soft: #EAF1FC;
+  /* Text on soft semantic backgrounds (WCAG AA ≥ 4.5:1) — documented addition to §2.4 */
+  --color-success-on-soft: #1B6E46;
+  --color-warning-on-soft: #8A5507;
+  --color-danger-on-soft: #A52E2E;
+  --color-info-on-soft: #2457A3;
+
+  /* Radius */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-2xl: 26px;
+  --radius-pill: 999px;
+
+  /* Spacing (8px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Typography */
+  --font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: 700 32px/1.15 var(--font-family);
+  --font-h1: 700 28px/1.2 var(--font-family);
+  --font-h2: 700 22px/1.25 var(--font-family);
+  --font-h3: 600 18px/1.3 var(--font-family);
+  --font-body-lg: 400 16px/1.45 var(--font-family);
+  --font-body: 400 14px/1.45 var(--font-family);
+  --font-body-sm: 400 13px/1.4 var(--font-family);
+  --font-caption: 400 12px/1.35 var(--font-family);
+  --font-micro: 500 11px/1.3 var(--font-family);
+
+  /* Elevation */
+  --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.045);
+  --shadow-popover: 0 8px 28px rgba(0, 0, 0, 0.10);
+  --shadow-modal: 0 12px 40px rgba(0, 0, 0, 0.14);
+
+  /* Sizes */
+  --control-height: 50px;
+  --touch-target: 44px;
+  --icon-sm: 16px;
+  --icon-md: 20px;
+  --icon-lg: 24px;
+  --bottom-nav-height: 64px;
+  --sidebar-width: 232px;
+  --content-max: 1240px;
+
+  /* Motion */
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --motion-sheet: 240ms;
+  --easing: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Safe areas */
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+    --motion-sheet: 0ms;
+  }
+}

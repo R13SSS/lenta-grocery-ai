@@ -97,11 +97,18 @@ app.post('/api/v1/auth/logout', async (c) => {
 
 app.get('/api/v1/me', requireSession, async (c) => {
   const s = c.get('session');
-  const user = await c.env.DB.prepare('SELECT id, display_name, timezone, currency FROM users WHERE id = ?1')
+  const user = await c.env.DB.prepare('SELECT id, display_name, timezone, currency, lenta_store_id, city FROM users WHERE id = ?1')
     .bind(s.userId)
-    .first<{ id: number; display_name: string; timezone: string; currency: string }>();
+    .first<{ id: number; display_name: string; timezone: string; currency: string; lenta_store_id: number | null; city: string | null }>();
   return c.json({
-    user: user && { id: user.id, displayName: user.display_name, timezone: user.timezone, currency: user.currency },
+    user: user && {
+      id: user.id,
+      displayName: user.display_name,
+      timezone: user.timezone,
+      currency: user.currency,
+      lentaStoreId: user.lenta_store_id,
+      city: user.city,
+    },
     sessionExpiresAt: s.expiresAt,
   });
 });

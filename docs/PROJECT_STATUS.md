@@ -24,7 +24,8 @@
 | Criterion (IMPLEMENTATION_ROADMAP) | Status |
 |---|---|
 | Monorepo, TypeScript strict, lint bans | Done |
-| `money`, `lenta-time` packages with required tests | Done — 76 unit tests incl. property tests |
+| Design foundation (DESIGN_SYSTEM.md + reference mockup) | Done — tokens, app shell, 4-tab navigation, Home per mockup, honest empty states; deviations in DESIGN_IMPLEMENTATION.md |
+| `money`, `lenta-time` packages with required tests | Done — 76 unit tests incl. property tests; 13 Worker/D1 tests |
 | D1 STRICT migrations + migration tests on local D1 | Done |
 | Owner auth | Done (ADR-022: password verifier + session cookie; passkeys deferred to Phase 08) |
 | `infra-crypto` with key versions | Reduced scope (ADR-021: no Lenta credentials in the cloud) — tokens/hashes/verifier only |

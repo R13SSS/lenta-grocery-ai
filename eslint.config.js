@@ -28,7 +28,7 @@ export default tseslint.config(
   },
   {
     files: ['apps/web/public/**/*.js'],
-    languageOptions: { globals: { document: 'readonly', fetch: 'readonly', Intl: 'readonly' } },
+    languageOptions: { globals: { document: 'readonly', fetch: 'readonly', Intl: 'readonly', location: 'readonly', window: 'readonly', Node: 'readonly' } },
   },
   {
     files: ['scripts/**/*.mjs', '**/vitest.config.ts', 'eslint.config.js'],

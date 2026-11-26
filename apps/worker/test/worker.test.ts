@@ -30,9 +30,29 @@ describe('health', () => {
     const res = await req('/api/v1/health');
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body).toMatchObject({ ok: true, db: 'ok', schemaVersion: '1', version: 'test', authConfigured: true });
+    expect(body).toMatchObject({ ok: true, db: 'ok', schemaVersion: '2', version: 'test', authConfigured: true });
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(res.headers.get('Content-Security-Policy')).toContain("default-src 'self'");
+  });
+});
+
+describe('static UI', () => {
+  it('serves the app shell with security headers and no inline scripts', async () => {
+    const res = await req('/');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Security-Policy')).toContain("script-src 'self'");
+    expect(res.headers.get('X-Frame-Options')).toBe('DENY');
+    const html = await res.text();
+    expect(html).toContain('<html lang="ru">');
+    expect(html).toContain('src="/app.js"');
+    expect(html).not.toMatch(/<script>(?!<)/);
+    expect(html).not.toMatch(/ style="/);
+  });
+
+  it('serves design tokens', async () => {
+    const res = await req('/tokens.css');
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('--color-brand: #FFD400');
   });
 });
 
@@ -49,7 +69,7 @@ describe('owner authentication (ADR-022)', () => {
     const cookie = cookieFrom(login);
     const me = await req('/api/v1/me', { headers: { Cookie: cookie } });
     expect(me.status).toBe(200);
-    expect(await me.json()).toMatchObject({ user: { id: 1, timezone: 'Europe/Moscow', currency: 'RUB' } });
+    expect(await me.json()).toMatchObject({ user: { id: 1, timezone: 'Europe/Moscow', currency: 'RUB', lentaStoreId: 46, city: 'Санкт-Петербург' } });
 
     // Only the hash of the token is stored.
     const stored = await env.DB.prepare('SELECT token_hash FROM sessions').all<{ token_hash: string }>();
