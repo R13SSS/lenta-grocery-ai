@@ -86,6 +86,20 @@ const RECIPE_B = {
   ],
 };
 
+/** Per-dish prompts («1) <dish>») get the fixture recipe with that title, like a well-behaved model. */
+function perDish(input: Record<string, unknown>, reply: unknown): unknown {
+  const text = JSON.stringify(input);
+  const m = /1\) ([^\\(]+?)(?: \(|\\n)/.exec(text);
+  if (!m || typeof reply !== 'object' || reply === null || typeof (reply as { response?: unknown }).response !== 'string') return reply;
+  try {
+    const all = (JSON.parse((reply as { response: string }).response) as { recipes: { title: string }[] }).recipes;
+    const hit = all.find((r) => r.title === m[1]!.trim()) ?? all[0];
+    return { response: JSON.stringify({ recipes: hit ? [hit] : [] }) };
+  } catch {
+    return reply;
+  }
+}
+
 let aiCalls = 0;
 let imageCalls = 0;
 const JPEG_BYTES = new Uint8Array(300).map((_, i) => (i < 3 ? [0xff, 0xd8, 0xff][i]! : (i * 7) % 256));
@@ -99,7 +113,7 @@ beforeEach(async () => {
   vi.spyOn(dishProvider, 'pick').mockReturnValue([
     { name: RECIPE_A.title, kind: 'main', keys: [] },
     { name: RECIPE_B.title, kind: 'main', keys: [] },
-    { name: RECIPE_A.title, kind: 'main', keys: [] },
+    { name: 'Несуществующее блюдо дня', kind: 'main', keys: [] }, // the model answers with another dish → dropped
   ]);
   vi.spyOn(aiProvider, 'get').mockReturnValue({
     run: async (model: string, input: Record<string, unknown>) => {
@@ -109,7 +123,7 @@ beforeEach(async () => {
       }
       if (JSON.stringify(input).includes('food photographer')) return { response: { photoPrompt: 'fried eggs with sausage slices in a pan' } };
       aiCalls++;
-      return aiReply;
+      return perDish(input, aiReply);
     },
   });
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
@@ -238,6 +252,9 @@ describe('pure helpers', () => {
     expect(DISHES.filter((x) => x.kind === 'soup').every((x) => !x.airfryer)).toBe(true);
     expect(sameDish('Котлеты по-домашнему с картофельным пюре', 'Котлеты по-домашнему с пюре')).toBe(true);
     expect(sameDish('Борщ с говядиной', 'Суп из курицы и горошка')).toBe(false);
+    expect(sameDish('Плов со свининой', 'Курица со сливками и рисом')).toBe(false);
+    expect(sameDish('Салат «Цезарь» с курицей', 'Салат Цезарь')).toBe(true);
+    expect(sameDish('Салат «Цезарь» с курицей', 'Салат из свежих овощей')).toBe(false);
     const { kept, dropped } = alignToDishes([{ title: 'Борщ с говядиной' }, { title: 'Суп из курицы в аэрогриле' }], [DISHES[0]!]);
     expect(kept).toHaveLength(1);
     expect(dropped).toBe(1);
@@ -311,7 +328,7 @@ describe('AI recipes, plan and basket', () => {
     const gen = (await r.json()) as { generated: number; rejected: number; recipes: { id: number; title: string }[] };
     expect(gen).toMatchObject({ generated: 2, rejected: 1 });
     expect(gen.recipes.map((x) => x.title)).toEqual([RECIPE_B.title, RECIPE_A.title]); // newest first
-    expect(aiCalls).toBe(1);
+    expect(aiCalls).toBe(3); // one call per dish
     expect((gen.recipes as unknown as { coverImageUrl: string | null }[])[0]?.coverImageUrl).toBe(`${CDN}/250x250/photo/1001/a.png`);
 
     const a = gen.recipes.find((x) => x.title === RECIPE_A.title)!;
@@ -345,8 +362,8 @@ describe('AI recipes, plan and basket', () => {
       run: async (m: string, input: Record<string, unknown>) => {
         if (m === IMAGE_MODEL) return { image: JPEG_B64 };
         if (JSON.stringify(input).includes('food photographer')) return { response: { photoPrompt: 'x y z' } };
-        lastInput = JSON.stringify(input);
-        return aiReply;
+        lastInput += JSON.stringify(input);
+        return perDish(input, aiReply);
       },
     });
     await owner(cookie, '/api/v1/recipes/generate', 'POST', {});
@@ -409,8 +426,13 @@ describe('AI recipes, plan and basket', () => {
     aiReply = { response: 'Извините, не могу.' };
     let r = await owner(cookie, '/api/v1/recipes/generate', 'POST', {});
     expect(r.status).toBe(502);
-    expect(aiCalls).toBe(2); // primary + fallback model
+    expect(aiCalls).toBe(6); // 3 dishes × (primary + fallback model)
     aiReply = { response: JSON.stringify({ recipes: [RECIPE_A, RECIPE_B, RECIPE_A] }) };
+    vi.mocked(dishProvider.pick).mockReturnValue([
+      { name: RECIPE_A.title, kind: 'main', keys: [] },
+      { name: RECIPE_B.title, kind: 'main', keys: [] },
+      { name: RECIPE_A.title, kind: 'main', keys: [] },
+    ]);
 
     await env.DB.prepare('UPDATE ai_usage SET calls = ?1').bind(AI_DAILY_CALL_LIMIT).run();
     r = await owner(cookie, '/api/v1/recipes/generate', 'POST', {});
@@ -464,7 +486,7 @@ describe('AI recipes, plan and basket', () => {
       run: async (m: string, input: Record<string, unknown>) => {
         if (m === IMAGE_MODEL) return { image: JPEG_B64 };
         if (JSON.stringify(input).includes('food photographer')) return { response: { photoPrompt: 'x y z' } };
-        lastInput = JSON.stringify(input);
+        lastInput += JSON.stringify(input);
         return { response: JSON.stringify({ recipes: [{ ...RECIPE_A, ingredients: [...RECIPE_A.ingredients, { name: 'Сметана', amount: 100, unit: 'г', searchQuery: 'сметана', optional: false }] }] }) };
       },
     });

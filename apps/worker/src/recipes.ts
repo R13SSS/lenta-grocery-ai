@@ -14,6 +14,7 @@ import {
   base64Bytes,
   describeDishInEnglish,
   generateDishImage,
+  generateForDishes,
   generateRecipes,
   imagePrompt,
   isStaple,
@@ -637,29 +638,45 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
 
     const ctx = await contextFor(c, userId);
     const primary = c.env.AI_MODEL || DEFAULT_AI_MODEL;
+    const models = primary === FALLBACK_AI_MODEL ? [primary] : [primary, FALLBACK_AI_MODEL];
     let model = primary;
-    let out: Awaited<ReturnType<typeof generateRecipes>> | null = null;
-    const attempts: Record<string, unknown>[] = [];
-    for (const m of primary === FALLBACK_AI_MODEL ? [primary] : [primary, FALLBACK_AI_MODEL]) {
-      model = m;
-      const t0 = Date.now();
-      try {
-        out = await generateRecipes(ai, m, ctx);
-        // Only the requested real dishes are kept — the model may not swap in an invented dish.
-        const aligned = alignToDishes(out.recipes, (ctx.dishes ?? []).map((d) => ({ name: d.name, kind: 'main' as const, keys: [] })));
-        const strays = out.recipes.filter((r) => !aligned.kept.includes(r)).map((r) => `not_requested:${r.title.slice(0, 40)}`);
-        out = { ...out, recipes: aligned.kept, rejected: out.rejected + aligned.dropped, reasons: [...out.reasons, ...strays] };
-        attempts.push({ model: m, ms: Date.now() - t0, valid: out.recipes.length, rejected: out.rejected, dishes: ctx.dishes?.map((d) => d.name), ...out.diag });
-        if (out.recipes.length > 0) break;
-      } catch (e) {
-        attempts.push({ model: m, ms: Date.now() - t0, error: e instanceof Error ? e.message.slice(0, 200) : 'error' });
+    let out: { recipes: GeneratedRecipe[]; rejected: number; reasons: string[] } | null = null;
+    let attempts: unknown[] = [];
+    if (ctx.dishes?.length) {
+      // Real dishes: one parallel call per dish; only answers that are the requested dish are kept.
+      const per = await generateForDishes(ai, models, ctx);
+      attempts = per;
+      const recipes: GeneratedRecipe[] = [];
+      const reasons: string[] = [];
+      for (const p of per) {
+        if (p.recipe && sameDish(p.dish, p.recipe.title)) {
+          recipes.push(p.recipe);
+          model = p.model ?? model;
+        } else {
+          reasons.push(p.recipe ? `not_requested:${p.recipe.title.slice(0, 40)}` : `failed:${p.dish}`);
+          for (const t of p.tries) reasons.push(...(((t as { reasons?: string[] }).reasons ?? []).map((r) => `${p.dish}: ${r}`)));
+        }
+      }
+      out = { recipes, rejected: per.length - recipes.length, reasons };
+    } else {
+      for (const m of models) {
+        model = m;
+        const t0 = Date.now();
+        try {
+          const r = await generateRecipes(ai, m, ctx);
+          attempts.push({ model: m, ms: Date.now() - t0, valid: r.recipes.length, rejected: r.rejected, ...r.diag });
+          out = { recipes: r.recipes, rejected: r.rejected, reasons: r.reasons };
+          if (r.recipes.length > 0) break;
+        } catch (e) {
+          attempts.push({ model: m, ms: Date.now() - t0, error: e instanceof Error ? e.message.slice(0, 200) : 'error' });
+        }
       }
     }
     console.log('recipes.generate', { attempts });
     if (!out || out.recipes.length === 0) {
       await db.prepare('UPDATE ai_usage SET failures = failures + 1 WHERE day = ?1').bind(day).run();
       console.warn('recipes.generate failed', { attempts });
-      return c.json({ error: 'ai_failed', ...(await feed(c, userId)) }, 502);
+      return c.json({ error: 'ai_failed', rejectReasons: (out?.reasons ?? []).slice(0, 10), ...(await feed(c, userId)) }, 502);
     }
     const fresh = out.recipes.slice(0, RECIPES_PER_CALL);
     const ids = await insertRecipes(c, userId, model, fresh);

@@ -287,18 +287,45 @@ export function describeReply(res: unknown): Record<string, unknown> {
   };
 }
 
-export async function generateRecipes(ai: AiBinding, model: string, ctx: RecipeContext) {
+export async function generateRecipes(ai: AiBinding, model: string, ctx: RecipeContext, maxTokens = 3500) {
   const { system, user } = buildPrompt(ctx);
   const res = await ai.run(model, {
     messages: [
       { role: 'system', content: system },
       { role: 'user', content: user },
     ],
-    max_tokens: 3500,
+    max_tokens: maxTokens,
     temperature: 0.7,
     ...(JSON_MODE_MODELS.has(model) ? { response_format: { type: 'json_schema', json_schema: RECIPES_JSON_SCHEMA } } : {}),
   });
   return { ...parseRecipes(res), diag: describeReply(res) };
+}
+
+/**
+ * One model call per named dish, in parallel (production check 2026-11-26: three detailed recipes in one
+ * answer did not fit the token limit, so the JSON was cut off). Each dish tries the models in order.
+ */
+export async function generateForDishes(ai: AiBinding, models: string[], ctx: RecipeContext) {
+  const dishes = ctx.dishes ?? [];
+  const results = await Promise.all(
+    dishes.map(async (dish) => {
+      const one: RecipeContext = { ...ctx, dishes: [dish], count: 1 };
+      const tries: Record<string, unknown>[] = [];
+      for (const model of models) {
+        const t0 = Date.now();
+        try {
+          const out = await generateRecipes(ai, model, one, 2400);
+          tries.push({ model, ms: Date.now() - t0, valid: out.recipes.length, reasons: out.reasons, usage: out.diag['usage'] });
+          const r = out.recipes[0];
+          if (r) return { recipe: r, model, tries };
+        } catch (e) {
+          tries.push({ model, ms: Date.now() - t0, error: e instanceof Error ? e.message.slice(0, 160) : 'error' });
+        }
+      }
+      return { recipe: null, model: null, tries };
+    }),
+  );
+  return results.map((r, i) => ({ dish: dishes[i]!.name, ...r }));
 }
 
 // ---------- ingredient → package quantity (deterministic) ----------

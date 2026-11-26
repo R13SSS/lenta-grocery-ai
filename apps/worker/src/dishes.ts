@@ -101,13 +101,19 @@ export const DISHES: Dish[] = [
 
 const norm = (s: string) => s.toLowerCase().replace(/ё/g, 'е').replace(/[«»"]/g, '');
 
-/** Stems shared between a dish name and a free-form recipe title (≥ 1 means "same dish"). */
+/**
+ * "Same dish": the title contains the dish's head word (Плов, Котлеты, Салат…) and, when the name has more
+ * significant words, at least one of them too («Плов со свининой» ≠ «Курица со сливками»).
+ */
 export function sameDish(dishName: string, title: string): boolean {
   const t = norm(title);
-  return norm(dishName)
+  const has = (w: string) => t.includes(w.slice(0, Math.max(4, w.length - 2)));
+  const ws = norm(dishName)
     .split(/[^a-zа-я]+/)
-    .filter((w) => w.length >= 4)
-    .some((w) => t.includes(w.slice(0, Math.max(4, w.length - 2))));
+    .filter((w) => w.length >= 4);
+  if (ws.length === 0) return false;
+  const [head, ...rest] = ws;
+  return has(head!) && (rest.length === 0 || rest.some(has));
 }
 
 export interface PickInput {
