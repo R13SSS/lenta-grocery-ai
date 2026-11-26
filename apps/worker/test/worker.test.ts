@@ -67,7 +67,7 @@ describe('static UI', () => {
   it('serves design tokens', async () => {
     const res = await req('/tokens.css');
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain('--color-brand: #FFD400');
+    expect(await res.text()).toContain('--color-brand: #003C96');
   });
 });
 
