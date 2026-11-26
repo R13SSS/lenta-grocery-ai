@@ -2,7 +2,9 @@ import { env, exports } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { extractJson, parsePackage, parseRecipes, purchaseQuantityMilli, validateRecipe } from '../src/ai-recipes.js';
 import { mulDivHalfUp } from '../src/budget.js';
-import { AI_DAILY_CALL_LIMIT, AI_DAILY_IMAGE_LIMIT, aiProvider, mergedQuantityMilli, pickProduct } from '../src/recipes.js';
+import { AI_DAILY_CALL_LIMIT, AI_DAILY_IMAGE_LIMIT, aiProvider, alignToDishes, dishProvider, mergedQuantityMilli, pickProduct } from '../src/recipes.js';
+import { DISHES, pickDishes, sameDish } from '../src/dishes.js';
+import { buildPrompt } from '../src/ai-recipes.js';
 import { IMAGE_MODEL, imagePrompt } from '../src/ai-recipes.js';
 import { mapProduct, type CatalogProduct } from '../src/lenta-catalog.js';
 import { isOwnBrand, selectPromos, shortName } from '../src/promo.js';
@@ -93,6 +95,12 @@ let aiReply: unknown = { response: JSON.stringify({ recipes: [RECIPE_A, RECIPE_B
 beforeEach(async () => {
   aiCalls = 0;
   imageCalls = 0;
+  // Pin the dish choice to the fixture recipes (the real choice is tested separately).
+  vi.spyOn(dishProvider, 'pick').mockReturnValue([
+    { name: RECIPE_A.title, kind: 'main', keys: [] },
+    { name: RECIPE_B.title, kind: 'main', keys: [] },
+    { name: RECIPE_A.title, kind: 'main', keys: [] },
+  ]);
   vi.spyOn(aiProvider, 'get').mockReturnValue({
     run: async (model: string, input: Record<string, unknown>) => {
       if (model === IMAGE_MODEL) {
@@ -212,6 +220,36 @@ describe('pure helpers', () => {
     expect(lineSavingsKop(39999, 66999, 500)).toBe(13500); // (669.99 − 399.99) × 0.5 kg
     const promos = selectPromos(new Map([[136, [product(PORK_PROMO), product(CATEGORY['136']![1])]]]));
     expect(promos.map((p) => [p.shortName, p.discountPercent])).toEqual([['Шея свиная бескостная', 40]]); // 6% is not a real promo
+  });
+
+  it('dishes: real classic dishes, main built around a promotion, no repeats of recent or disliked', () => {
+    let seed = 0;
+    const random = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    for (let i = 0; i < 20; i++) {
+      const d = pickDishes({ recent: ['Плов с курицей'], disliked: ['Борщ с говядиной'], promos: ['Фарш свиной'], random });
+      expect(d).toHaveLength(3);
+      expect(d[0]!.kind).toBe('main');
+      expect(d[0]!.keys.some((k) => 'фарш свиной'.includes(k))).toBe(true); // promo-driven main
+      expect(['soup', 'salad']).toContain(d[1]!.kind);
+      expect(d.map((x) => x.name)).not.toContain('Плов с курицей');
+      expect(d.map((x) => x.name)).not.toContain('Борщ с говядиной');
+      expect(new Set(d.map((x) => x.name)).size).toBe(3);
+    }
+    expect(DISHES.filter((x) => x.kind === 'soup').every((x) => !x.airfryer)).toBe(true);
+    expect(sameDish('Котлеты по-домашнему с картофельным пюре', 'Котлеты по-домашнему с пюре')).toBe(true);
+    expect(sameDish('Борщ с говядиной', 'Суп из курицы и горошка')).toBe(false);
+    const { kept, dropped } = alignToDishes([{ title: 'Борщ с говядиной' }, { title: 'Суп из курицы в аэрогриле' }], [DISHES[0]!]);
+    expect(kept).toHaveLength(1);
+    expect(dropped).toBe(1);
+  });
+
+  it('prompt: named dishes only; air fryer only for dishes that are cooked in it', () => {
+    const base = { frequentProducts: [], liked: [], disliked: [], avoidTitles: [], servings: 2, count: 2 };
+    const { user } = buildPrompt({ ...base, foodNotes: 'есть аэрогриль', dishes: [{ name: 'Борщ с говядиной', airfryer: false }, { name: 'Картофель по-деревенски', airfryer: true }] });
+    expect(user).toContain('1) Борщ с говядиной (аэрогриль не использовать)');
+    expect(user).toContain('2) Картофель по-деревенски (можно приготовить в аэрогриле)');
+    expect(user).toContain('супы, каши, макароны и соусы в нём не готовят');
+    expect(buildPrompt({ ...base, foodNotes: '', dishes: [{ name: 'Борщ с говядиной', airfryer: false }] }).user).not.toContain('аэрогрил');
   });
 
   it('pickProduct: among equally relevant hits Lenta own brand wins', () => {
@@ -431,7 +469,7 @@ describe('AI recipes, plan and basket', () => {
       },
     });
     const gen = (await (await owner(cookie, '/api/v1/recipes/generate', 'POST', {})).json()) as { recipes: { id: number }[] };
-    expect(lastInput).toContain('по акции: Шея свиная бескостная');
+    expect(lastInput).toContain(`1) ${RECIPE_A.title}`);
     expect(shortName('Крабовое мясо VICI 200+20г')).toBe('Крабовое мясо');
     expect(lastInput).not.toContain('399');
     const id = gen.recipes[0]!.id;

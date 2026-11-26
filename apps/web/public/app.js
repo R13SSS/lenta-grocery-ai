@@ -1347,7 +1347,7 @@ function homeRecipes() {
 function promoStrip(promos) {
   return h('section', { class: 'promo-strip', 'aria-label': 'Акции недели в рецептах' },
     h('p', { class: 'caption text-secondary' }, 'Учитываем акции вашей Ленты'),
-    h('div', { class: 'promo-chips' }, promos.slice(0, 10).map((p) =>
+    h('div', { class: 'promo-chips' }, promos.slice(0, 6).map((p) =>
       h('a', { class: 'promo-chip', href: lentaUrl(p.productId), target: '_blank', rel: 'noopener noreferrer' },
         h('span', { class: 'promo-chip-pct' }, `−${p.discountPercent}%`), h('span', {}, p.shortName)))));
 }

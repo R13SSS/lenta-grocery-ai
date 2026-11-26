@@ -25,6 +25,7 @@ import {
 import { productStatements } from './catalog.js';
 import { CatalogError, fetchItem, fetchItems, type CatalogProduct } from './lenta-catalog.js';
 import { STRONG_DISCOUNT_PERCENT, currentPromos, isOwnBrand } from './promo.js';
+import { pickDishes, sameDish, type Dish, type PickInput } from './dishes.js';
 
 /** Free-tier guard: at most this many model calls per UTC day (Workers AI free allocation is a hard ceiling). */
 /** ≈ 500–700 Neurons per call with llama-3.3-70b-fast → stays inside the 10 000/day free allocation. */
@@ -38,6 +39,28 @@ export const IMAGE_STYLE_VERSION = 2;
 const MAX_PENDING = 9;
 /** Catalog searches per request (subrequest budget on Workers Free is 50). */
 const MAX_RESOLVE = 12;
+
+/** Dish choice (curated real dishes); indirection so tests can pin the dishes. */
+export const dishProvider = {
+  pick(input: PickInput): Dish[] {
+    return pickDishes(input, RECIPES_PER_CALL);
+  },
+};
+
+/** Keeps only recipes that are one of the requested dishes (each dish at most once). */
+export function alignToDishes<T extends { title: string }>(recipes: T[], dishes: Dish[]): { kept: T[]; dropped: number } {
+  if (dishes.length === 0) return { kept: recipes, dropped: 0 };
+  const free = [...dishes];
+  const kept: T[] = [];
+  for (const r of recipes) {
+    const i = free.findIndex((d) => sameDish(d.name, r.title));
+    if (i >= 0) {
+      free.splice(i, 1);
+      kept.push(r);
+    }
+  }
+  return { kept, dropped: recipes.length - kept.length };
+}
 
 /** Indirection so tests can supply a fake model; production uses the Workers AI binding. */
 export const aiProvider = {
@@ -443,11 +466,12 @@ async function addToBasket(c: AppContext, userId: number, items: { productId: st
 async function contextFor(c: AppContext, userId: number) {
   const db = c.env.DB;
   let promoProducts: string[] = [];
+  let allPromos: string[] = [];
   try {
     // A rotating handful (not the whole list), so recipes are not stuffed with promo items.
-    const all = (await currentPromos(c, await storeOf(c, userId))).map((p) => p.shortName);
-    const start = all.length > 0 ? Date.now() % all.length : 0;
-    promoProducts = [...all.slice(start), ...all.slice(0, start)].slice(0, 6);
+    allPromos = (await currentPromos(c, await storeOf(c, userId))).map((p) => p.shortName);
+    const start = allPromos.length > 0 ? Date.now() % allPromos.length : 0;
+    promoProducts = [...allPromos.slice(start), ...allPromos.slice(0, start)].slice(0, 6);
   } catch (e) {
     console.warn('promos unavailable', e instanceof Error ? e.message : e); // recipes still work without promos
   }
@@ -459,7 +483,7 @@ async function contextFor(c: AppContext, userId: number) {
       )
       .bind(userId),
     db.prepare(`SELECT title FROM recipes WHERE user_id = ?1 AND status = 'liked' ORDER BY COALESCE(rating, 3) DESC, decided_at DESC LIMIT 10`).bind(userId),
-    db.prepare(`SELECT title FROM recipes WHERE user_id = ?1 AND status = 'disliked' ORDER BY decided_at DESC LIMIT 10`).bind(userId),
+    db.prepare(`SELECT title FROM recipes WHERE user_id = ?1 AND status = 'disliked' ORDER BY decided_at DESC LIMIT 50`).bind(userId),
     db.prepare('SELECT title FROM recipes WHERE user_id = ?1 ORDER BY id DESC LIMIT 30').bind(userId),
     db.prepare('SELECT food_notes, servings FROM user_preferences WHERE user_id = ?1').bind(userId),
   ]);
@@ -474,6 +498,9 @@ async function contextFor(c: AppContext, userId: number) {
     foodNotes: p?.food_notes ?? '',
     servings: p?.servings ?? 2,
     promoProducts,
+    dishes: dishProvider
+      .pick({ recent: titles(recent), disliked: titles(disliked), promos: allPromos, random: Math.random })
+      .map((d) => ({ name: d.name, airfryer: !!d.airfryer })),
     count: RECIPES_PER_CALL,
   };
 }
@@ -618,7 +645,10 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
       const t0 = Date.now();
       try {
         out = await generateRecipes(ai, m, ctx);
-        attempts.push({ model: m, ms: Date.now() - t0, valid: out.recipes.length, rejected: out.rejected, ...out.diag });
+        // Only the requested real dishes are kept — the model may not swap in an invented dish.
+        const aligned = alignToDishes(out.recipes, (ctx.dishes ?? []).map((d) => ({ name: d.name, kind: 'main' as const, keys: [] })));
+        out = { ...out, recipes: aligned.kept, rejected: out.rejected + aligned.dropped };
+        attempts.push({ model: m, ms: Date.now() - t0, valid: out.recipes.length, rejected: out.rejected, dishes: ctx.dishes?.map((d) => d.name), ...out.diag });
         if (out.recipes.length > 0) break;
       } catch (e) {
         attempts.push({ model: m, ms: Date.now() - t0, error: e instanceof Error ? e.message.slice(0, 200) : 'error' });

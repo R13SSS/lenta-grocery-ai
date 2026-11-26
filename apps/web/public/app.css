@@ -716,3 +716,7 @@ a.recipe-placeholder { text-decoration: none; color: inherit; }
 .switch-row input[type="checkbox"]:checked::after { transform: translateX(20px); }
 .switch-row input[type="checkbox"]:focus-visible { outline: 3px solid var(--color-info); outline-offset: 2px; }
 .deck-reset { align-self: center; }
+/* Promo chips wrap instead of scrolling: a chip is never cut in half («−33%» without its name). */
+.promo-chips { flex-wrap: wrap; overflow: visible; }
+.promo-chip { max-width: 100%; }
+.promo-chip > span:last-child { overflow: hidden; text-overflow: ellipsis; }
