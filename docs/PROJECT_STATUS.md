@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Updated | 2026-11-26 (MSK) |
-| Current phase | **Phase 03 — Foundation: deployed (https://lga-app.roflicht.workers.dev); owner login confirmed 2026-11-26** |
+| Current phase | **Phase 04 — Receipt ingestion: implemented on `phase-04/receipt-ingestion`, deployed; waiting for the owner's iPhone setup and the first real sync** |
 | Budget | 0 RUB — GitHub Free ($0 budgets, no payment method), Cloudflare Workers Free (no payment method) |
 
 ## Phases
@@ -12,8 +12,8 @@
 |---|---|---|
 | 01 Discovery (+01.1, 01.2) | Accepted v1.3 | `docs/discovery/` (branch `docs/phase-01-finalization`) |
 | 02 Platform & integration spike | **GO** | `docs/phase02/` (branch `phase-02/platform-integration-spike`) |
-| 03 Foundation | **Deployed; owner login confirmed** | branch `phase-03/foundation` |
-| 04 Receipt ingestion (iPhone → Worker) | Next | — |
+| 03 Foundation | **Accepted** (owner login 2026-11-26); merged into `main` (fast-forward a79cbc9, owner approval) | `main` |
+| 04 Receipt ingestion (iPhone → Worker) | **In progress** — code, tests, UI, iPhone script done; acceptance run pending | branch `phase-04/receipt-ingestion` |
 | 05 Expenses, budgets, widget | Planned | — |
 | 06 Catalog, prices, lists, pantry | Planned | — |
 | 07 AI recipes | Planned | — |
@@ -33,15 +33,27 @@
 | Deploy to Cloudflare Free from CI; owner can log in | Done 2026-11-26 — CI deploy + smoke (health, static UI security headers); `/api/v1/health` ok, schema 2, auth configured. Token `lga-ci-deploy` (Workers Scripts Edit, D1 Edit, Account Settings Read; one account). First deploy found UI served without security headers (assets bypass Worker) → fixed via `_headers` + sync test (83a0e88). Owner login confirmed by owner 2026-11-26 |
 | No payment method on either account | Verified 2026-11-26 (Cloudflare after deploy: Workers Free, no payment method) |
 
+## Phase 04 progress
+
+| Item | Status |
+|---|---|
+| Lenta payload shapes captured (owner consent) | Done — `docs/phase04/LENTA_PAYLOAD_SHAPES.md`; found and fixed the `DeliveryDate` semantics (UTC date) |
+| `@lga/lenta-receipts` parser + synthetic fixtures | Done — 22 tests |
+| D1 schema v3 (receipts, lines, conflicts, failures, tokens, runs, sync state) | Done |
+| Ingest API (ADR-024) + owner read API | Done — `docs/API_SPECIFICATION.md`; 16 integration tests (idempotency, conflicts, failures, R36, limits) |
+| UI: spending on Home, Finance month view, receipt screen, iPhone connection | Done |
+| iPhone script `lga-sync.js` 1.0.0 | Done; page logic simulated in Node; **real-phone run pending** |
+| Acceptance: 14 days with PC off, 0 duplicates, re-auth exercised once, delay distribution | Pending (starts after the first real sync) |
+
 ## Live resources
 
-- Phase 02 test resources (free, to delete after acceptance): Workers `lga-phase02-probe`, `lga-phase02-pipeline`; D1 `lga-phase02-db`; Queue `lga-phase02-queue`.
+- Phase 02 test resources: **deleted 2026-11-26** (owner approval) — Workers `lga-phase02-probe`, `lga-phase02-pipeline`, D1 `lga-phase02-db`, Queue `lga-phase02-queue`.
 - iPhone: Scriptable «LGA диагностика» + daily Shortcuts automation (session-lifetime log).
 - Phase 03: Worker `lga-app` at https://lga-app.roflicht.workers.dev, D1 `lga-db`.
 
 ## Open items
 
-1. Owner decision: merge `phase-03/foundation` into `main`; start Phase 04.
+1. Owner: install Scriptable script, connect with the setup code, log in to Lenta once, add the daily automation.
 2. Lenta session lifetime (owner: ~1 month) — iPhone log.
-3. Cron execution test; Queue consumer CPU ceiling on Free (Phase 04).
+3. Cron/Queue tests no longer needed (ADR-024).
 4. Merge policy: nothing is merged into `main` without owner approval.

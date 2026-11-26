@@ -4,7 +4,7 @@
 |---|---|
 | Engine | Cloudflare D1 (SQLite), database `lga-db` |
 | Migrations | `packages/infra-db/migrations/*.sql`, applied by CI (`wrangler d1 migrations apply lga-db --remote`) and in tests (`applyD1Migrations`) |
-| Schema version | 2 (`app_meta.schema_version`) |
+| Schema version | 3 (`app_meta.schema_version`) |
 
 ## Rules
 
@@ -27,6 +27,20 @@
 
 `users.lenta_store_id INTEGER` (CHECK > 0) and `users.city TEXT`; owner row set to store 46, «Санкт-Петербург» (store verified via the public Integration API in Phase 01). Used by the header location and catalog prices (Phase 06).
 
-## Planned (next phases, per ARCHITECTURE_PROPOSAL §5.2)
+## Migration 0003_receipts (Phase 04)
 
-Phase 04: `ingest_tokens`, `raw_receipts` (UNIQUE `payload_sha256`), `receipts` (UNIQUE `content_fingerprint`, `identity_status`), `receipt_lines`, `stores`, `sync_runs`, `work_units`. Phase 05: `month_summaries`, `monthly_budgets`, `ledger_adjustments`, `widget_tokens`. Phase 06: `products`, `product_identifiers`, `price_observations`, shopping/pantry tables.
+| Table | Key columns | Notes |
+|---|---|---|
+| `ingest_tokens` | `id PK`, `token_hash UNIQUE CHECK(len 64)`, `user_id`, `label`, `created_at`, `last_used_at`, `revoked_at` | iPhone write-only tokens; plaintext shown once |
+| `ingest_runs` | `id PK`, `token_id`, `client_version`, `status CHECK IN (running, ok, reauth_required, error)`, window, counters `listed/requested/imported/unchanged/conflicts/failed`, `error_code`, `message` | One row per phone sync |
+| `receipts` | `id PK`, `UNIQUE(user_id, source, source_receipt_id)`, `fingerprint CHECK(len 64)`, `parser_version`, `purchased_at_utc`, `source_datetime`, `source_date`, `local_date`, `accounting_month`, store fields, `pay_sum_kop`, `saving_kop`, `saving_lenta_kop` (INTEGER, `0..1e11`), `loyalty_applied_centi`, `loyalty_points_centi`, `line_count ≥ 1`, `imported_at`, `ingest_run_id` | Index `(user_id, accounting_month, purchased_at_utc)` |
+| `receipt_lines` | `PK(receipt_id, line_no)`, `product_id`, `name`, `is_weighted 0/1`, `quantity_milli > 0`, `unit_price_kop`, `unit_price_weight_kop`, `position_value_kop ≥ 0`, `image_url` | `ON DELETE CASCADE`; product ids repeat within a receipt, so `line_no` is the key |
+| `receipt_conflicts` | `UNIQUE(user_id, source_receipt_id, incoming_fingerprint)` | Same Lenta id, different content; original kept |
+| `receipt_parse_failures` | `PK(user_id, source_receipt_id)`, `code`, `message`, `parser_version`, `attempts` | Excluded from totals; cleared when a later sync imports the receipt |
+| `sync_state` | `user_id PK`, `last_attempt_at`, `last_success_at`, `last_status`, `last_error_code`, `reauth_required 0/1`, `consecutive_failures`, `last_client_version` | Single row for the owner |
+
+Money invariant enforced before insert: Σ `position_value_kop` = `pay_sum_kop` for every receipt.
+
+## Planned (next phases)
+
+Phase 05: `month_summaries` (if SUM over receipts becomes costly), `monthly_budgets`, `ledger_adjustments`, `widget_tokens`. Phase 06: `products`, `product_identifiers`, `price_observations`, shopping/pantry tables.
