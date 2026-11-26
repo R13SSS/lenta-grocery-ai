@@ -1,5 +1,6 @@
 import { env, exports } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { SECURITY_HEADERS } from '../src/security-headers.js';
 
 const BASE = 'https://lga.example';
 const PASSWORD = 'test-owner-password-0123456789';
@@ -47,6 +48,20 @@ describe('static UI', () => {
     expect(html).toContain('src="/app.js"');
     expect(html).not.toMatch(/<script>(?!<)/);
     expect(html).not.toMatch(/ style="/);
+  });
+
+  it('_headers gives static assets exactly the Worker security headers', () => {
+    // In production static files bypass the Worker (run_worker_first: ["/api/*"]),
+    // so _headers is the only thing protecting the UI. Keep it in sync.
+    const lines = env.STATIC_HEADERS_FILE.split('\n').filter((l) => l.trim() !== '' && !l.startsWith('#'));
+    expect(lines[0]).toBe('/*');
+    const declared: Record<string, string> = {};
+    for (const line of lines.slice(1)) {
+      expect(line).toMatch(/^ {2}\S/);
+      const idx = line.indexOf(':');
+      declared[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+    }
+    expect(declared).toEqual(SECURITY_HEADERS);
   });
 
   it('serves design tokens', async () => {

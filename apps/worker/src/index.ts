@@ -2,20 +2,11 @@ import { Hono, type Context } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { SESSION_COOKIE, SESSION_TTL_SECONDS, clearedSessionCookie, login, logout, readSession, sessionCookie, type SessionInfo } from './auth.js';
 import type { Env } from './env.js';
+import { SECURITY_HEADERS } from './security-headers.js';
 
 type AppEnv = { Bindings: Env; Variables: { session: SessionInfo } };
 
 const app = new Hono<AppEnv>();
-
-const SECURITY_HEADERS: Record<string, string> = {
-  'Content-Security-Policy':
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
-  'X-Frame-Options': 'DENY',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-  'Strict-Transport-Security': 'max-age=31536000',
-};
 
 app.use('*', async (c, next) => {
   await next();
@@ -115,7 +106,9 @@ app.get('/api/v1/me', requireSession, async (c) => {
 
 app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
 
-// Everything else is served from static assets (run_worker_first only covers /api/*).
+// In production non-/api paths never reach the Worker (run_worker_first only covers /api/*);
+// static responses get their headers from apps/web/public/_headers. This fallback serves
+// assets when the Worker is invoked directly (tests, or a future routing change).
 app.all('*', async (c) => {
   const res = await c.env.ASSETS.fetch(c.req.raw);
   return new Response(res.body, res); // mutable copy so security headers can be added

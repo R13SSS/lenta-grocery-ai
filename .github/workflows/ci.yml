@@ -117,9 +117,20 @@ jobs:
         if: steps.gate.outputs.enabled == 'true'
         run: |
           test -n "$WORKER_URL"
+          ok=0
           for i in 1 2 3 4 5; do
             BODY=$(curl -fsS "$WORKER_URL/api/v1/health" || true)
-            echo "$BODY" | grep -q '"ok":true' && { echo "health OK: $BODY"; exit 0; }
+            echo "$BODY" | grep -q '"ok":true' && { echo "health OK: $BODY"; ok=1; break; }
             sleep 5
           done
-          echo "health check failed"; exit 1
+          [ "$ok" = 1 ] || { echo "health check failed"; exit 1; }
+          # Static UI bypasses the Worker; its security headers come from _headers.
+          for i in 1 2 3 4 5; do
+            HDRS=$(curl -fsS -D - -o /dev/null "$WORKER_URL/" || true)
+            if echo "$HDRS" | grep -qi "^content-security-policy: default-src 'self'" \
+               && echo "$HDRS" | grep -qi '^x-frame-options: DENY'; then
+              echo "static UI security headers OK"; exit 0
+            fi
+            sleep 5
+          done
+          echo "static UI is missing security headers"; echo "$HDRS"; exit 1
