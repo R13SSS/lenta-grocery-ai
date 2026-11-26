@@ -4,7 +4,7 @@
 |---|---|
 | Engine | Cloudflare D1 (SQLite), database `lga-db` |
 | Migrations | `packages/infra-db/migrations/*.sql`, applied by CI (`wrangler d1 migrations apply lga-db --remote`) and in tests (`applyD1Migrations`) |
-| Schema version | 8 (`app_meta.schema_version`) |
+| Schema version | 9 (`app_meta.schema_version`) |
 
 ## Rules
 
@@ -71,7 +71,11 @@ Schema 7.
 
 ## Migration 0008_recipe_images
 
-`recipes.photo_prompt` (English dish description from the text model, ≤ 400), table `recipe_images` (`recipe_id PK → recipes ON DELETE CASCADE`, `model`, `mime`, `data_b64` — base64 JPEG as returned by the model, ≤ 1.8 MB), `ai_usage.images` (daily image cap 45). Schema 8.
+`recipes.photo_prompt` (English dish description from the text model, ≤ 400), table `recipe_images` (`recipe_id PK → recipes ON DELETE CASCADE`, `model`, `mime`, `data_b64` — base64 JPEG as returned by the model, ≤ 1.8 MB), `ai_usage.images` (daily image cap). Schema 8.
+
+## Migration 0009_image_style
+
+`recipe_images.style_version` (default 1); photos below the current style (2: klein-4b + English description) are regenerated once on request. Schema 9.
 
 ## Planned (next phases)
 
