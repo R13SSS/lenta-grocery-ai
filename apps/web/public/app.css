@@ -560,3 +560,5 @@ a.recipe-placeholder { text-decoration: none; color: inherit; }
 .recipe-card .recipe-cover img { object-fit: contain; padding: 4%; }
 .recipe-hero { max-height: 260px; background: #fff; }
 .recipe-hero img { object-fit: contain; }
+.recipe-hero { aspect-ratio: auto; height: 220px; max-height: none; }
+.recipe-hero img { height: 100%; width: 100%; padding: 12px; }
