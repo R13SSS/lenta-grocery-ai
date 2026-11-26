@@ -329,8 +329,9 @@ export function imagePrompt(r: { title: string; photoPrompt: string | null }): s
 }
 
 /** Returns base64 JPEG or throws. */
-export async function generateDishImage(ai: AiBinding, prompt: string, seed: number): Promise<string> {
-  const res = await ai.run(IMAGE_MODEL, { prompt, steps: 6, seed });
+/** Input is only { prompt, steps } — production check: flux-1-schnell rejects `seed` (error 5006). */
+export async function generateDishImage(ai: AiBinding, prompt: string): Promise<string> {
+  const res = await ai.run(IMAGE_MODEL, { prompt, steps: 6 });
   let img = isObj(res) ? res['image'] : null;
   if (typeof img === 'string' && img.startsWith('data:')) img = img.slice(img.indexOf(',') + 1);
   if (typeof img !== 'string' || img.length < 100 || img.length > 1_800_000 || !/^[A-Za-z0-9+/]+$/.test(img.slice(0, 200))) {

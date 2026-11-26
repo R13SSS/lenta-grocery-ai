@@ -411,7 +411,7 @@ async function ensureImage(c: AppContext, row: Pick<RecipeRow, 'id' | 'title' | 
   if (!reserved) return 'daily_image_limit';
   const t0 = Date.now();
   try {
-    const b64 = await generateDishImage(ai, imagePrompt({ title: row.title, photoPrompt: row.photo_prompt }), row.id % 1_000_000);
+    const b64 = await generateDishImage(ai, imagePrompt({ title: row.title, photoPrompt: row.photo_prompt }));
     await db
       .prepare('INSERT OR IGNORE INTO recipe_images (recipe_id, created_at, model, mime, data_b64) VALUES (?1, ?2, ?3, ?4, ?5)')
       .bind(row.id, nowIso(), IMAGE_MODEL, 'image/jpeg', b64)
