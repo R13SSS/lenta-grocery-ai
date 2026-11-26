@@ -3,9 +3,11 @@ import { getCookie } from 'hono/cookie';
 import type { AppEnv, Middleware } from './app-env.js';
 import { SESSION_COOKIE, SESSION_TTL_SECONDS, clearedSessionCookie, login, logout, readSession, sessionCookie } from './auth.js';
 import type { Env } from './env.js';
+import { registerBudgetRoutes } from './budget.js';
 import { registerCatalogRoutes } from './catalog.js';
 import { registerIngestRoutes } from './ingest.js';
 import { registerReceiptRoutes } from './receipts.js';
+import { registerRecipeRoutes } from './recipes.js';
 import { SECURITY_HEADERS } from './security-headers.js';
 
 const app = new Hono<AppEnv>();
@@ -114,6 +116,8 @@ app.get('/api/v1/me', requireSession, async (c) => {
 registerIngestRoutes(app, requireSession);
 registerReceiptRoutes(app, requireSession);
 registerCatalogRoutes(app, requireSession);
+registerBudgetRoutes(app, requireSession);
+registerRecipeRoutes(app, requireSession);
 
 app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
 

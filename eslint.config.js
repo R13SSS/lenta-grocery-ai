@@ -28,7 +28,7 @@ export default tseslint.config(
   },
   {
     files: ['apps/web/public/**/*.js'],
-    languageOptions: { globals: { document: 'readonly', fetch: 'readonly', Intl: 'readonly', location: 'readonly', window: 'readonly', Node: 'readonly', navigator: 'readonly', Blob: 'readonly' } },
+    languageOptions: { globals: { document: 'readonly', fetch: 'readonly', Intl: 'readonly', location: 'readonly', window: 'readonly', Node: 'readonly', navigator: 'readonly', Blob: 'readonly', setTimeout: 'readonly' } },
   },
   {
     // iPhone sync script runs in Scriptable (https://docs.scriptable.app), not in the browser.

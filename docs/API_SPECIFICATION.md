@@ -67,7 +67,7 @@ Client error codes used by `lga-sync.js` (1.1.0 retries Lenta 5xx on details up 
 
 ## 4. Catalog and basket (owner session)
 
-Source: Lenta Integration API (`integration.api.lenta.com`, store from `users.lenta_store_id` = 46, channel `lo`, no auth). Catalog prices are **online-delivery estimates**, never receipt prices.
+Source: Lenta Integration API (`integration.api.lenta.com`, store from `users.lenta_store_id` = 10 (owner's hypermarket ТК10, migration 0006), channel `lo`, no auth). Catalog prices are **online-delivery estimates**, never receipt prices.
 
 | Method & path | Response |
 |---|---|
@@ -83,3 +83,34 @@ Source: Lenta Integration API (`integration.api.lenta.com`, store from `users.le
 Line estimate = `mulMilliHalfUp(unitPriceKop, quantityMilli)` = (price × qty + 500) div 1000 — integer arithmetic. Receipt lines without an image get one from the catalog (cached in `products`).
 
 Monthly totals are `SUM(pay_sum_kop)` over receipts whose `accounting_month` (Moscow month of the purchase instant) matches; parse failures and conflicts never change totals.
+
+## 5. Budget and preferences (owner session, MVP 2026-11-26)
+
+| Method & path | Response |
+|---|---|
+| `GET /budget[?month=YYYY-MM]` | `BudgetView` (below) |
+| `PUT /budget` `{ scope: 'default'\|'YYYY-MM', amountKop: integer\|null }` | `BudgetView`; `null` removes the budget for that scope; a month value overrides `default` |
+| `GET /preferences` · `PUT /preferences` `{ foodNotes ≤ 500, servings 1..12 }` | `{ foodNotes, servings }` |
+
+`BudgetView`: `{ month, isCurrentMonth, budgetKop, budgetSource: 'month'|'default'|null, spentKop, remainingKop, daysInMonth, daysElapsed, forecastKop, forecastOverKop, dailyAllowanceKop, basketEstimateKop }`.
+Deterministic rules (integers, half-up): `forecast = spent × daysInMonth / daysElapsed` for the current month (today counts as elapsed), `= spent` for past months; `dailyAllowance = remaining div daysLeft` (today counts as still spendable); `basketEstimate` = same rule as the basket. No AI involved.
+
+## 6. AI recipes, plan (owner session, MVP 2026-11-26)
+
+Model: Cloudflare Workers AI free allocation (binding `AI`, default `@cf/google/gemma-4-26b-a4b-it`, fallback `@cf/zai-org/glm-4.7-flash`; `AI_MODEL` var overrides). The model receives preferences, liked/disliked titles and the first words of frequently bought product names — **never prices, receipts or personal data** — and returns only recipe text. Every reply is validated strictly (`validateRecipe`); invalid recipes are dropped.
+
+| Method & path | Response |
+|---|---|
+| `GET /recipes/feed` | `{ recipes: [RecipeCard], aiCallsToday, aiDailyLimit: 40, aiConfigured }` — undecided recipes |
+| `POST /recipes/generate` | `{ generated, rejected, ...feed }`; `429 ai_daily_limit`, `409 feed_full` (≥ 9 undecided), `502 ai_failed` (primary + fallback produced nothing valid), `503 ai_not_configured` |
+| `GET /recipes?status=liked\|disliked` | `{ recipes: [RecipeCard] }` |
+| `GET /recipes/:id` | `{ recipe: RecipeCard + steps, ingredients: [Line], totalEstimateKop, pendingCount, priceSource }` — resolves ≤ 12 unmatched ingredients per request against the catalog |
+| `PUT /recipes/:id` `{ status?: 'liked'\|'disliked'\|'new', rating?: 1..5\|null, inPlan?: boolean }` | `{ recipe }`; planning or rating implies `liked`; `disliked` removes from the plan |
+| `POST /recipes/:id/to-basket` | `{ added, pendingCount, totalEstimateKop }` |
+| `GET /plan` | `{ recipes, items: [{ ...product, quantityMilli, lineEstimateKop, forRecipes, ingredientNames }], totalEstimateKop, pendingCount, atHome }` |
+| `POST /plan/to-basket` | `{ added, pendingCount, totalEstimateKop }` |
+
+`RecipeCard`: `{ id, createdAt, title, summary, timeMinutes, servings, difficulty, kcalPerServing, tags, status, inPlan, rating, ingredientNames, coverImageUrl (photo of the first matched Lenta product), model }`.
+`Line`: ingredient `{ name, amount, unit, searchQuery, optional }` + `{ idx, atHome, matchState: 'matched'|'not_found'|'pending'|'not_needed', product, quantityMilli, lineEstimateKop, inBasketPlan }`.
+
+Deterministic product rules: staples (соль, перец, вода, сахар, растительное масло, специи, лавровый лист) and «по вкусу» are "usually at home" and never bought; optional ingredients are shown but not added to the basket. Matching = first in-stock Lenta search hit sharing the most word stems with the query. Quantity: weighed goods in grams rounded up to 10 g (min 100 g; «шт» ≈ 200 g); piece goods in whole packs rounded up from the package label (`900г`, `200мл`, `10шт`). The plan sums the same product across recipes in g/ml/pcs **before** rounding to packs. Basket writes use `MAX(existing, needed)` so repeating the action never doubles quantities.

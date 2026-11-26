@@ -5,6 +5,10 @@ export interface Env {
   ASSETS: Fetcher;
   /** Hex SHA-256 verifier of the owner password (`lga-owner-password-v1:` + password). Set from CI. */
   OWNER_PASSWORD_SHA256?: string;
+  /** Workers AI (free allocation) — third-party recipe model, never Claude. Absent in tests. */
+  AI?: Ai;
+  /** Optional override of the recipe model id. */
+  AI_MODEL?: string;
   /** Build/version label injected at deploy time. */
   APP_VERSION?: string;
 }

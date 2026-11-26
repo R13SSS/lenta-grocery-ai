@@ -1,0 +1,520 @@
+/**
+ * AI recipe feed (swipe), saved recipes, weekly plan and the merged shopping list.
+ * Text comes from a third-party model (Workers AI); products, quantities and prices are deterministic:
+ * ingredients are matched to Lenta catalog items, package quantities are computed by rules, and costs
+ * use the latest catalog price observation for the user's store. The model never sees or returns prices.
+ */
+import type { Hono } from 'hono';
+import { kopecks, mulMilliHalfUp, sum } from '@lga/money';
+import { nowIso } from './auth.js';
+import { isRecord, readJsonBody, type AppContext, type AppEnv, type Middleware } from './app-env.js';
+import {
+  DEFAULT_AI_MODEL,
+  FALLBACK_AI_MODEL,
+  generateRecipes,
+  isStaple,
+  purchaseQuantityMilli,
+  type AiBinding,
+  type GeneratedRecipe,
+  type RecipeIngredient,
+} from './ai-recipes.js';
+import { productStatements } from './catalog.js';
+import { CatalogError, fetchItems, type CatalogProduct } from './lenta-catalog.js';
+
+/** Free-tier guard: at most this many model calls per UTC day (Workers AI free allocation is a hard ceiling). */
+export const AI_DAILY_CALL_LIMIT = 40;
+export const RECIPES_PER_CALL = 3;
+/** Generation is refused while this many undecided recipes are waiting in the feed. */
+const MAX_PENDING = 9;
+/** Catalog searches per request (subrequest budget on Workers Free is 50). */
+const MAX_RESOLVE = 12;
+
+/** Indirection so tests can supply a fake model; production uses the Workers AI binding. */
+export const aiProvider = {
+  get(c: AppContext): AiBinding | undefined {
+    return c.env.AI as AiBinding | undefined;
+  },
+};
+
+interface RecipeRow {
+  id: number;
+  created_at: string;
+  source: string;
+  title: string;
+  summary: string;
+  time_minutes: number;
+  servings: number;
+  difficulty: string;
+  kcal_per_serving: number | null;
+  tags_json: string;
+  ingredients_json: string;
+  steps_json: string;
+  status: string;
+  in_plan: number;
+  rating: number | null;
+  cover_url: string | null;
+}
+
+/** cover_url: photo of the first matched ingredient (a real Lenta product image; no generated pictures). */
+const RECIPE_COLS = `id, created_at, source, title, summary, time_minutes, servings, difficulty, kcal_per_serving,
+  tags_json, ingredients_json, steps_json, status, in_plan, rating,
+  (SELECT p.image_url FROM recipe_products rp JOIN products p ON p.product_id = rp.product_id
+    WHERE rp.recipe_id = recipes.id AND p.image_url IS NOT NULL ORDER BY rp.ingredient_idx LIMIT 1) AS cover_url`;
+
+function cardOf(r: RecipeRow) {
+  const ingredients = JSON.parse(r.ingredients_json) as RecipeIngredient[];
+  return {
+    id: r.id,
+    createdAt: r.created_at,
+    title: r.title,
+    summary: r.summary,
+    timeMinutes: r.time_minutes,
+    servings: r.servings,
+    difficulty: r.difficulty,
+    kcalPerServing: r.kcal_per_serving,
+    tags: JSON.parse(r.tags_json) as string[],
+    status: r.status,
+    inPlan: r.in_plan === 1,
+    rating: r.rating,
+    ingredientNames: ingredients.map((i) => i.name),
+    coverImageUrl: r.cover_url,
+    model: r.source,
+  };
+}
+
+const RECIPE_ID_RE = /^\d{1,12}$/;
+
+async function loadRecipe(c: AppContext, userId: number, idText: string): Promise<RecipeRow | null> {
+  if (!RECIPE_ID_RE.test(idText)) return null;
+  return c.env.DB.prepare(`SELECT ${RECIPE_COLS} FROM recipes WHERE id = ?1 AND user_id = ?2`).bind(Number(idText), userId).first<RecipeRow>();
+}
+
+async function storeOf(c: AppContext, userId: number): Promise<number> {
+  const row = await c.env.DB.prepare('SELECT lenta_store_id FROM users WHERE id = ?1').bind(userId).first<{ lenta_store_id: number | null }>();
+  return row?.lenta_store_id ?? 10;
+}
+
+// ---------- ingredient → product matching ----------
+
+const stem = (w: string) => w.toLowerCase().replace(/ё/g, 'е').slice(0, Math.max(3, Math.min(5, w.length - 1)));
+const words = (s: string) => s.toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/).filter((w) => w.length >= 3);
+
+/** Picks the first in-stock search hit whose name shares the most word stems with the query (≥ 1 required). */
+export function pickProduct(query: string, items: CatalogProduct[]): CatalogProduct | null {
+  const stems = words(query).map(stem);
+  if (stems.length === 0) return null;
+  let best: CatalogProduct | null = null;
+  let bestScore = 0;
+  for (const p of items) {
+    if (!p.inStock) continue;
+    const name = p.name.toLowerCase().replace(/ё/g, 'е');
+    const score = stems.filter((s) => name.includes(s)).length;
+    if (score > bestScore) {
+      best = p;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+const needsProduct = (i: RecipeIngredient) => i.unit !== 'по вкусу' && !isStaple(i.name);
+
+/** Resolves still-unmatched ingredients against the catalog (bounded per request) and records the result. */
+async function resolveIngredients(
+  c: AppContext,
+  userId: number,
+  recipeId: number,
+  ingredients: RecipeIngredient[],
+  limit = MAX_RESOLVE,
+): Promise<number> {
+  const db = c.env.DB;
+  const done = new Set(
+    (await db.prepare('SELECT ingredient_idx FROM recipe_products WHERE recipe_id = ?1').bind(recipeId).all<{ ingredient_idx: number }>()).results.map(
+      (r) => r.ingredient_idx,
+    ),
+  );
+  const todo = ingredients.map((ing, idx) => ({ ing, idx })).filter(({ ing, idx }) => needsProduct(ing) && !done.has(idx)).slice(0, Math.max(0, limit));
+  if (todo.length === 0) return 0;
+  const storeId = await storeOf(c, userId);
+  const results = await Promise.allSettled(todo.map(({ ing }) => fetchItems(storeId, { query: ing.searchQuery, offset: 0, limit: 8 })));
+  const now = nowIso();
+  const stmts: D1PreparedStatement[] = [];
+  results.forEach((r, k) => {
+    if (r.status !== 'fulfilled') return; // transient upstream error: retried on the next view
+    const { ing, idx } = todo[k]!;
+    const p = pickProduct(ing.searchQuery, r.value.items) ?? pickProduct(ing.name, r.value.items);
+    if (p) stmts.push(...productStatements(c, p, storeId, now));
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO recipe_products (recipe_id, ingredient_idx, product_id, quantity_milli, resolved_at) VALUES (?1, ?2, ?3, ?4, ?5)
+           ON CONFLICT(recipe_id, ingredient_idx) DO UPDATE SET product_id = excluded.product_id,
+             quantity_milli = excluded.quantity_milli, resolved_at = excluded.resolved_at`,
+        )
+        .bind(recipeId, idx, p?.id ?? null, p ? purchaseQuantityMilli(ing, p) : null, now),
+    );
+  });
+  if (stmts.length > 0) await db.batch(stmts);
+  return todo.length;
+}
+
+interface MatchRow {
+  recipe_id: number;
+  ingredient_idx: number;
+  product_id: string | null;
+  quantity_milli: number | null;
+  name: string | null;
+  image_url: string | null;
+  is_weight: number | null;
+  package_label: string | null;
+  gross_grams: number | null;
+  unit_price_kop: number | null;
+  unit_regular_kop: number | null;
+  in_stock: number | null;
+  observed_at: string | null;
+}
+
+const MATCH_SQL = (where: string) => `
+  SELECT rp.recipe_id, rp.ingredient_idx, rp.product_id, rp.quantity_milli, p.name, p.image_url, p.is_weight,
+         p.package_label, p.gross_grams, o.unit_price_kop, o.unit_regular_kop, o.in_stock, o.observed_at
+  FROM recipe_products rp
+  JOIN recipes r ON r.id = rp.recipe_id
+  JOIN users u ON u.id = r.user_id
+  LEFT JOIN products p ON p.product_id = rp.product_id
+  LEFT JOIN price_observations o ON o.id = (
+    SELECT id FROM price_observations WHERE product_id = rp.product_id AND store_id = COALESCE(u.lenta_store_id, 10)
+    ORDER BY observed_at DESC, id DESC LIMIT 1)
+  WHERE ${where}
+  ORDER BY rp.recipe_id, rp.ingredient_idx`;
+
+function productOf(m: MatchRow) {
+  if (!m.product_id || m.name === null) return null;
+  return {
+    productId: m.product_id,
+    name: m.name,
+    imageUrl: m.image_url,
+    isWeight: m.is_weight === 1,
+    packageLabel: m.package_label,
+    grossGrams: m.gross_grams,
+    unitPriceKop: m.unit_price_kop,
+    unitRegularPriceKop: m.unit_regular_kop,
+    inStock: m.in_stock === null ? null : m.in_stock === 1,
+    priceObservedAt: m.observed_at,
+  };
+}
+
+async function recipeDetail(c: AppContext, userId: number, row: RecipeRow) {
+  const ingredients = JSON.parse(row.ingredients_json) as RecipeIngredient[];
+  await resolveIngredients(c, userId, row.id, ingredients);
+  const matches = (await c.env.DB.prepare(MATCH_SQL('rp.recipe_id = ?1')).bind(row.id).all<MatchRow>()).results;
+  const byIdx = new Map(matches.map((m) => [m.ingredient_idx, m]));
+  const lines = ingredients.map((ing, idx) => {
+    const m = byIdx.get(idx);
+    const product = m ? productOf(m) : null;
+    const quantityMilli = product ? m!.quantity_milli : null;
+    const lineKop = product && product.unitPriceKop !== null && quantityMilli ? mulMilliHalfUp(kopecks(product.unitPriceKop), quantityMilli) : null;
+    return {
+      idx,
+      ...ing,
+      atHome: !needsProduct(ing),
+      matchState: !needsProduct(ing) ? 'not_needed' : !m ? 'pending' : product ? 'matched' : 'not_found',
+      product,
+      quantityMilli,
+      lineEstimateKop: lineKop,
+      inBasketPlan: !!product && !ing.optional,
+    };
+  });
+  const toBuy = lines.filter((l) => l.inBasketPlan && l.lineEstimateKop !== null);
+  return {
+    recipe: { ...cardOf(row), steps: JSON.parse(row.steps_json) as string[] },
+    ingredients: lines,
+    totalEstimateKop: sum(toBuy.map((l) => kopecks(l.lineEstimateKop as number))),
+    pendingCount: lines.filter((l) => l.matchState === 'pending').length,
+    priceSource: 'Цены из каталога Ленты для вашего магазина; количество — ближайшая упаковка, округлённая вверх',
+  };
+}
+
+// ---------- plan merge ----------
+
+type Need = { productId: string; product: NonNullable<ReturnType<typeof productOf>>; ings: RecipeIngredient[]; summedMilli: number; recipes: Set<number> };
+
+/** Same product from several recipes: sum the amounts in grams/ml when units allow, then round up to packs once. */
+export function mergedQuantityMilli(n: Pick<Need, 'ings' | 'summedMilli'> & { product: { isWeight: boolean; packageLabel: string | null; grossGrams: number | null } }): number {
+  const mass = n.ings.every((i) => i.unit === 'г' || i.unit === 'кг');
+  const vol = n.ings.every((i) => i.unit === 'мл' || i.unit === 'л');
+  const pcs = n.ings.every((i) => i.unit === 'шт');
+  if (mass) return purchaseQuantityMilli({ unit: 'г', amount: n.ings.reduce((a, i) => a + (i.amount ?? 0) * (i.unit === 'кг' ? 1000 : 1), 0) }, n.product);
+  if (vol) return purchaseQuantityMilli({ unit: 'мл', amount: n.ings.reduce((a, i) => a + (i.amount ?? 0) * (i.unit === 'л' ? 1000 : 1), 0) }, n.product);
+  if (pcs) return purchaseQuantityMilli({ unit: 'шт', amount: n.ings.reduce((a, i) => a + (i.amount ?? 0), 0) }, n.product);
+  return Math.min(n.summedMilli, 1_000_000);
+}
+
+async function planView(c: AppContext, userId: number) {
+  const db = c.env.DB;
+  const plan = (await db.prepare(`SELECT ${RECIPE_COLS} FROM recipes WHERE user_id = ?1 AND in_plan = 1 ORDER BY decided_at, id`).bind(userId).all<RecipeRow>())
+    .results;
+  // Resolve a bounded number of pending ingredients per request (shared catalog budget).
+  let budget = MAX_RESOLVE;
+  for (const r of plan) {
+    if (budget <= 0) break;
+    budget -= await resolveIngredients(c, userId, r.id, JSON.parse(r.ingredients_json) as RecipeIngredient[], budget);
+  }
+  const matches = plan.length
+    ? (await db.prepare(MATCH_SQL('r.user_id = ?1 AND r.in_plan = 1')).bind(userId).all<MatchRow>()).results
+    : [];
+  const ingsOf = new Map(plan.map((r) => [r.id, JSON.parse(r.ingredients_json) as RecipeIngredient[]]));
+  const needs = new Map<string, Need>();
+  let pending = 0;
+  for (const r of plan) {
+    const ings = ingsOf.get(r.id)!;
+    const resolved = new Set(matches.filter((m) => m.recipe_id === r.id).map((m) => m.ingredient_idx));
+    pending += ings.filter((i, idx) => needsProduct(i) && !resolved.has(idx)).length;
+  }
+  for (const m of matches) {
+    const ing = ingsOf.get(m.recipe_id)?.[m.ingredient_idx];
+    const product = productOf(m);
+    if (!ing || !product || ing.optional || !m.quantity_milli) continue;
+    const n = needs.get(product.productId) ?? { productId: product.productId, product, ings: [], summedMilli: 0, recipes: new Set<number>() };
+    n.ings.push(ing);
+    n.summedMilli += m.quantity_milli;
+    n.recipes.add(m.recipe_id);
+    needs.set(product.productId, n);
+  }
+  const items = [...needs.values()].map((n) => {
+    const quantityMilli = mergedQuantityMilli(n);
+    const unit = n.product.unitPriceKop;
+    return {
+      ...n.product,
+      quantityMilli,
+      lineEstimateKop: unit === null ? null : mulMilliHalfUp(kopecks(unit), quantityMilli),
+      forRecipes: [...n.recipes],
+      ingredientNames: [...new Set(n.ings.map((i) => i.name))],
+    };
+  });
+  const atHome = [...new Set(plan.flatMap((r) => ingsOf.get(r.id)!.filter((i) => !needsProduct(i)).map((i) => i.name)))];
+  return {
+    recipes: plan.map(cardOf),
+    items,
+    totalEstimateKop: sum(items.filter((i) => i.lineEstimateKop !== null).map((i) => kopecks(i.lineEstimateKop as number))),
+    pendingCount: pending,
+    atHome,
+  };
+}
+
+/** Basket gets at least the needed amount (MAX, so pressing twice does not double). */
+async function addToBasket(c: AppContext, userId: number, items: { productId: string; quantityMilli: number }[]) {
+  const now = nowIso();
+  const db = c.env.DB;
+  if (items.length === 0) return 0;
+  await db.batch(
+    items.map((i) =>
+      db
+        .prepare(
+          `INSERT INTO basket_items (user_id, product_id, quantity_milli, added_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)
+           ON CONFLICT(user_id, product_id) DO UPDATE SET quantity_milli = MAX(basket_items.quantity_milli, excluded.quantity_milli),
+             updated_at = excluded.updated_at`,
+        )
+        .bind(userId, i.productId, Math.min(i.quantityMilli, 1_000_000), now),
+    ),
+  );
+  return items.length;
+}
+
+// ---------- AI usage ----------
+
+async function contextFor(c: AppContext, userId: number) {
+  const db = c.env.DB;
+  const [freq, liked, disliked, recent, prefs] = await db.batch([
+    db
+      .prepare(
+        `SELECT l.name, COUNT(*) AS n FROM receipt_lines l JOIN receipts r ON r.id = l.receipt_id
+         WHERE r.user_id = ?1 GROUP BY l.product_id ORDER BY n DESC LIMIT 25`,
+      )
+      .bind(userId),
+    db.prepare(`SELECT title FROM recipes WHERE user_id = ?1 AND status = 'liked' ORDER BY COALESCE(rating, 3) DESC, decided_at DESC LIMIT 10`).bind(userId),
+    db.prepare(`SELECT title FROM recipes WHERE user_id = ?1 AND status = 'disliked' ORDER BY decided_at DESC LIMIT 10`).bind(userId),
+    db.prepare('SELECT title FROM recipes WHERE user_id = ?1 ORDER BY id DESC LIMIT 30').bind(userId),
+    db.prepare('SELECT food_notes, servings FROM user_preferences WHERE user_id = ?1').bind(userId),
+  ]);
+  const titles = (r: D1Result | undefined) => ((r?.results ?? []) as { title: string }[]).map((x) => x.title);
+  const p = prefs?.results[0] as { food_notes: string; servings: number } | undefined;
+  return {
+    // Receipt names are long ("Молоко NEO 0,5%, 950г"): keep the first words only — no prices are sent.
+    frequentProducts: ((freq?.results ?? []) as { name: string }[]).map((x) => x.name.split(/[,(]/)[0]!.trim().split(/\s+/).slice(0, 3).join(' ')),
+    liked: titles(liked),
+    disliked: titles(disliked),
+    avoidTitles: titles(recent),
+    foodNotes: p?.food_notes ?? '',
+    servings: p?.servings ?? 2,
+    count: RECIPES_PER_CALL,
+  };
+}
+
+async function insertRecipes(c: AppContext, userId: number, model: string, list: GeneratedRecipe[]): Promise<number[]> {
+  const now = nowIso();
+  const db = c.env.DB;
+  if (list.length === 0) return [];
+  const res = await db.batch(
+    list.map((r) =>
+      db
+        .prepare(
+          `INSERT INTO recipes (user_id, created_at, source, title, summary, time_minutes, servings, difficulty, kcal_per_serving,
+             tags_json, ingredients_json, steps_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) RETURNING id`,
+        )
+        .bind(
+          userId,
+          now,
+          model,
+          r.title,
+          r.summary,
+          r.timeMinutes,
+          r.servings,
+          r.difficulty,
+          r.kcalPerServing,
+          JSON.stringify(r.tags),
+          JSON.stringify(r.ingredients),
+          JSON.stringify(r.steps),
+        ),
+    ),
+  );
+  return res.map((r) => (r.results[0] as { id: number }).id);
+}
+
+async function feed(c: AppContext, userId: number) {
+  const rows = (await c.env.DB.prepare(`SELECT ${RECIPE_COLS} FROM recipes WHERE user_id = ?1 AND status = 'new' ORDER BY id LIMIT 20`).bind(userId).all<RecipeRow>())
+    .results;
+  const day = nowIso().slice(0, 10);
+  const usage = await c.env.DB.prepare('SELECT calls FROM ai_usage WHERE day = ?1').bind(day).first<{ calls: number }>();
+  return { recipes: rows.map(cardOf), aiCallsToday: usage?.calls ?? 0, aiDailyLimit: AI_DAILY_CALL_LIMIT, aiConfigured: !!aiProvider.get(c) };
+}
+
+export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middleware): void {
+  app.get('/api/v1/recipes/feed', requireSession, async (c) => c.json(await feed(c, c.get('session').userId)));
+
+  app.post('/api/v1/recipes/generate', requireSession, async (c) => {
+    const userId = c.get('session').userId;
+    const ai = aiProvider.get(c);
+    if (!ai) return c.json({ error: 'ai_not_configured' }, 503);
+    const db = c.env.DB;
+    const pending = await db.prepare(`SELECT COUNT(*) AS n FROM recipes WHERE user_id = ?1 AND status = 'new'`).bind(userId).first<{ n: number }>();
+    if ((pending?.n ?? 0) >= MAX_PENDING) return c.json({ error: 'feed_full', ...(await feed(c, userId)) }, 409);
+    const day = nowIso().slice(0, 10);
+    // Reserve the call before running it, so concurrent requests cannot exceed the daily cap.
+    const reserved = await db
+      .prepare(
+        `INSERT INTO ai_usage (day, calls) VALUES (?1, 1)
+         ON CONFLICT(day) DO UPDATE SET calls = ai_usage.calls + 1 WHERE ai_usage.calls < ?2 RETURNING calls`,
+      )
+      .bind(day, AI_DAILY_CALL_LIMIT)
+      .first<{ calls: number }>();
+    if (!reserved) return c.json({ error: 'ai_daily_limit', aiDailyLimit: AI_DAILY_CALL_LIMIT }, 429);
+
+    const ctx = await contextFor(c, userId);
+    const primary = c.env.AI_MODEL || DEFAULT_AI_MODEL;
+    let model = primary;
+    let out: Awaited<ReturnType<typeof generateRecipes>> | null = null;
+    let lastError = '';
+    for (const m of [primary, FALLBACK_AI_MODEL]) {
+      model = m;
+      try {
+        out = await generateRecipes(ai, m, ctx);
+        if (out.recipes.length > 0) break;
+        lastError = `no_valid_recipes(rejected=${out.rejected})`;
+      } catch (e) {
+        lastError = e instanceof Error ? e.message.slice(0, 200) : 'error';
+      }
+      if (m === FALLBACK_AI_MODEL) break;
+    }
+    if (!out || out.recipes.length === 0) {
+      await db.prepare('UPDATE ai_usage SET failures = failures + 1 WHERE day = ?1').bind(day).run();
+      console.warn('recipes.generate failed', { model, lastError });
+      return c.json({ error: 'ai_failed', ...(await feed(c, userId)) }, 502);
+    }
+    const fresh = out.recipes.slice(0, RECIPES_PER_CALL);
+    const ids = await insertRecipes(c, userId, model, fresh);
+    // Match the first ingredients right away so feed cards get a real product photo (bounded catalog budget).
+    try {
+      let budget = MAX_RESOLVE;
+      for (const [k, id] of ids.entries()) {
+        budget -= await resolveIngredients(c, userId, id, fresh[k]!.ingredients, Math.min(4, budget));
+      }
+    } catch (e) {
+      console.warn('recipes.generate: product matching postponed', e instanceof Error ? e.message : e);
+    }
+    return c.json({ generated: Math.min(out.recipes.length, RECIPES_PER_CALL), rejected: out.rejected, ...(await feed(c, userId)) });
+  });
+
+  /** Saved (liked) recipes, newest decision first. */
+  app.get('/api/v1/recipes', requireSession, async (c) => {
+    const status = c.req.query('status') ?? 'liked';
+    if (status !== 'liked' && status !== 'disliked') return c.json({ error: 'invalid_request' }, 400);
+    const rows = (
+      await c.env.DB.prepare(`SELECT ${RECIPE_COLS} FROM recipes WHERE user_id = ?1 AND status = ?2 ORDER BY decided_at DESC, id DESC LIMIT 100`)
+        .bind(c.get('session').userId, status)
+        .all<RecipeRow>()
+    ).results;
+    return c.json({ recipes: rows.map(cardOf) });
+  });
+
+  app.get('/api/v1/recipes/:id', requireSession, async (c) => {
+    const userId = c.get('session').userId;
+    const row = await loadRecipe(c, userId, c.req.param('id') ?? '');
+    if (!row) return c.json({ error: 'not_found' }, 404);
+    try {
+      return c.json(await recipeDetail(c, userId, row));
+    } catch (e) {
+      if (e instanceof CatalogError) return c.json({ error: 'catalog_unavailable' }, 502);
+      throw e;
+    }
+  });
+
+  /** { status?: 'liked'|'disliked'|'new', rating?: 1..5|null, inPlan?: boolean } */
+  app.put('/api/v1/recipes/:id', requireSession, async (c) => {
+    const userId = c.get('session').userId;
+    const row = await loadRecipe(c, userId, c.req.param('id') ?? '');
+    if (!row) return c.json({ error: 'not_found' }, 404);
+    const parsed = await readJsonBody(c);
+    if (!parsed.ok) return parsed.res;
+    const b = parsed.body;
+    if (!isRecord(b)) return c.json({ error: 'invalid_request' }, 400);
+    const status = b['status'] ?? row.status;
+    const rating = 'rating' in b ? b['rating'] : row.rating;
+    const inPlan = 'inPlan' in b ? b['inPlan'] : row.in_plan === 1;
+    if (
+      (status !== 'liked' && status !== 'disliked' && status !== 'new') ||
+      (rating !== null && (typeof rating !== 'number' || !Number.isInteger(rating) || rating < 1 || rating > 5)) ||
+      typeof inPlan !== 'boolean'
+    ) {
+      return c.json({ error: 'invalid_request' }, 400);
+    }
+    // Planning or rating a recipe implies keeping it; disliking removes it from the plan.
+    const finalStatus = status === 'disliked' ? 'disliked' : inPlan || rating !== null ? 'liked' : status;
+    const finalPlan = finalStatus === 'disliked' ? 0 : inPlan ? 1 : 0;
+    await c.env.DB.prepare('UPDATE recipes SET status = ?1, rating = ?2, in_plan = ?3, decided_at = ?4 WHERE id = ?5 AND user_id = ?6')
+      .bind(finalStatus, rating, finalPlan, finalStatus === 'new' ? null : nowIso(), row.id, userId)
+      .run();
+    const updated = await loadRecipe(c, userId, String(row.id));
+    return c.json({ recipe: cardOf(updated!) });
+  });
+
+  app.post('/api/v1/recipes/:id/to-basket', requireSession, async (c) => {
+    const userId = c.get('session').userId;
+    const row = await loadRecipe(c, userId, c.req.param('id') ?? '');
+    if (!row) return c.json({ error: 'not_found' }, 404);
+    const d = await recipeDetail(c, userId, row);
+    const items = d.ingredients
+      .filter((l) => l.inBasketPlan && l.product && l.quantityMilli)
+      .map((l) => ({ productId: l.product!.productId, quantityMilli: l.quantityMilli! }));
+    const added = await addToBasket(c, userId, items);
+    return c.json({ added, pendingCount: d.pendingCount, totalEstimateKop: d.totalEstimateKop });
+  });
+
+  app.get('/api/v1/plan', requireSession, async (c) => c.json(await planView(c, c.get('session').userId)));
+
+  app.post('/api/v1/plan/to-basket', requireSession, async (c) => {
+    const userId = c.get('session').userId;
+    const p = await planView(c, userId);
+    const added = await addToBasket(c, userId, p.items.map((i) => ({ productId: i.productId, quantityMilli: i.quantityMilli })));
+    return c.json({ added, pendingCount: p.pendingCount, totalEstimateKop: p.totalEstimateKop });
+  });
+}

@@ -1,0 +1,240 @@
+/**
+ * Recipe generation with a third-party model (Cloudflare Workers AI free allocation — never Claude).
+ * The model only proposes recipe text and ingredient amounts. It never sees or produces prices:
+ * costs are computed later from Lenta catalog prices (deterministic, catalog.ts).
+ * Every model response is parsed and validated strictly; invalid recipes are dropped, not repaired.
+ */
+
+export const DEFAULT_AI_MODEL = '@cf/google/gemma-4-26b-a4b-it';
+export const FALLBACK_AI_MODEL = '@cf/zai-org/glm-4.7-flash';
+
+export const UNITS = ['г', 'кг', 'мл', 'л', 'шт', 'ст.л.', 'ч.л.', 'по вкусу'] as const;
+export type Unit = (typeof UNITS)[number];
+export const DIFFICULTIES = ['легко', 'средне', 'сложно'] as const;
+
+export interface RecipeIngredient {
+  name: string;
+  amount: number | null;
+  unit: Unit;
+  searchQuery: string;
+  optional: boolean;
+}
+
+export interface GeneratedRecipe {
+  title: string;
+  summary: string;
+  timeMinutes: number;
+  servings: number;
+  difficulty: (typeof DIFFICULTIES)[number];
+  kcalPerServing: number | null;
+  tags: string[];
+  ingredients: RecipeIngredient[];
+  steps: string[];
+}
+
+export interface RecipeContext {
+  frequentProducts: string[];
+  liked: string[];
+  disliked: string[];
+  avoidTitles: string[];
+  foodNotes: string;
+  servings: number;
+  count: number;
+}
+
+/** Minimal shape of the Workers AI binding we rely on. */
+export interface AiBinding {
+  run(model: string, input: Record<string, unknown>): Promise<unknown>;
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const clean = (v: unknown, max: number): string | null => {
+  if (typeof v !== 'string') return null;
+  const s = v.replace(/\s+/g, ' ').trim();
+  return s.length > 0 && s.length <= max ? s : null;
+};
+const UNIT_ALIASES: Record<string, Unit> = {
+  г: 'г', гр: 'г', грамм: 'г', граммов: 'г', кг: 'кг', мл: 'мл', л: 'л', литр: 'л', шт: 'шт', 'шт.': 'шт', штука: 'шт', штуки: 'шт',
+  'ст.л.': 'ст.л.', 'ст. л.': 'ст.л.', 'ст.л': 'ст.л.', 'ч.л.': 'ч.л.', 'ч. л.': 'ч.л.', 'ч.л': 'ч.л.', 'по вкусу': 'по вкусу',
+};
+
+export function validateRecipe(raw: unknown): GeneratedRecipe | null {
+  if (!isObj(raw)) return null;
+  const title = clean(raw['title'], 120);
+  const summary = clean(raw['summary'], 300) ?? '';
+  const time = raw['timeMinutes'];
+  const servings = raw['servings'];
+  const difficulty = typeof raw['difficulty'] === 'string' ? raw['difficulty'].trim().toLowerCase() : '';
+  const kcal = raw['kcalPerServing'];
+  if (!title || typeof time !== 'number' || !Number.isInteger(time) || time < 5 || time > 480) return null;
+  if (typeof servings !== 'number' || !Number.isInteger(servings) || servings < 1 || servings > 12) return null;
+  if (!(DIFFICULTIES as readonly string[]).includes(difficulty)) return null;
+  const tags = Array.isArray(raw['tags']) ? raw['tags'].map((t) => clean(t, 30)).filter((t): t is string => !!t).slice(0, 6) : [];
+
+  const ingRaw = raw['ingredients'];
+  if (!Array.isArray(ingRaw) || ingRaw.length < 2 || ingRaw.length > 20) return null;
+  const ingredients: RecipeIngredient[] = [];
+  for (const i of ingRaw) {
+    if (!isObj(i)) return null;
+    const name = clean(i['name'], 60);
+    const unitRaw = typeof i['unit'] === 'string' ? i['unit'].trim().toLowerCase() : '';
+    const unit = UNIT_ALIASES[unitRaw];
+    const amount = i['amount'];
+    if (!name || !unit) return null;
+    let amt: number | null = null;
+    if (unit !== 'по вкусу') {
+      if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || amount > 10_000) return null;
+      amt = Math.trunc(amount * 100) / 100;
+    }
+    ingredients.push({
+      name,
+      amount: amt,
+      unit,
+      searchQuery: clean(i['searchQuery'], 60) ?? name,
+      optional: i['optional'] === true,
+    });
+  }
+  const stepsRaw = raw['steps'];
+  if (!Array.isArray(stepsRaw) || stepsRaw.length < 2 || stepsRaw.length > 15) return null;
+  const steps = stepsRaw.map((s) => clean(s, 400));
+  if (steps.some((s) => !s)) return null;
+
+  return {
+    title,
+    summary,
+    timeMinutes: time,
+    servings,
+    difficulty: difficulty as GeneratedRecipe['difficulty'],
+    kcalPerServing: typeof kcal === 'number' && Number.isInteger(kcal) && kcal >= 10 && kcal <= 3000 ? kcal : null,
+    tags,
+    ingredients,
+    steps: steps as string[],
+  };
+}
+
+/** Extracts the first JSON object from a model reply (handles ```json fences and surrounding prose). */
+export function extractJson(reply: unknown): unknown {
+  if (isObj(reply)) return reply;
+  if (typeof reply !== 'string') return null;
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(reply);
+  const text = fenced ? fenced[1]! : reply;
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try {
+    return JSON.parse(text.slice(start, end + 1)) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/** Pulls the text/JSON payload out of the different Workers AI response shapes. */
+export function replyOf(res: unknown): unknown {
+  if (typeof res === 'string') return res;
+  if (!isObj(res)) return null;
+  if ('response' in res) return res['response'];
+  const choices = res['choices'];
+  if (Array.isArray(choices) && isObj(choices[0])) {
+    const msg = choices[0]['message'];
+    if (isObj(msg)) return msg['content'];
+    return choices[0]['text'];
+  }
+  return null;
+}
+
+export function parseRecipes(res: unknown): { recipes: GeneratedRecipe[]; rejected: number } {
+  const json = extractJson(replyOf(res));
+  const list = isObj(json) && Array.isArray(json['recipes']) ? json['recipes'] : Array.isArray(json) ? json : [];
+  const recipes: GeneratedRecipe[] = [];
+  let rejected = 0;
+  for (const r of list) {
+    const v = validateRecipe(r);
+    if (v) recipes.push(v);
+    else rejected++;
+  }
+  return { recipes, rejected };
+}
+
+export function buildPrompt(ctx: RecipeContext): { system: string; user: string } {
+  const system =
+    'Ты — кулинарный помощник для домашней кухни в России. Предлагаешь простые, реалистичные рецепты из продуктов, ' +
+    'которые продаются в гипермаркете «Лента». Отвечаешь строго одним JSON-объектом без пояснений. ' +
+    'Никогда не указывай цены, стоимость или магазины.';
+  const lines = [
+    `Предложи ${ctx.count} разных рецептов на ${ctx.servings} порц. (обед или ужин, иногда завтрак).`,
+    ctx.frequentProducts.length ? `Пользователь часто покупает: ${ctx.frequentProducts.join(', ')}. Используй часть этих продуктов.` : '',
+    ctx.liked.length ? `Понравились блюда: ${ctx.liked.join('; ')}. Предлагай похожее по духу, но не повторяй.` : '',
+    ctx.disliked.length ? `Не понравились: ${ctx.disliked.join('; ')}. Избегай похожего.` : '',
+    ctx.avoidTitles.length ? `Не повторяй эти названия: ${ctx.avoidTitles.join('; ')}.` : '',
+    ctx.foodNotes ? `Пожелания пользователя: ${ctx.foodNotes}` : '',
+    'Формат ответа:',
+    '{"recipes":[{"title":"Название","summary":"1–2 предложения","timeMinutes":30,"servings":2,"difficulty":"легко|средне|сложно",' +
+      '"kcalPerServing":450,"tags":["ужин","курица"],"ingredients":[{"name":"Куриное филе","amount":400,"unit":"г",' +
+      '"searchQuery":"куриное филе","optional":false}],"steps":["Шаг 1","Шаг 2"]}]}',
+    `Единицы unit — только из списка: ${UNITS.join(', ')}. Для «по вкусу» amount = null. searchQuery — как искать продукт в магазине (2–3 слова, без брендов).`,
+    'Шагов 3–8, каждый — одно-два предложения. Все тексты на русском.',
+  ];
+  return { system, user: lines.filter(Boolean).join('\n') };
+}
+
+export async function generateRecipes(ai: AiBinding, model: string, ctx: RecipeContext) {
+  const { system, user } = buildPrompt(ctx);
+  const res = await ai.run(model, {
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+    max_tokens: 4096,
+    temperature: 0.8,
+  });
+  return parseRecipes(res);
+}
+
+// ---------- ingredient → package quantity (deterministic) ----------
+
+/** Ingredients usually already at home: not matched to products and not added to the basket. */
+const STAPLES = /^(соль|перец( черный| чёрный)?( молотый)?|вода|сахар|растительное масло|подсолнечное масло|масло растительное|специи|лавровый лист)$/i;
+export const isStaple = (name: string): boolean => STAPLES.test(name.trim());
+
+/** "950г" → 950 (g), "1 кг" → 1000, "930мл" → 930 (ml), "1,5 л" → 1500, "10шт" → pieces 10. */
+export function parsePackage(label: string | null): { grams?: number; ml?: number; pieces?: number } {
+  if (!label) return {};
+  const m = /(\d+(?:[.,]\d+)?)\s*(кг|г|гр|мл|л|шт)/i.exec(label);
+  if (!m) return {};
+  const n = Number(m[1]!.replace(',', '.'));
+  const u = m[2]!.toLowerCase();
+  if (!Number.isFinite(n) || n <= 0) return {};
+  if (u === 'кг') return { grams: Math.trunc(n * 1000) };
+  if (u === 'г' || u === 'гр') return { grams: Math.trunc(n) };
+  if (u === 'л') return { ml: Math.trunc(n * 1000) };
+  if (u === 'мл') return { ml: Math.trunc(n) };
+  return { pieces: Math.trunc(n) };
+}
+
+const ceilDiv = (a: number, b: number) => Math.trunc((a + b - 1) / b);
+
+/**
+ * How much of a catalog product to buy for one ingredient: weighed goods in grams (10 g steps),
+ * piece goods in whole packs. Assumption for "шт" of a weighed product: ≈ 200 g per piece.
+ */
+export function purchaseQuantityMilli(
+  ing: Pick<RecipeIngredient, 'amount' | 'unit'>,
+  product: { isWeight: boolean; packageLabel: string | null; grossGrams: number | null },
+): number {
+  const amount = ing.amount ?? 0;
+  const grams =
+    ing.unit === 'г' ? amount : ing.unit === 'кг' ? amount * 1000 : ing.unit === 'шт' && product.isWeight ? amount * 200 : null;
+  const ml = ing.unit === 'мл' ? amount : ing.unit === 'л' ? amount * 1000 : null;
+  if (product.isWeight) {
+    const g = grams ?? ml ?? 0;
+    return g > 0 ? Math.max(100, ceilDiv(Math.trunc(g), 10) * 10) : Math.max(100, product.grossGrams ?? 500);
+  }
+  const pkg = parsePackage(product.packageLabel);
+  const packGrams = pkg.grams ?? (product.grossGrams && !pkg.ml && !pkg.pieces ? product.grossGrams : undefined);
+  let packs = 1;
+  if (grams !== null && packGrams) packs = ceilDiv(Math.trunc(grams), packGrams);
+  else if (ml !== null && pkg.ml) packs = ceilDiv(Math.trunc(ml), pkg.ml);
+  else if (ing.unit === 'шт') packs = pkg.pieces ? ceilDiv(Math.trunc(amount), pkg.pieces) : Math.max(1, Math.trunc(amount + 0.99));
+  return Math.min(Math.max(1, packs), 20) * 1000;
+}

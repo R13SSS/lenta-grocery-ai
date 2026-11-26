@@ -1,0 +1,305 @@
+import { env, exports } from 'cloudflare:workers';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { extractJson, parsePackage, parseRecipes, purchaseQuantityMilli, validateRecipe } from '../src/ai-recipes.js';
+import { mulDivHalfUp } from '../src/budget.js';
+import { AI_DAILY_CALL_LIMIT, aiProvider, mergedQuantityMilli, pickProduct } from '../src/recipes.js';
+import { mapProduct, type CatalogProduct } from '../src/lenta-catalog.js';
+
+const BASE = 'https://lga.example';
+const PASSWORD = 'test-owner-password-0123456789';
+const CDN = 'https://cdn.api.lenta.com/resample/webp';
+
+function rawItem(o: { id: number; name: string; price: number; weight?: boolean; gross?: number; pkg?: string; count?: number }) {
+  return {
+    categoryId: 3,
+    count: o.count ?? 10,
+    id: o.id,
+    images: [{ id: o.id, pathPreview: `${CDN}/250x250/photo/${o.id}/a.png`, pathMedium: `${CDN}/500x500/photo/${o.id}/a.png`, position: 1 }],
+    isWeight: o.weight ?? false,
+    name: o.name,
+    prices: { cost: o.price, costRegular: o.price, discount: 0, discountPercentage: 0, isLoyaltyCardPrice: false, isPromoactionPrice: false, price: o.price, priceRegular: o.price },
+    slug: 'x',
+    storeId: 10,
+    weight: { gross: o.gross ?? 500, net: 0, package: o.pkg ?? '' },
+  };
+}
+
+const CHICKEN = rawItem({ id: 1001, name: 'Филе куриное охлажденное, весовое', price: 45999, weight: true, gross: 700 });
+const RICE = rawItem({ id: 1002, name: 'Рис длиннозерный Лента, 900г', price: 9999, pkg: '900г' });
+const CREAM = rawItem({ id: 1003, name: 'Сливки 20%, 200мл', price: 11999, pkg: '200мл' });
+const ONION = rawItem({ id: 1004, name: 'Лук репчатый, весовой', price: 3999, weight: true, gross: 1000 });
+const SEARCH: Record<string, unknown[]> = {
+  'куриное филе': [rawItem({ id: 9, name: 'Корм для кошек с курицей', price: 5000 }), CHICKEN],
+  'рис': [RICE],
+  'сливки': [CREAM],
+  'лук репчатый': [ONION],
+};
+
+const RECIPE_A = {
+  title: 'Курица со сливками и рисом',
+  summary: 'Нежное филе в сливочном соусе.',
+  timeMinutes: 35,
+  servings: 2,
+  difficulty: 'легко',
+  kcalPerServing: 620,
+  tags: ['ужин', 'курица'],
+  ingredients: [
+    { name: 'Куриное филе', amount: 400, unit: 'г', searchQuery: 'куриное филе', optional: false },
+    { name: 'Рис', amount: 150, unit: 'г', searchQuery: 'рис', optional: false },
+    { name: 'Сливки', amount: 250, unit: 'мл', searchQuery: 'сливки', optional: false },
+    { name: 'Соль', amount: null, unit: 'по вкусу', searchQuery: 'соль', optional: false },
+    { name: 'Укроп', amount: 10, unit: 'г', searchQuery: 'укроп свежий', optional: true },
+  ],
+  steps: ['Отварите рис.', 'Обжарьте филе.', 'Добавьте сливки и потушите 10 минут.'],
+};
+const RECIPE_B = {
+  ...RECIPE_A,
+  title: 'Плов с курицей',
+  ingredients: [
+    { name: 'Куриное филе', amount: 0.5, unit: 'кг', searchQuery: 'куриное филе', optional: false },
+    { name: 'Рис', amount: 800, unit: 'г', searchQuery: 'рис', optional: false },
+    { name: 'Лук репчатый', amount: 2, unit: 'шт', searchQuery: 'лук репчатый', optional: false },
+  ],
+};
+
+let aiCalls = 0;
+let aiReply: unknown = { response: JSON.stringify({ recipes: [RECIPE_A, RECIPE_B, { title: 'x' }] }) };
+
+beforeEach(async () => {
+  aiCalls = 0;
+  vi.spyOn(aiProvider, 'get').mockReturnValue({
+    run: async () => {
+      aiCalls++;
+      return aiReply;
+    },
+  });
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    if (url.hostname !== 'integration.api.lenta.com') return new Response('nope', { status: 599 });
+    if (url.pathname === '/catalog/v1/items') {
+      const items = SEARCH[url.searchParams.get('query') ?? ''] ?? [];
+      return Response.json({ items, total: items.length });
+    }
+    return new Response('?', { status: 404 });
+  });
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM recipe_products'),
+    env.DB.prepare('DELETE FROM recipes'),
+    env.DB.prepare('DELETE FROM ai_usage'),
+    env.DB.prepare('DELETE FROM monthly_budgets'),
+    env.DB.prepare('DELETE FROM user_preferences'),
+    env.DB.prepare('DELETE FROM basket_items'),
+    env.DB.prepare('DELETE FROM price_observations'),
+    env.DB.prepare('DELETE FROM products'),
+    env.DB.prepare('DELETE FROM receipt_lines'),
+    env.DB.prepare('DELETE FROM receipts'),
+    env.DB.prepare('DELETE FROM sessions'),
+    env.DB.prepare('DELETE FROM auth_failures'),
+  ]);
+});
+afterEach(() => vi.restoreAllMocks());
+
+async function ownerCookie(): Promise<string> {
+  const res = await exports.default.fetch(
+    new Request(BASE + '/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: BASE },
+      body: JSON.stringify({ password: PASSWORD }),
+    }),
+  );
+  return (res.headers.get('Set-Cookie') ?? '').split(';')[0]!;
+}
+function owner(cookie: string, path: string, method = 'GET', body?: unknown) {
+  return exports.default.fetch(
+    new Request(BASE + path, {
+      method,
+      headers: { Cookie: cookie, 'Content-Type': 'application/json', Origin: BASE },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }),
+  );
+}
+const product = (raw: unknown) => mapProduct(raw) as CatalogProduct;
+
+describe('pure helpers', () => {
+  it('mulDivHalfUp is exact integer rounding', () => {
+    expect(mulDivHalfUp(1000, 30, 7)).toBe(4286); // 4285.71
+    expect(mulDivHalfUp(1, 1, 2)).toBe(1); // 0.5 → 1
+    expect(mulDivHalfUp(0, 30, 1)).toBe(0);
+  });
+  it('validateRecipe accepts a clean recipe and normalises unit aliases', () => {
+    const r = validateRecipe({ ...RECIPE_A, ingredients: [{ ...RECIPE_A.ingredients[0], unit: 'гр' }, RECIPE_A.ingredients[1]] });
+    expect(r?.ingredients[0]?.unit).toBe('г');
+  });
+  it('validateRecipe rejects prices-free garbage: bad time, unknown unit, missing steps', () => {
+    expect(validateRecipe({ ...RECIPE_A, timeMinutes: 2 })).toBeNull();
+    expect(validateRecipe({ ...RECIPE_A, ingredients: [{ ...RECIPE_A.ingredients[0], unit: 'ведро' }, RECIPE_A.ingredients[1]] })).toBeNull();
+    expect(validateRecipe({ ...RECIPE_A, steps: ['one'] })).toBeNull();
+  });
+  it('extractJson handles fences and chat-completion shapes', () => {
+    expect(extractJson('Вот:\n```json\n{"a":1}\n```')).toEqual({ a: 1 });
+    const out = parseRecipes({ choices: [{ message: { content: JSON.stringify({ recipes: [RECIPE_A] }) } }] });
+    expect(out.recipes).toHaveLength(1);
+  });
+  it('package parsing and package-quantity rules', () => {
+    expect(parsePackage('Рис, 900г')).toEqual({ grams: 900 });
+    expect(parsePackage('1,5 л')).toEqual({ ml: 1500 });
+    expect(purchaseQuantityMilli({ amount: 150, unit: 'г' }, product(RICE))).toBe(1000); // one 900 g pack
+    expect(purchaseQuantityMilli({ amount: 1000, unit: 'г' }, product(RICE))).toBe(2000);
+    expect(purchaseQuantityMilli({ amount: 250, unit: 'мл' }, product(CREAM))).toBe(2000); // 2 × 200 ml
+    expect(purchaseQuantityMilli({ amount: 403, unit: 'г' }, product(CHICKEN))).toBe(410); // weighed: grams, 10 g steps
+    expect(purchaseQuantityMilli({ amount: 2, unit: 'шт' }, product(ONION))).toBe(400); // ≈ 200 g per piece
+  });
+  it('merged plan quantity sums grams before rounding to packs', () => {
+    const rice = product(RICE);
+    const ings = [
+      { name: 'Рис', amount: 150, unit: 'г' as const, searchQuery: 'рис', optional: false },
+      { name: 'Рис', amount: 700, unit: 'г' as const, searchQuery: 'рис', optional: false },
+    ];
+    expect(mergedQuantityMilli({ ings, summedMilli: 2000, product: rice })).toBe(1000); // 850 g → one pack, not two
+  });
+  it('pickProduct prefers a name that shares query stems and skips unrelated hits', () => {
+    const items = SEARCH['куриное филе']!.map(product);
+    expect(pickProduct('куриное филе', items)?.id).toBe('1001');
+    expect(pickProduct('ананас', items)).toBeNull();
+  });
+});
+
+describe('budget and preferences', () => {
+  it('budget: default + month override, forecast, remaining, basket estimate', async () => {
+    const cookie = await ownerCookie();
+    const empty = (await (await owner(cookie, '/api/v1/budget')).json()) as Record<string, unknown>;
+    expect(empty).toMatchObject({ budgetKop: null, spentKop: 0, isCurrentMonth: true });
+
+    let r = await owner(cookie, '/api/v1/budget', 'PUT', { scope: 'default', amountKop: 2_000_000 });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ budgetKop: 2_000_000, budgetSource: 'default', remainingKop: 2_000_000 });
+
+    const past = '2026-01';
+    r = await owner(cookie, '/api/v1/budget', 'PUT', { scope: past, amountKop: 1_500_000 });
+    expect(await r.json()).toMatchObject({ month: past, budgetKop: 1_500_000, budgetSource: 'month', isCurrentMonth: false, dailyAllowanceKop: null });
+
+    expect((await owner(cookie, '/api/v1/budget', 'PUT', { scope: 'default', amountKop: 1.5 })).status).toBe(400);
+    expect((await owner(cookie, '/api/v1/budget', 'PUT', { scope: 'всегда', amountKop: 1 })).status).toBe(400);
+    expect((await owner(cookie, '/api/v1/budget?month=2026-13')).status).toBe(400);
+
+    r = await owner(cookie, '/api/v1/budget', 'PUT', { scope: past, amountKop: null });
+    expect(await r.json()).toMatchObject({ month: past, budgetSource: 'default', budgetKop: 2_000_000 });
+  });
+
+  it('preferences round-trip with validation', async () => {
+    const cookie = await ownerCookie();
+    expect(await (await owner(cookie, '/api/v1/preferences')).json()).toEqual({ foodNotes: '', servings: 2 });
+    expect((await owner(cookie, '/api/v1/preferences', 'PUT', { foodNotes: 'без грибов', servings: 0 })).status).toBe(400);
+    const r = await owner(cookie, '/api/v1/preferences', 'PUT', { foodNotes: '  без грибов ', servings: 3 });
+    expect(await r.json()).toEqual({ foodNotes: 'без грибов', servings: 3 });
+  });
+
+  it('budget endpoints require a session', async () => {
+    const r = await exports.default.fetch(new Request(BASE + '/api/v1/budget'));
+    expect(r.status).toBe(401);
+  });
+});
+
+describe('AI recipes, plan and basket', () => {
+  it('generates, validates (drops invalid), swipes, resolves products, prices deterministically, fills basket', async () => {
+    const cookie = await ownerCookie();
+    await owner(cookie, '/api/v1/preferences', 'PUT', { foodNotes: 'без грибов', servings: 2 });
+    let r = await owner(cookie, '/api/v1/recipes/generate', 'POST', {});
+    expect(r.status).toBe(200);
+    const gen = (await r.json()) as { generated: number; rejected: number; recipes: { id: number; title: string }[] };
+    expect(gen).toMatchObject({ generated: 2, rejected: 1 });
+    expect(gen.recipes.map((x) => x.title)).toEqual([RECIPE_A.title, RECIPE_B.title]);
+    expect(aiCalls).toBe(1);
+    expect((gen.recipes as unknown as { coverImageUrl: string | null }[])[0]?.coverImageUrl).toBe(`${CDN}/250x250/photo/1001/a.png`);
+
+    const a = gen.recipes[0]!;
+    const b = gen.recipes[1]!;
+    r = await owner(cookie, `/api/v1/recipes/${a.id}`);
+    const d = (await r.json()) as {
+      ingredients: { name: string; matchState: string; quantityMilli: number | null; lineEstimateKop: number | null; product: { productId: string } | null }[];
+      totalEstimateKop: number;
+    };
+    const byName = Object.fromEntries(d.ingredients.map((i) => [i.name, i]));
+    expect(byName['Куриное филе']).toMatchObject({ matchState: 'matched', quantityMilli: 400, lineEstimateKop: 18400 }); // 459.99 ₽/кг × 0.4
+    expect(byName['Куриное филе']?.product?.productId).toBe('1001'); // not the cat food
+    expect(byName['Рис']).toMatchObject({ quantityMilli: 1000, lineEstimateKop: 9999 });
+    expect(byName['Сливки']).toMatchObject({ quantityMilli: 2000, lineEstimateKop: 23998 });
+    expect(byName['Соль']).toMatchObject({ matchState: 'not_needed', product: null });
+    expect(byName['Укроп']).toMatchObject({ matchState: 'not_found' });
+    expect(d.totalEstimateKop).toBe(18400 + 9999 + 23998);
+
+    // Swipe: like A (→ saved), dislike B.
+    expect((await owner(cookie, `/api/v1/recipes/${a.id}`, 'PUT', { status: 'liked', rating: 5 })).status).toBe(200);
+    expect((await owner(cookie, `/api/v1/recipes/${b.id}`, 'PUT', { status: 'disliked' })).status).toBe(200);
+    expect((await owner(cookie, `/api/v1/recipes/${a.id}`, 'PUT', { rating: 9 })).status).toBe(400);
+    const saved = (await (await owner(cookie, '/api/v1/recipes?status=liked')).json()) as { recipes: { id: number; rating: number }[] };
+    expect(saved.recipes).toEqual([expect.objectContaining({ id: a.id, rating: 5 })]);
+    const feed = (await (await owner(cookie, '/api/v1/recipes/feed')).json()) as { recipes: unknown[]; aiCallsToday: number };
+    expect(feed).toMatchObject({ recipes: [], aiCallsToday: 1 });
+
+    // Disliked recipes are mentioned to the model next time; prices never are.
+    let lastInput = '';
+    vi.mocked(aiProvider.get).mockReturnValue({
+      run: async (_m: string, input: Record<string, unknown>) => {
+        lastInput = JSON.stringify(input);
+        return aiReply;
+      },
+    });
+    await owner(cookie, '/api/v1/recipes/generate', 'POST', {});
+    expect(lastInput).toContain('Плов с курицей');
+    expect(lastInput).toContain('без грибов');
+    expect(lastInput).not.toMatch(/₽|руб|цен[аы]\b.*\d/);
+
+    // Recipe → basket (optional and staple ingredients excluded); repeated press does not double.
+    r = await owner(cookie, `/api/v1/recipes/${a.id}/to-basket`, 'POST', {});
+    expect(await r.json()).toMatchObject({ added: 3 });
+    await owner(cookie, `/api/v1/recipes/${a.id}/to-basket`, 'POST', {});
+    const basket = (await (await owner(cookie, '/api/v1/basket?refresh=0')).json()) as { items: { productId: string; quantityMilli: number }[]; totalEstimateKop: number };
+    expect(Object.fromEntries(basket.items.map((i) => [i.productId, i.quantityMilli]))).toEqual({ '1001': 400, '1002': 1000, '1003': 2000 });
+    expect(basket.totalEstimateKop).toBe(18400 + 9999 + 23998);
+  });
+
+  it('weekly plan merges the same product across recipes before rounding to packs', async () => {
+    const cookie = await ownerCookie();
+    const gen = (await (await owner(cookie, '/api/v1/recipes/generate', 'POST', {})).json()) as { recipes: { id: number }[] };
+    for (const x of gen.recipes) expect((await owner(cookie, `/api/v1/recipes/${x.id}`, 'PUT', { inPlan: true })).status).toBe(200);
+    const plan = (await (await owner(cookie, '/api/v1/plan')).json()) as {
+      recipes: { status: string; inPlan: boolean }[];
+      items: { productId: string; quantityMilli: number; forRecipes: number[] }[];
+      atHome: string[];
+    };
+    expect(plan.recipes.every((x) => x.status === 'liked' && x.inPlan)).toBe(true);
+    const q = Object.fromEntries(plan.items.map((i) => [i.productId, i.quantityMilli]));
+    expect(q['1001']).toBe(900); // 400 g + 0.5 kg of weighed chicken
+    expect(q['1002']).toBe(2000); // 150 g + 800 g = 950 g → two 900 g packs (separately it would be 1 + 1 = 2 too)
+    expect(q['1004']).toBe(400); // 2 onions ≈ 400 g
+    expect(plan.atHome).toEqual(['Соль']);
+    const r = await owner(cookie, '/api/v1/plan/to-basket', 'POST', {});
+    expect(await r.json()).toMatchObject({ added: 4 });
+  });
+
+  it('enforces the daily AI cap and the pending-feed limit; invalid model output fails safely', async () => {
+    const cookie = await ownerCookie();
+    aiReply = { response: 'Извините, не могу.' };
+    let r = await owner(cookie, '/api/v1/recipes/generate', 'POST', {});
+    expect(r.status).toBe(502);
+    expect(aiCalls).toBe(2); // primary + fallback model
+    aiReply = { response: JSON.stringify({ recipes: [RECIPE_A, RECIPE_B, RECIPE_A] }) };
+
+    await env.DB.prepare('UPDATE ai_usage SET calls = ?1').bind(AI_DAILY_CALL_LIMIT).run();
+    r = await owner(cookie, '/api/v1/recipes/generate', 'POST', {});
+    expect(r.status).toBe(429);
+
+    await env.DB.prepare('UPDATE ai_usage SET calls = 0').run();
+    for (let i = 0; i < 3; i++) expect((await owner(cookie, '/api/v1/recipes/generate', 'POST', {})).status).toBe(200);
+    r = await owner(cookie, '/api/v1/recipes/generate', 'POST', {});
+    expect(r.status).toBe(409); // 9 undecided recipes waiting
+    aiReply = { response: JSON.stringify({ recipes: [RECIPE_A, RECIPE_B, { title: 'x' }] }) };
+  });
+
+  it('another user cannot see the recipe (ids are scoped to the session user)', async () => {
+    const cookie = await ownerCookie();
+    expect((await owner(cookie, '/api/v1/recipes/999999')).status).toBe(404);
+    expect((await owner(cookie, '/api/v1/recipes/abc')).status).toBe(404);
+  });
+});

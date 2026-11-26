@@ -53,6 +53,22 @@ Money invariant enforced before insert: Σ `position_value_kop` = `pay_sum_kop` 
 | `price_observations` | `id PK`, `product_id → products`, `store_id`, `channel`, `observed_at`, `unit_price_kop`, `unit_regular_kop`, `pack_price_kop` (INTEGER kopecks), `is_promo`, `is_loyalty_price`, `in_stock` | Append-only dated history; index `(product_id, observed_at)` |
 | `basket_items` | `PK(user_id, product_id)`, `quantity_milli` (1…1 000 000), `added_at`, `updated_at` | Owner's shopping list |
 
+## Migration 0006_owner_store_10
+
+Owner's store corrected from 46 (delivery hub) to 10 (hypermarket ТК10). Schema 6.
+
+## Migration 0007_budget_recipes (MVP)
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `monthly_budgets` | `PK(user_id, month)`, `month` = `'default'` or `YYYY-MM`, `amount_kop` | Month row overrides default |
+| `user_preferences` | `user_id PK`, `food_notes ≤ 500`, `servings 1..12` | Sent to the recipe model |
+| `recipes` | `id PK`, `user_id`, `source` (model id), title/summary/time/servings/difficulty/kcal, `tags_json`, `ingredients_json`, `steps_json` (validated JSON), `status new/liked/disliked`, `in_plan`, `rating 1..5`, `decided_at` | Third-party model output; never prices |
+| `recipe_products` | `PK(recipe_id, ingredient_idx)`, `product_id → products` (NULL = not found), `quantity_milli` | Deterministic ingredient → Lenta product match |
+| `ai_usage` | `day PK`, `calls`, `failures` | Daily cap (40 calls) reserved before each model call |
+
+Schema 7.
+
 ## Planned (next phases)
 
 Phase 05: `month_summaries` (if SUM over receipts becomes costly), `monthly_budgets`, `ledger_adjustments`, `widget_tokens`. Phase 06: `products`, `product_identifiers`, `price_observations`, shopping/pantry tables.

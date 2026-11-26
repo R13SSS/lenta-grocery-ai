@@ -50,6 +50,17 @@
 | Home-screen widget (owner request 2026-11-26) | Done — `lga-sync.js` 1.2.0 + `GET /ingest/summary`; the widget syncs when iOS refreshes it (phone unlocked) and shows month spending and sync status |
 | Acceptance: 14 days with PC off, 0 duplicates, re-auth exercised once, delay distribution | Pending (starts after the first real sync) |
 
+## MVP for demonstration (owner request 2026-11-26)
+
+| Item | Status |
+|---|---|
+| Monthly budget: limit (every month or one month), remaining, linear forecast, daily allowance, basket vs budget on Home/Finance/Basket | Done — `GET/PUT /budget`, migration 0007 |
+| Food preferences (notes, servings) in Profile | Done |
+| AI recipes with swipe (Workers AI free allocation, gemma-4-26b → glm-4.7-flash fallback, 40 calls/day cap, strict validation) | Done — real model output to be verified on production |
+| Recipe card: ingredients matched to Lenta products with photos, package quantities, deterministic cost, «Добавить продукты в корзину», rating, saved list | Done |
+| Weekly plan → merged shopping list (same product summed before rounding to packs), plan vs budget, «Всё в корзину» | Done |
+| Tests | 59 worker tests (14 new: budget, preferences, AI parsing/validation, matching, package rules, plan merge, daily cap) |
+
 ## Live resources
 
 - Phase 02 test resources: **deleted 2026-11-26** (owner approval) — Workers `lga-phase02-probe`, `lga-phase02-pipeline`, D1 `lga-phase02-db`, Queue `lga-phase02-queue`.

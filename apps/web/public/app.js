@@ -12,6 +12,7 @@ function h(tag, attrs = {}, ...children) {
   for (const [k, v] of Object.entries(attrs)) {
     if (v === false || v == null) continue;
     if (k === 'class') el.className = v;
+    else if (k === 'style') Object.assign(el.style, v); // CSSOM — allowed by the strict CSP (no style attributes)
     else if (k === 'icon') el.insertAdjacentHTML('afterbegin', ICONS[v]); // trusted constant SVG
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? '' : v);
@@ -199,7 +200,7 @@ function homeScreen() {
   art.innerHTML = HERO_ART; // trusted constant SVG
   const notice = h('div', { class: 'notice-slot' });
   const money = asyncScreen(async () => {
-    const [sp, sy] = await Promise.all([api('/api/v1/spending'), api('/api/v1/sync')]);
+    const [sp, sy, bu] = await Promise.all([api('/api/v1/spending'), api('/api/v1/sync'), api('/api/v1/budget')]);
     if (sp.status !== 200 || sy.status !== 200) throw new Error('load');
     state.sync = sy.body;
     const n = syncNotice(sy.body);
@@ -211,7 +212,8 @@ function homeScreen() {
         h('p', { class: 'money-value is-empty' }, 'Нет данных'),
         h('p', { class: 'body text-secondary' }, 'Подключите iPhone, чтобы чеки Ленты загружались сами'));
     }
-    return h('a', { class: 'card money-card', href: '#/finance' },
+    const budget = bu.status === 200 ? budgetCard(bu.body, { href: '#/finance' }) : null;
+    return h('div', { class: 'screen' }, h('a', { class: 'card money-card', href: '#/finance' },
       h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, `Расходы · ${monthTitle(s.month).split(' ')[0]}`), icon('chevron')),
       h('p', { class: 'money-value' }, rub(s.totalKop, { cents: false })),
       h('p', { class: 'body text-secondary' },
@@ -219,7 +221,7 @@ function homeScreen() {
         s.savingKop > 0 ? ` · экономия ${rub(s.savingKop, { cents: false })}` : '',
       ),
       sparkline(s.byDay, s.month, s.isCurrentMonth),
-    );
+    ), budget);
   }, 1);
   return h('div', { class: 'screen' },
     h('a', { class: 'search', href: '#/catalog', 'aria-label': 'Найти товары, рецепты', icon: 'search' },
@@ -247,11 +249,7 @@ function homeScreen() {
           h('h2', { class: 'section-title-sm' }, 'Рецепты для вас'),
           h('a', { class: 'link-more', href: '#/recipes' }, 'Все рецепты', icon('chevron')),
         ),
-        h('div', { class: 'recipe-placeholder' },
-          icon('chef', 'empty-icon'),
-          h('p', { class: 'recipe-placeholder-title' }, 'Подборка рецептов скоро появится'),
-          h('p', { class: 'body text-secondary' }, 'Будем предлагать блюда под ваши вкусы и то, что уже есть дома.'),
-        ),
+        homeRecipes(),
       ),
     ),
   );
@@ -260,7 +258,7 @@ function homeScreen() {
 function financeScreen(param) {
   return asyncScreen(async () => {
     const q = param && /^\d{4}-\d{2}$/.test(param) ? `?month=${param}` : '';
-    const [sp, rc, sy] = await Promise.all([api(`/api/v1/spending${q}`), api(`/api/v1/receipts${q}`), api('/api/v1/sync')]);
+    const [sp, rc, sy, bu] = await Promise.all([api(`/api/v1/spending${q}`), api(`/api/v1/receipts${q}`), api('/api/v1/sync'), api(`/api/v1/budget${q}`)]);
     if (sp.status !== 200 || rc.status !== 200 || sy.status !== 200) throw new Error('load');
     state.sync = sy.body;
     const s = sp.body;
@@ -281,6 +279,7 @@ function financeScreen(param) {
         text: 'Подключите iPhone: он будет сам забирать чеки из вашего аккаунта Ленты и присылать их сюда.',
         action: h('a', { class: 'btn btn-primary', href: '#/profile' }, 'Подключить iPhone'),
       }));
+      if (bu.status === 200) parts.push(budgetCard(bu.body, { editable: true }));
       return h('div', { class: 'screen' }, parts);
     }
 
@@ -295,6 +294,7 @@ function financeScreen(param) {
       ),
       sparkline(s.byDay, month, s.isCurrentMonth),
     ));
+    if (bu.status === 200) parts.push(budgetCard(bu.body, { editable: true }));
 
     const receipts = rc.body.receipts;
     if (receipts.length === 0) {
@@ -682,8 +682,18 @@ function basketScreen() {
     }
     const total = h('p', { class: 'money-value' });
     const meta = h('p', { class: 'text-secondary caption' });
+    const bu = await api('/api/v1/budget');
+    const remaining = bu.status === 200 && bu.body.budgetKop !== null ? bu.body.remainingKop : null;
+    const budgetLine = h('p', { class: 'caption' });
     const refreshTotals = () => {
       const s = basketState.summary;
+      if (remaining !== null) {
+        const after = remaining - s.totalEstimateKop;
+        budgetLine.className = `caption ${after < 0 ? 'text-danger' : 'text-secondary'}`;
+        budgetLine.textContent = after < 0
+          ? `Превысит остаток бюджета на ${rub(-after, { cents: false })}`
+          : `После покупки останется ${rub(after, { cents: false })} из бюджета месяца`;
+      }
       total.textContent = `≈ ${rub(s.totalEstimateKop)}`;
       meta.textContent = `${s.itemCount} ${plural(s.itemCount, 'товар', 'товара', 'товаров')}` +
         (s.unpricedCount ? ` · без цены: ${s.unpricedCount}` : '') +
@@ -727,11 +737,468 @@ function basketScreen() {
         h('p', { class: 'text-secondary body' }, 'Примерная сумма'),
         total,
         meta,
+        remaining !== null && budgetLine,
         h('p', { class: 'text-muted caption' }, 'По ценам сайта Ленты для вашего гипермаркета. Акции «по Карте №1» с лимитом и цена на кассе могут отличаться — точную сумму покажет чек.'),
       ),
       h('a', { class: 'btn btn-secondary btn-block', href: '#/catalog', icon: 'plus' }, 'Добавить товары'),
     );
   });
+}
+
+// ---------- budget ----------
+/** "15 000,50" → 1500050 kopecks with string arithmetic (no floats); null when invalid. */
+function parseRub(text) {
+  const t = String(text).replace(/[\s\u00A0₽]/g, '').replace('.', ',');
+  const m = /^(\d{1,9})(?:,(\d{1,2}))?$/.exec(t);
+  if (!m) return null;
+  return Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
+}
+const rubInput = (kop) => (kop % 100 === 0 ? String(kop / 100) : rub(kop).replace(/\u00A0₽$/, '').replace(/\u00A0/g, ''));
+
+/** Display-only percentage for the progress bar (integer arithmetic, capped at 100). */
+const pct = (part, whole) => (whole > 0 ? Math.min(100, Math.trunc((Math.max(0, part) * 100) / whole)) : 0);
+
+function budgetForm(b, onSaved, onCancel) {
+  const input = h('input', { class: 'input', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Например, 25 000', value: b.budgetKop === null ? '' : rubInput(b.budgetKop), 'aria-label': 'Бюджет в рублях', maxlength: '16' });
+  const scopeAll = h('input', { type: 'radio', name: 'scope', value: 'default', checked: b.budgetSource !== 'month' });
+  const scopeMonth = h('input', { type: 'radio', name: 'scope', value: 'month', checked: b.budgetSource === 'month' });
+  const err = h('p', { class: 'field-error', role: 'alert', hidden: true });
+  const save = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Сохранить');
+  const submit = async (e) => {
+    e.preventDefault();
+    const amountKop = parseRub(input.value);
+    if (amountKop === null) { err.textContent = 'Введите сумму в рублях, например 25 000'; err.hidden = false; input.setAttribute('aria-invalid', 'true'); return; }
+    save.disabled = true;
+    const scope = scopeMonth.checked ? b.month : 'default';
+    const r = await api('/api/v1/budget', { method: 'PUT', body: JSON.stringify({ scope, amountKop }) });
+    save.disabled = false;
+    if (r.status !== 200) { err.textContent = 'Не удалось сохранить. Попробуйте ещё раз.'; err.hidden = false; return; }
+    onSaved(scope === 'default' ? (await api(`/api/v1/budget?month=${b.month}`)).body ?? r.body : r.body);
+  };
+  return h('form', { class: 'budget-form', onsubmit: submit },
+    h('div', { class: 'field' }, h('label', {}, 'Сколько хотите тратить на продукты в месяц, ₽'), input),
+    h('div', { class: 'segmented', role: 'radiogroup', 'aria-label': 'Для какого месяца' },
+      h('label', {}, scopeAll, h('span', {}, 'Каждый месяц')),
+      h('label', {}, scopeMonth, h('span', {}, `Только ${monthTitle(b.month).toLowerCase()}`)),
+    ),
+    err,
+    h('div', { class: 'kv-row' }, save, h('button', { class: 'btn btn-secondary', type: 'button', onclick: onCancel }, 'Отмена')),
+  );
+}
+
+/** Budget card: Home (link to Finance) or Finance (editable). All numbers come from the server. */
+function budgetCard(initial, { href = null, editable = false } = {}) {
+  const box = h(href ? 'a' : 'section', { class: 'card budget-card', href, 'aria-label': 'Бюджет месяца' });
+  const fill = (...kids) => box.replaceChildren(...kids.filter((k) => k != null && k !== false));
+  const render = (b, editing = false) => {
+    const monthName = monthTitle(b.month).split(' ')[0].toLowerCase();
+    if (editing) {
+      fill(h('h2', { class: 'card-title' }, 'Бюджет на продукты'), budgetForm(b, (nb) => render(nb), () => render(b)));
+      return;
+    }
+    const editBtn = editable && h('button', { class: 'link-more', type: 'button', onclick: () => render(b, true) }, b.budgetKop === null ? 'Задать' : 'Изменить');
+    if (b.budgetKop === null) {
+      fill(
+        h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, 'Бюджет месяца'), href ? icon('chevron', 'card-head-icon') : editBtn),
+        h('p', { class: 'body text-secondary' }, 'Задайте лимит — покажем, сколько осталось, прогноз до конца месяца и сколько можно тратить в день.'),
+        !href && h('button', { class: 'btn btn-primary', type: 'button', onclick: () => render(b, true) }, 'Задать бюджет'),
+      );
+      return;
+    }
+    const over = b.remainingKop < 0;
+    const risk = !over && b.forecastOverKop > 0;
+    const tone = over ? 'is-danger' : risk ? 'is-warning' : '';
+    const afterBasket = b.isCurrentMonth && b.basketEstimateKop > 0 ? b.remainingKop - b.basketEstimateKop : null;
+    fill(
+      h('div', { class: 'card-head' },
+        h('h2', { class: 'card-title' }, `Бюджет · ${monthName}`),
+        href ? icon('chevron', 'card-head-icon') : editBtn),
+      h('p', { class: `money-value ${over ? 'text-danger' : ''}` }, rub(b.remainingKop, { cents: false })),
+      h('p', { class: 'caption text-secondary' }, over ? 'перерасход' : b.isCurrentMonth ? 'осталось' : 'осталось в конце месяца'),
+      h('div', { class: `progress ${tone}`, role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct(b.spentKop, b.budgetKop)), 'aria-label': 'Потрачено от бюджета' },
+        h('span', { class: 'progress-bar', style: { width: `${pct(b.spentKop, b.budgetKop)}%` } }),
+        b.isCurrentMonth && b.daysElapsed > 0 && h('span', { class: 'progress-today', style: { left: `${pct(b.daysElapsed, b.daysInMonth)}%` }, title: 'Сегодня' }),
+      ),
+      h('p', { class: 'caption text-secondary' }, `Потрачено ${rub(b.spentKop, { cents: false })} из ${rub(b.budgetKop, { cents: false })}`),
+      b.isCurrentMonth && h('dl', { class: 'budget-facts' },
+        h('div', {}, h('dt', {}, 'Прогноз на месяц'), h('dd', { class: risk || over ? 'text-danger' : '' }, rub(b.forecastKop, { cents: false }))),
+        b.dailyAllowanceKop !== null && h('div', {}, h('dt', {}, 'Можно в день'), h('dd', {}, rub(b.dailyAllowanceKop, { cents: false }))),
+        afterBasket !== null && h('div', {}, h('dt', {}, 'После корзины'), h('dd', { class: afterBasket < 0 ? 'text-danger' : '' }, rub(afterBasket, { cents: false }))),
+      ),
+      (risk || over) && b.isCurrentMonth && h('p', { class: 'caption text-danger' }, over
+        ? 'Бюджет уже превышен.'
+        : `При таком темпе к концу месяца бюджет будет превышен на ${rub(b.forecastOverKop, { cents: false })}.`),
+      b.isCurrentMonth && h('p', { class: 'text-muted' }, 'Прогноз — текущий темп трат, растянутый на весь месяц.'),
+    );
+  };
+  render(initial);
+  return box;
+}
+
+// ---------- recipes (text by a third-party model; products & prices from the Lenta catalog) ----------
+const recipeState = { generating: null };
+const amountText = (i) => (i.unit === 'по вкусу' ? 'по вкусу' : `${String(i.amount).replace('.', ',')}${NBSP}${i.unit}`);
+const recipeMeta = (r) => [`${r.timeMinutes} мин`, r.kcalPerServing ? `${r.kcalPerServing} ккал/порц.` : null, r.difficulty].filter(Boolean).join(' · ');
+
+function recipeCover(r, cls = 'recipe-cover') {
+  return h('div', { class: cls },
+    r.coverImageUrl
+      ? h('img', { src: r.coverImageUrl, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' })
+      : icon('chef', 'recipe-cover-icon'));
+}
+
+async function decideRecipe(id, patch) {
+  const r = await api(`/api/v1/recipes/${id}`, { method: 'PUT', body: JSON.stringify(patch) });
+  if (r.status !== 200) alertNotice('Не удалось сохранить выбор. Попробуйте ещё раз.');
+  return r.status === 200 ? r.body.recipe : null;
+}
+
+async function generateRecipes() {
+  if (!recipeState.generating) {
+    recipeState.generating = api('/api/v1/recipes/generate', { method: 'POST', body: '{}' }).finally(() => { recipeState.generating = null; });
+  }
+  return recipeState.generating;
+}
+
+const GEN_ERRORS = {
+  429: 'Лимит бесплатного ИИ на сегодня исчерпан. Новые рецепты — завтра.',
+  502: 'ИИ не смог подобрать рецепты. Попробуйте ещё раз.',
+  503: 'ИИ-помощник ещё не подключён.',
+};
+
+function swipeDeck(initial) {
+  const box = h('div', { class: 'deck-wrap' });
+  let cards = [...initial.recipes];
+  const status = h('div', { class: 'deck-status' });
+  const deck = h('div', { class: 'deck' });
+  const actions = h('div', { class: 'deck-actions' });
+
+  const loadMore = async () => {
+    deck.replaceChildren(h('div', { class: 'deck-loading card', 'aria-busy': 'true' },
+      icon('spark', 'deck-loading-icon'),
+      h('p', { class: 'card-title' }, 'Подбираем рецепты…'),
+      h('p', { class: 'body text-secondary' }, 'ИИ учитывает ваши покупки и что вам понравилось. Обычно 10–30 секунд.')));
+    actions.replaceChildren();
+    const r = await generateRecipes();
+    if (!box.isConnected) return;
+    if (r.status === 200 || r.status === 409) {
+      cards = r.body.recipes;
+      render();
+    } else {
+      render(GEN_ERRORS[r.status] ?? 'Нет связи с сервисом. Попробуйте ещё раз.');
+    }
+  };
+
+  const decide = async (status, el) => {
+    const card = cards.shift();
+    if (!card) return;
+    el?.classList.add(status === 'liked' ? 'is-gone-right' : 'is-gone-left');
+    setTimeout(render, 180);
+    const saved = await decideRecipe(card.id, { status });
+    if (saved && status === 'liked') toast('Сохранено в «Мои рецепты»');
+  };
+
+  const attachDrag = (el, card) => {
+    let x0 = null; let dx = 0;
+    el.addEventListener('pointerdown', (e) => { x0 = e.clientX; dx = 0; el.setPointerCapture(e.pointerId); el.classList.add('is-dragging'); });
+    el.addEventListener('pointermove', (e) => {
+      if (x0 === null) return;
+      dx = e.clientX - x0;
+      el.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`;
+      el.dataset.hint = dx > 40 ? 'like' : dx < -40 ? 'nope' : '';
+    });
+    const end = () => {
+      if (x0 === null) return;
+      x0 = null;
+      el.classList.remove('is-dragging');
+      if (dx > 90) decide('liked', el);
+      else if (dx < -90) decide('disliked', el);
+      else { el.style.transform = ''; el.dataset.hint = ''; if (Math.abs(dx) < 6) location.hash = `#/recipe/${card.id}`; }
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', () => { x0 = null; el.style.transform = ''; el.classList.remove('is-dragging'); });
+  };
+
+  function render(error = null) {
+    status.replaceChildren(error ? h('div', { class: 'notice notice-warning', role: 'status', icon: 'alert' }, h('span', {}, error)) : '');
+    if (cards.length === 0) {
+      deck.replaceChildren(emptyState({
+        iconName: 'chef',
+        title: initial.aiConfigured ? 'Подберём рецепты для вас' : 'ИИ-помощник не подключён',
+        text: 'Смахивайте вправо то, что нравится, влево — что нет. Рецепты будут всё точнее, а продукты для них — сразу с ценами Ленты.',
+        action: initial.aiConfigured && h('button', { class: 'btn btn-primary', type: 'button', icon: 'spark', onclick: loadMore }, 'Подобрать рецепты'),
+      }));
+      actions.replaceChildren();
+      return;
+    }
+    deck.replaceChildren(...cards.slice(0, 3).reverse().map((r, i, arr) => {
+      const top = i === arr.length - 1;
+      const el = h('article', { class: `recipe-card${top ? ' is-top' : ''}`, 'data-depth': String(arr.length - 1 - i), tabindex: top ? '0' : '-1', 'aria-label': r.title },
+        recipeCover(r),
+        h('span', { class: 'swipe-hint swipe-like' }, 'Нравится'),
+        h('span', { class: 'swipe-hint swipe-nope' }, 'Не то'),
+        h('div', { class: 'recipe-card-body' },
+          h('p', { class: 'caption text-secondary' }, recipeMeta(r)),
+          h('h2', { class: 'recipe-title' }, r.title),
+          r.summary && h('p', { class: 'body text-secondary recipe-summary' }, r.summary),
+          h('p', { class: 'caption recipe-ings' }, r.ingredientNames.slice(0, 5).join(', ') + (r.ingredientNames.length > 5 ? ` и ещё ${r.ingredientNames.length - 5}` : '')),
+        ));
+      if (top) {
+        attachDrag(el, r);
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowRight') decide('liked', el);
+          if (e.key === 'ArrowLeft') decide('disliked', el);
+          if (e.key === 'Enter') location.hash = `#/recipe/${r.id}`;
+        });
+      }
+      return el;
+    }));
+    actions.replaceChildren(
+      h('button', { class: 'deck-btn deck-nope', type: 'button', 'aria-label': 'Не нравится', icon: 'close', onclick: () => decide('disliked', deck.lastElementChild) }),
+      h('a', { class: 'btn btn-secondary', href: `#/recipe/${cards[0].id}` }, 'Подробнее'),
+      h('button', { class: 'deck-btn deck-like', type: 'button', 'aria-label': 'Нравится', icon: 'heart', onclick: () => decide('liked', deck.lastElementChild) }),
+    );
+    if (cards.length === 1 && initial.aiConfigured && !recipeState.generating) {
+      // Prefetch the next batch while the last card is on screen.
+      generateRecipes().then((r) => { if ((r.status === 200 || r.status === 409) && box.isConnected) cards.push(...r.body.recipes.filter((x) => !cards.some((c) => c.id === x.id))); });
+    }
+  }
+  render();
+  box.append(status, deck, actions,
+    h('p', { class: 'text-muted deck-note' }, `Рецепты предлагает ИИ (бесплатный лимит: ${initial.aiCallsToday}/${initial.aiDailyLimit} подборок сегодня). Цены — только из каталога Ленты.`));
+  return box;
+}
+
+function starRating(recipe, onChange) {
+  const box = h('div', { class: 'stars', role: 'radiogroup', 'aria-label': 'Оценка' });
+  const render = (value) => box.replaceChildren(...[1, 2, 3, 4, 5].map((n) =>
+    h('button', { type: 'button', class: `star${value && n <= value ? ' is-on' : ''}`, role: 'radio', 'aria-checked': value === n ? 'true' : 'false', 'aria-label': `${n} из 5`, icon: 'star',
+      onclick: async () => { const next = value === n ? null : n; const r = await decideRecipe(recipe.id, { rating: next }); if (r) { render(r.rating); onChange?.(r); } } })));
+  render(recipe.rating);
+  return box;
+}
+
+function savedRecipeRow(r) {
+  const planBtn = h('button', { class: `chip${r.inPlan ? ' is-on' : ''}`, type: 'button', 'aria-pressed': r.inPlan ? 'true' : 'false' });
+  const setPlan = (v) => { planBtn.textContent = v ? 'В плане ✓' : 'В план'; planBtn.classList.toggle('is-on', v); planBtn.setAttribute('aria-pressed', v ? 'true' : 'false'); };
+  setPlan(r.inPlan);
+  planBtn.onclick = async () => { const u = await decideRecipe(r.id, { inPlan: !r.inPlan }); if (u) { r.inPlan = u.inPlan; setPlan(u.inPlan); } };
+  return h('div', { class: 'recipe-row' },
+    h('a', { class: 'recipe-row-link', href: `#/recipe/${r.id}` },
+      recipeCover(r, 'recipe-thumb'),
+      h('span', { class: 'line-main' },
+        h('span', { class: 'line-name' }, r.title),
+        h('span', { class: 'caption text-secondary' }, recipeMeta(r) + (r.rating ? ` · ${'★'.repeat(r.rating)}` : '')),
+      )),
+    planBtn);
+}
+
+function recipesScreen(param) {
+  const tab = param === 'saved' ? 'saved' : 'feed';
+  const tabs = h('div', { class: 'chips', role: 'tablist' },
+    h('a', { class: 'chip', href: '#/recipes', role: 'tab', 'aria-current': tab === 'feed' ? 'true' : false }, 'Подборка'),
+    h('a', { class: 'chip', href: '#/recipes/saved', role: 'tab', 'aria-current': tab === 'saved' ? 'true' : false }, 'Мои рецепты'),
+    h('a', { class: 'chip', href: '#/plan', role: 'tab' }, 'План'),
+  );
+  return h('div', { class: 'screen' },
+    screenIntro('Рецепты'),
+    tabs,
+    asyncScreen(async () => {
+      if (tab === 'feed') {
+        const r = await api('/api/v1/recipes/feed');
+        if (r.status !== 200) throw new Error('load');
+        return swipeDeck(r.body);
+      }
+      const r = await api('/api/v1/recipes?status=liked');
+      if (r.status !== 200) throw new Error('load');
+      if (r.body.recipes.length === 0) {
+        return emptyState({ iconName: 'heart', title: 'Пока ничего не сохранено', text: 'Смахните понравившийся рецепт вправо — он появится здесь.', action: h('a', { class: 'btn btn-primary', href: '#/recipes' }, 'К подборке') });
+      }
+      return h('div', { class: 'card card-list' }, r.body.recipes.map(savedRecipeRow));
+    }, 1),
+  );
+}
+
+function ingredientRow(l) {
+  const p = l.product;
+  const right = l.lineEstimateKop !== null && l.inBasketPlan ? h('span', { class: 'line-sum' }, rub(l.lineEstimateKop)) : null;
+  const note =
+    l.matchState === 'not_needed' ? h('span', { class: 'badge' }, 'Обычно есть дома') :
+    l.matchState === 'not_found' ? h('span', { class: 'badge badge-warning' }, 'Не нашли в Ленте') :
+    l.matchState === 'pending' ? h('span', { class: 'badge' }, 'Подбираем товар…') :
+    l.optional ? h('span', { class: 'badge' }, 'По желанию — не в корзину') : null;
+  return h('div', { class: 'basket-row' },
+    p ? lentaLink(p.productId, p.name, productImage(p.imageUrl, '', 'thumb')) : h('span', { class: 'thumb is-empty', icon: l.matchState === 'not_needed' ? 'check' : 'basket', 'aria-hidden': 'true' }),
+    h('span', { class: 'line-main' },
+      h('span', { class: 'line-name' }, `${l.name} — ${amountText(l)}`),
+      p && lentaLink(p.productId, p.name, h('span', { class: 'caption text-secondary' }, `${p.name} · купить ${qty(l.quantityMilli, p.isWeight)}`)),
+      note,
+    ),
+    right);
+}
+
+function recipeDetailScreen(id) {
+  return asyncScreen(async () => {
+    let r = await api(`/api/v1/recipes/${encodeURIComponent(id ?? '')}`);
+    if (r.status === 200 && r.body.pendingCount > 0) r = await api(`/api/v1/recipes/${encodeURIComponent(id)}`); // finish matching
+    if (r.status === 404) return emptyState({ iconName: 'chef', title: 'Рецепт не найден', text: 'Возможно, ссылка устарела.', action: h('a', { class: 'btn btn-primary', href: '#/recipes' }, 'К рецептам') });
+    if (r.status !== 200) throw new Error('load');
+    const d = r.body;
+    const rec = d.recipe;
+    const likeLabel = h('span', {});
+    const planLabel = h('span', {});
+    const likeBtn = h('button', { class: 'btn btn-secondary', type: 'button', icon: 'heart' }, likeLabel);
+    const planBtn = h('button', { class: 'btn btn-secondary', type: 'button', icon: 'plan' }, planLabel);
+    const sync = (u) => {
+      Object.assign(rec, u);
+      likeLabel.textContent = rec.status === 'liked' ? 'Сохранён' : 'Сохранить';
+      likeBtn.classList.toggle('is-on', rec.status === 'liked');
+      planLabel.textContent = rec.inPlan ? 'В плане' : 'В план';
+      planBtn.classList.toggle('is-on', rec.inPlan);
+    };
+    sync({});
+    likeBtn.onclick = async () => { const u = await decideRecipe(rec.id, { status: rec.status === 'liked' ? 'new' : 'liked', inPlan: rec.status === 'liked' ? false : rec.inPlan }); if (u) sync(u); };
+    planBtn.onclick = async () => { const u = await decideRecipe(rec.id, { inPlan: !rec.inPlan }); if (u) sync(u); };
+    const addBtn = h('button', { class: 'btn btn-primary btn-block', type: 'button', icon: 'basket' }, 'Добавить продукты в корзину');
+    addBtn.onclick = async () => {
+      addBtn.disabled = true;
+      const a = await api(`/api/v1/recipes/${rec.id}/to-basket`, { method: 'POST', body: '{}' });
+      addBtn.disabled = false;
+      if (a.status !== 200) { alertNotice('Не удалось добавить в корзину.'); return; }
+      await loadBasket();
+      toast(`В корзине: ${a.body.added} ${plural(a.body.added, 'товар', 'товара', 'товаров')} для рецепта`);
+    };
+    const toBuy = d.ingredients.filter((l) => l.inBasketPlan).length;
+    return h('div', { class: 'screen' },
+      h('a', { class: 'back-link', href: rec.status === 'liked' ? '#/recipes/saved' : '#/recipes', icon: 'back' }, h('span', {}, 'Рецепты')),
+      recipeCover(rec, 'recipe-hero'),
+      h('div', { class: 'screen-intro' },
+        h('p', { class: 'caption text-secondary' }, `${recipeMeta(rec)} · ${rec.servings} ${plural(rec.servings, 'порция', 'порции', 'порций')}`),
+        h('h1', { class: 'screen-title' }, rec.title),
+        rec.summary && h('p', { class: 'body text-secondary' }, rec.summary),
+        rec.tags.length > 0 && h('div', { class: 'kv-row' }, rec.tags.map((t) => h('span', { class: 'badge' }, t))),
+      ),
+      h('div', { class: 'kv-row' }, likeBtn, planBtn, starRating(rec, sync)),
+      h('section', { class: 'card' },
+        h('h2', { class: 'card-title' }, 'Ингредиенты'),
+        h('div', { class: 'card-list' }, d.ingredients.map(ingredientRow)),
+        h('div', { class: 'line-total kv-row' }, h('span', {}, `Продукты к покупке (${toBuy})`), h('span', {}, `≈ ${rub(d.totalEstimateKop)}`)),
+        d.pendingCount > 0 && h('p', { class: 'text-muted' }, `Ещё подбираем товары: ${d.pendingCount}. Обновите страницу через пару секунд.`),
+        h('p', { class: 'text-muted' }, 'Количество — ближайшая упаковка Ленты, округлённая вверх. Цены — каталог Ленты для вашего магазина; на кассе могут отличаться.'),
+        toBuy > 0 && addBtn,
+      ),
+      h('section', { class: 'card' },
+        h('h2', { class: 'card-title' }, 'Приготовление'),
+        h('ol', { class: 'steps recipe-steps' }, rec.steps.map((s) => h('li', {}, s))),
+      ),
+      h('p', { class: 'text-muted' }, `Рецепт сгенерирован ИИ (${rec.model.replace('@cf/', '')}) — проверяйте время и температуру по своему опыту.`),
+    );
+  });
+}
+
+function planScreen() {
+  return asyncScreen(async () => {
+    const [p, b] = await Promise.all([api('/api/v1/plan'), api('/api/v1/budget')]);
+    if (p.status !== 200) throw new Error('load');
+    const plan = p.body;
+    const head = h('div', { class: 'screen-intro' }, h('h1', { class: 'screen-title' }, 'План'), h('p', { class: 'body text-secondary' }, 'Блюда на ближайшие дни и один общий список покупок'));
+    if (plan.recipes.length === 0) {
+      return h('div', { class: 'screen' }, head, emptyState({ iconName: 'plan', title: 'В плане пока пусто', text: 'Откройте сохранённый рецепт и нажмите «В план» — продукты из всех блюд соберутся в один список без дублей.', action: h('a', { class: 'btn btn-primary', href: '#/recipes/saved' }, 'Мои рецепты') }));
+    }
+    const remaining = b.status === 200 && b.body.budgetKop !== null && b.body.isCurrentMonth ? b.body.remainingKop : null;
+    const addBtn = h('button', { class: 'btn btn-primary btn-block', type: 'button', icon: 'basket' }, 'Всё в корзину');
+    addBtn.onclick = async () => {
+      addBtn.disabled = true;
+      const a = await api('/api/v1/plan/to-basket', { method: 'POST', body: '{}' });
+      addBtn.disabled = false;
+      if (a.status !== 200) { alertNotice('Не удалось добавить в корзину.'); return; }
+      await loadBasket();
+      toast(`В корзине: ${a.body.added} ${plural(a.body.added, 'товар', 'товара', 'товаров')} по плану`);
+    };
+    return h('div', { class: 'screen' },
+      head,
+      h('div', { class: 'card card-list' }, plan.recipes.map((r) => {
+        const row = h('div', { class: 'recipe-row' },
+          h('a', { class: 'recipe-row-link', href: `#/recipe/${r.id}` }, recipeCover(r, 'recipe-thumb'),
+            h('span', { class: 'line-main' }, h('span', { class: 'line-name' }, r.title), h('span', { class: 'caption text-secondary' }, recipeMeta(r)))),
+          h('button', { class: 'btn-icon btn-icon-sm', type: 'button', 'aria-label': `Убрать «${r.title}» из плана`, icon: 'close', onclick: async () => { if (await decideRecipe(r.id, { inPlan: false })) renderShell(); } }));
+        return row;
+      })),
+      h('section', { class: 'card' },
+        h('h2', { class: 'card-title' }, 'Список покупок'),
+        plan.items.length === 0
+          ? h('p', { class: 'body text-secondary' }, 'Подбираем товары в каталоге Ленты…')
+          : h('div', { class: 'card-list' }, plan.items.map((i) => h('div', { class: 'basket-row' },
+            lentaLink(i.productId, i.name, productImage(i.imageUrl, '', 'thumb')),
+            h('span', { class: 'line-main' },
+              lentaLink(i.productId, i.name, h('span', { class: 'line-name' }, i.name)),
+              h('span', { class: 'caption text-secondary' }, `${qty(i.quantityMilli, i.isWeight)} · для: ${i.ingredientNames.join(', ').toLowerCase()}${i.forRecipes.length > 1 ? ` (${i.forRecipes.length} блюда)` : ''}`),
+            ),
+            h('span', { class: 'line-sum' }, i.lineEstimateKop === null ? '—' : rub(i.lineEstimateKop))))),
+        h('div', { class: 'line-total kv-row' }, h('span', {}, 'Итого'), h('span', {}, `≈ ${rub(plan.totalEstimateKop)}`)),
+        remaining !== null && h('p', { class: `caption ${remaining - plan.totalEstimateKop < 0 ? 'text-danger' : 'text-secondary'}` },
+          remaining - plan.totalEstimateKop < 0
+            ? `Превысит остаток бюджета на ${rub(plan.totalEstimateKop - remaining, { cents: false })}`
+            : `После покупки останется ${rub(remaining - plan.totalEstimateKop, { cents: false })} из бюджета`),
+        plan.atHome.length > 0 && h('p', { class: 'caption text-secondary' }, `Проверьте дома: ${plan.atHome.join(', ').toLowerCase()}.`),
+        plan.pendingCount > 0 && h('p', { class: 'text-muted' }, `Ещё подбираем товары: ${plan.pendingCount}. Обновите экран.`),
+        plan.items.length > 0 && addBtn,
+      ),
+    );
+  });
+}
+
+function preferencesCard() {
+  const box = h('section', { class: 'card' }, h('h2', { class: 'card-title' }, 'Вкусы для рецептов'), skeleton(1));
+  api('/api/v1/preferences').then((r) => {
+    if (r.status !== 200) { box.replaceChildren(h('h2', { class: 'card-title' }, 'Вкусы для рецептов'), loadError(() => renderShell())); return; }
+    const notes = h('textarea', { class: 'input textarea', rows: '3', maxlength: '500', placeholder: 'Например: без грибов, меньше жареного, люблю курицу и гречку', id: 'food-notes' });
+    notes.value = r.body.foodNotes;
+    const servings = h('select', { class: 'input', id: 'servings' }, [1, 2, 3, 4, 5, 6, 8].map((n) => h('option', { value: String(n), selected: n === r.body.servings }, String(n))));
+    const save = h('button', { class: 'btn btn-primary', type: 'submit' }, 'Сохранить');
+    box.replaceChildren(
+      h('h2', { class: 'card-title' }, 'Вкусы для рецептов'),
+      h('form', { class: 'auth-form', onsubmit: async (e) => {
+        e.preventDefault();
+        save.disabled = true;
+        const s = await api('/api/v1/preferences', { method: 'PUT', body: JSON.stringify({ foodNotes: notes.value, servings: Number(servings.value) }) });
+        save.disabled = false;
+        toast(s.status === 200 ? 'Сохранено — учтём в следующих рецептах' : 'Не удалось сохранить');
+      } },
+      h('div', { class: 'field' }, h('label', { for: 'food-notes' }, 'Пожелания и ограничения'), notes),
+      h('div', { class: 'field' }, h('label', { for: 'servings' }, 'Порций в рецепте'), servings),
+      save),
+      h('p', { class: 'text-muted' }, 'Уходит в ИИ вместе с названиями частых покупок — без цен, чеков и личных данных.'),
+    );
+  });
+  return box;
+}
+
+function toast(text) {
+  document.querySelector('.toast')?.remove();
+  const t = h('div', { class: 'toast', role: 'status' }, text);
+  document.body.append(t);
+  setTimeout(() => t.remove(), 2600);
+}
+
+/** Home: up to 3 recipes (saved first, then fresh feed) or a call to action. */
+function homeRecipes() {
+  const box = h('div', { class: 'home-recipes' }, h('div', { class: 'skeleton skeleton-card' }));
+  Promise.all([api('/api/v1/recipes?status=liked'), api('/api/v1/recipes/feed')]).then(([s, f]) => {
+    const list = [...(s.body?.recipes ?? []), ...(f.body?.recipes ?? [])].slice(0, 3);
+    if (list.length === 0) {
+      box.replaceChildren(h('a', { class: 'recipe-placeholder', href: '#/recipes' },
+        icon('chef', 'empty-icon'),
+        h('p', { class: 'recipe-placeholder-title' }, 'Подобрать рецепты под ваши покупки'),
+        h('p', { class: 'body text-secondary' }, 'Смахивайте понравившиеся — продукты для них сразу попадут в корзину с ценами Ленты.')));
+      return;
+    }
+    box.replaceChildren(...list.map((r) => h('a', { class: 'recipe-mini', href: `#/recipe/${r.id}` },
+      recipeCover(r, 'recipe-mini-cover'),
+      h('span', { class: 'recipe-mini-title' }, r.title),
+      h('span', { class: 'caption text-secondary' }, recipeMeta(r)))));
+  });
+  return box;
 }
 
 const SCREENS = {
@@ -740,16 +1207,9 @@ const SCREENS = {
   basket: basketScreen,
   finance: financeScreen,
   receipt: receiptScreen,
-  recipes: () =>
-    h('div', { class: 'screen' },
-      screenIntro('Рецепты'),
-      emptyState({ iconName: 'chef', title: 'Пока здесь пусто', text: 'Скоро здесь можно будет подбирать рецепты и отмечать, что понравилось.', note: 'Раздел в разработке' }),
-    ),
-  plan: () =>
-    h('div', { class: 'screen' },
-      screenIntro('План'),
-      emptyState({ iconName: 'plan', title: 'Здесь появятся блюда на неделю', text: 'Добавляйте рецепты в план — ингредиенты сами соберутся в корзину.', note: 'Раздел в разработке' }),
-    ),
+  recipes: recipesScreen,
+  recipe: recipeDetailScreen,
+  plan: planScreen,
   profile: () => {
     const hlt = state.health;
     const u = state.me?.user;
@@ -763,6 +1223,7 @@ const SCREENS = {
     return h('div', { class: 'screen' },
       screenIntro('Профиль'),
       syncSection(),
+      preferencesCard(),
       h('div', { class: 'card' },
         h('h2', { class: 'card-title' }, 'Состояние'),
         h('dl', { class: 'list' }, rows.map(([k, v]) => h('div', { class: 'list-row' }, h('dt', {}, k), h('dd', {}, v)))),
@@ -779,8 +1240,8 @@ const NAV = [
   ['basket', 'Корзина', 'basket'],
   ['finance', 'Финансы', 'finance'],
 ];
-const TITLES = { home: 'Главная', catalog: 'Каталог', basket: 'Корзина', finance: 'Финансы', receipt: 'Чек', recipes: 'Рецепты', plan: 'План', profile: 'Профиль' };
-const NAV_PARENT = { recipes: null, plan: null, profile: null, receipt: 'finance' };
+const TITLES = { home: 'Главная', catalog: 'Каталог', basket: 'Корзина', finance: 'Финансы', receipt: 'Чек', recipes: 'Рецепты', recipe: 'Рецепт', plan: 'План', profile: 'Профиль' };
+const NAV_PARENT = { recipes: null, recipe: null, plan: null, profile: null, receipt: 'finance' };
 
 function currentRoute() {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
