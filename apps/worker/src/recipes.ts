@@ -444,7 +444,10 @@ async function contextFor(c: AppContext, userId: number) {
   const db = c.env.DB;
   let promoProducts: string[] = [];
   try {
-    promoProducts = (await currentPromos(c, await storeOf(c, userId))).map((p) => p.shortName).slice(0, 16);
+    // A rotating handful (not the whole list), so recipes are not stuffed with promo items.
+    const all = (await currentPromos(c, await storeOf(c, userId))).map((p) => p.shortName);
+    const start = all.length > 0 ? Date.now() % all.length : 0;
+    promoProducts = [...all.slice(start), ...all.slice(0, start)].slice(0, 6);
   } catch (e) {
     console.warn('promos unavailable', e instanceof Error ? e.message : e); // recipes still work without promos
   }

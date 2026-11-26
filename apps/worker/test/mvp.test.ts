@@ -426,6 +426,7 @@ describe('AI recipes, plan and basket', () => {
     });
     const gen = (await (await owner(cookie, '/api/v1/recipes/generate', 'POST', {})).json()) as { recipes: { id: number }[] };
     expect(lastInput).toContain('по акции: Шея свиная бескостная');
+    expect(shortName('Крабовое мясо VICI 200+20г')).toBe('Крабовое мясо');
     expect(lastInput).not.toContain('399');
     const id = gen.recipes[0]!.id;
     const d = (await (await owner(cookie, `/api/v1/recipes/${id}`)).json()) as {

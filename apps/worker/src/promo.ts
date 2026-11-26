@@ -12,6 +12,14 @@ export const PROMO_CATEGORIES = [136, 144, 3, 183, 25, 2] as const;
 /** Most items carry a small "promo" flag; only real discounts count as a promotion worth cooking around. */
 export const STRONG_DISCOUNT_PERCENT = 20;
 const SNAPSHOT_MAX_AGE_MS = 12 * 3600 * 1000;
+/** Bump when the selection rules change: older snapshots are refreshed immediately. */
+const SNAPSHOT_VERSION = 2;
+const parseSnapshot = (json: string): PromoItem[] | null => {
+  const v = JSON.parse(json) as unknown;
+  return typeof v === 'object' && v !== null && !Array.isArray(v) && (v as { v?: number }).v === SNAPSHOT_VERSION
+    ? (v as { items: PromoItem[] }).items
+    : null;
+};
 const PER_CATEGORY = 4;
 
 /** Lenta private labels seen in the catalog: «ЛЕНТА», «ЛЕНТА FRESH», «365 ДНЕЙ». */
@@ -29,9 +37,12 @@ export interface PromoItem {
 export function shortName(name: string): string {
   const head = name.split(/[,(]/)[0] ?? name;
   // Drop brand words in capitals (ЛЕНТА FRESH, ПРОСТОКВАШИНО) and keep the first 3 product words.
-  const words = head.split(/\s+/).filter((w) => w && !/^[A-ZА-ЯЁ0-9№."«»-]{2,}$/u.test(w));
+  const words = head.split(/\s+/).filter((w) => w && !/^[A-ZА-ЯЁ0-9№."«»-]{2,}$/u.test(w) && !/\d/.test(w));
   return words.slice(0, 3).join(' ') || head.trim().slice(0, 40);
 }
+
+/** Ready-to-eat goods and sweets are discounts, but not ingredients to cook around. */
+const NOT_AN_INGREDIENT = /пудинг|десерт|йогурт|сыр[оа]к|творожок|лапша быстр|buldak|doshirak|доширак|напиток|коктейл|мороженое|снек|чипс|конфет|шоколад|торт|пирожн|колбаск|сосиск|наггетс|котлет|пельмен|вареник|готов/i;
 
 /** Picks up to 4 strongest discounts per category, in stock, deduplicated by short name. */
 export function selectPromos(byCategory: Map<number, CatalogProduct[]>): PromoItem[] {
@@ -39,7 +50,7 @@ export function selectPromos(byCategory: Map<number, CatalogProduct[]>): PromoIt
   const seen = new Set<string>();
   for (const [categoryId, items] of byCategory) {
     const strong = items
-      .filter((p) => p.inStock && (p.discountPercent ?? 0) >= STRONG_DISCOUNT_PERCENT)
+      .filter((p) => p.inStock && (p.discountPercent ?? 0) >= STRONG_DISCOUNT_PERCENT && !NOT_AN_INGREDIENT.test(p.name))
       .sort((a, b) => (b.discountPercent ?? 0) - (a.discountPercent ?? 0));
     let taken = 0;
     for (const p of strong) {
@@ -58,15 +69,16 @@ export function selectPromos(byCategory: Map<number, CatalogProduct[]>): PromoIt
 export async function currentPromos(c: AppContext, storeId: number): Promise<PromoItem[]> {
   const db = c.env.DB;
   const snap = await db.prepare('SELECT fetched_at, items_json FROM promo_snapshots WHERE store_id = ?1').bind(storeId).first<{ fetched_at: string; items_json: string }>();
-  if (snap && Date.now() - new Date(snap.fetched_at).getTime() < SNAPSHOT_MAX_AGE_MS) return JSON.parse(snap.items_json) as PromoItem[];
+  const cached = snap ? parseSnapshot(snap.items_json) : null;
+  if (snap && cached && Date.now() - new Date(snap.fetched_at).getTime() < SNAPSHOT_MAX_AGE_MS) return cached;
   const results = await Promise.allSettled(PROMO_CATEGORIES.map((categoryId) => fetchItems(storeId, { categoryId, offset: 0, limit: 100 })));
   const byCategory = new Map<number, CatalogProduct[]>();
   results.forEach((r, i) => {
     if (r.status === 'fulfilled') byCategory.set(PROMO_CATEGORIES[i]!, r.value.items);
   });
-  if (byCategory.size === 0) return snap ? (JSON.parse(snap.items_json) as PromoItem[]) : [];
-  const promos = selectPromos(byCategory);
-  const json = JSON.stringify(promos).slice(0, 20000);
+  if (byCategory.size === 0) return cached ?? [];
+  const promos = selectPromos(byCategory).slice(0, 40);
+  const json = JSON.stringify({ v: SNAPSHOT_VERSION, items: promos });
   await db
     .prepare(
       `INSERT INTO promo_snapshots (store_id, fetched_at, items_json) VALUES (?1, ?2, ?3)
