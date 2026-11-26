@@ -11,8 +11,8 @@ import { isRecord, readJsonBody, type AppContext, type AppEnv, type Middleware }
 import {
   DEFAULT_AI_MODEL,
   FALLBACK_AI_MODEL,
-  IMAGE_MODEL,
   base64Bytes,
+  describeDishInEnglish,
   generateDishImage,
   generateRecipes,
   imagePrompt,
@@ -29,8 +29,10 @@ import { CatalogError, fetchItems, type CatalogProduct } from './lenta-catalog.j
 /** ≈ 500–700 Neurons per call with llama-3.3-70b-fast → stays inside the 10 000/day free allocation. */
 export const AI_DAILY_CALL_LIMIT = 15;
 export const RECIPES_PER_CALL = 3;
-/** ≈ 60 Neurons per 1024² flux-1-schnell image (4 tiles + 6 steps) → 45 images ≈ 2 700 Neurons/day. */
-export const AI_DAILY_IMAGE_LIMIT = 45;
+/** ≈ 104 Neurons per 1024×768 klein-4b image (+ ≈ 30 for an English description) → 30 images ≈ 4 000 Neurons/day. */
+export const AI_DAILY_IMAGE_LIMIT = 30;
+/** Bump when the image model or prompt style changes: older photos are regenerated once and the URL changes (browser cache). */
+export const IMAGE_STYLE_VERSION = 2;
 /** Generation is refused while this many undecided recipes are waiting in the feed. */
 const MAX_PENDING = 9;
 /** Catalog searches per request (subrequest budget on Workers Free is 50). */
@@ -67,7 +69,7 @@ interface RecipeRow {
 /** cover_url: photo of the first matched ingredient (a real Lenta product image; no generated pictures). */
 const RECIPE_COLS = `id, created_at, source, title, summary, time_minutes, servings, difficulty, kcal_per_serving,
   tags_json, ingredients_json, steps_json, status, in_plan, rating, photo_prompt,
-  EXISTS (SELECT 1 FROM recipe_images ri WHERE ri.recipe_id = recipes.id) AS has_photo,
+  EXISTS (SELECT 1 FROM recipe_images ri WHERE ri.recipe_id = recipes.id AND ri.style_version = ${IMAGE_STYLE_VERSION}) AS has_photo,
   (SELECT p.image_url FROM recipe_products rp JOIN products p ON p.product_id = rp.product_id
     WHERE rp.recipe_id = recipes.id AND p.image_url IS NOT NULL ORDER BY rp.ingredient_idx LIMIT 1) AS cover_url`;
 
@@ -89,7 +91,7 @@ function cardOf(r: RecipeRow) {
     ingredientNames: ingredients.map((i) => i.name),
     coverImageUrl: r.cover_url,
     /** Generated dish photo; the endpoint creates it on first request (daily cap), 404 → use coverImageUrl. */
-    photoUrl: `/api/v1/recipes/${r.id}/image`,
+    photoUrl: `/api/v1/recipes/${r.id}/image?v=${IMAGE_STYLE_VERSION}`,
     hasPhoto: r.has_photo === 1,
     model: r.source,
   };
@@ -395,11 +397,15 @@ async function insertRecipes(c: AppContext, userId: number, model: string, list:
 }
 
 /** Creates the dish photo once (daily cap reserved first). Returns true, or the reason it cannot be made now. */
-async function ensureImage(c: AppContext, row: Pick<RecipeRow, 'id' | 'title' | 'photo_prompt'>): Promise<true | string> {
+async function ensureImage(
+  c: AppContext,
+  row: Pick<RecipeRow, 'id' | 'title' | 'photo_prompt'> & { summary?: string; ingredients_json?: string },
+): Promise<true | string> {
   const db = c.env.DB;
   const ai = aiProvider.get(c);
   if (!ai) return 'ai_not_configured';
-  if (await db.prepare('SELECT 1 AS x FROM recipe_images WHERE recipe_id = ?1').bind(row.id).first()) return true;
+  const have = await db.prepare('SELECT 1 AS x FROM recipe_images WHERE recipe_id = ?1 AND style_version = ?2').bind(row.id, IMAGE_STYLE_VERSION).first();
+  if (have) return true;
   const day = nowIso().slice(0, 10);
   const reserved = await db
     .prepare(
@@ -411,12 +417,24 @@ async function ensureImage(c: AppContext, row: Pick<RecipeRow, 'id' | 'title' | 
   if (!reserved) return 'daily_image_limit';
   const t0 = Date.now();
   try {
-    const b64 = await generateDishImage(ai, imagePrompt({ title: row.title, photoPrompt: row.photo_prompt }));
+    let photoPrompt = row.photo_prompt;
+    if (!photoPrompt && row.ingredients_json) {
+      // Older recipes have only a Russian title, which the image model cannot read → describe the dish in English first.
+      const ings = JSON.parse(row.ingredients_json) as RecipeIngredient[];
+      photoPrompt = await describeDishInEnglish(ai, { title: row.title, summary: row.summary ?? '', ingredientNames: ings.map((i) => i.name) });
+      if (photoPrompt) await db.prepare('UPDATE recipes SET photo_prompt = ?1 WHERE id = ?2').bind(photoPrompt, row.id).run();
+    }
+    const prompt = imagePrompt({ title: row.title, photoPrompt });
+    const img = await generateDishImage(ai, prompt);
     await db
-      .prepare('INSERT OR IGNORE INTO recipe_images (recipe_id, created_at, model, mime, data_b64) VALUES (?1, ?2, ?3, ?4, ?5)')
-      .bind(row.id, nowIso(), IMAGE_MODEL, 'image/jpeg', b64)
+      .prepare(
+        `INSERT INTO recipe_images (recipe_id, created_at, model, mime, data_b64, style_version) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(recipe_id) DO UPDATE SET created_at = excluded.created_at, model = excluded.model, mime = excluded.mime,
+           data_b64 = excluded.data_b64, style_version = excluded.style_version`,
+      )
+      .bind(row.id, nowIso(), img.model, img.mime, img.b64, IMAGE_STYLE_VERSION)
       .run();
-    console.log('recipes.image', { recipeId: row.id, ms: Date.now() - t0, b64Chars: b64.length });
+    console.log('recipes.image', { recipeId: row.id, model: img.model, mime: img.mime, ms: Date.now() - t0, b64Chars: img.b64.length, photoPrompt });
     return true;
   } catch (e) {
     const reason = e instanceof Error ? e.message.slice(0, 200) : 'error';
@@ -497,7 +515,7 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
       console.warn('recipes.generate: product matching postponed', e instanceof Error ? e.message : e);
     }
     // Dish photos are made after the response (≈ 3–6 s each); cards fall back to a product photo meanwhile.
-    background(c, Promise.allSettled(ids.map((id, k) => ensureImage(c, { id, title: fresh[k]!.title, photo_prompt: fresh[k]!.photoPrompt }))));
+    background(c, Promise.allSettled(ids.map((id, k) => ensureImage(c, { id, title: fresh[k]!.title, photo_prompt: fresh[k]!.photoPrompt, summary: fresh[k]!.summary, ingredients_json: JSON.stringify(fresh[k]!.ingredients) }))));
     return c.json({ generated: Math.min(out.recipes.length, RECIPES_PER_CALL), rejected: out.rejected, ...(await feed(c, userId)) });
   });
 
@@ -520,9 +538,11 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     if (!row) return c.json({ error: 'not_found' }, 404);
     if (row.has_photo !== 1) {
       const made = await ensureImage(c, row);
-      if (made !== true) return c.json({ error: 'no_image', reason: made }, 404);
+      const old = made === true ? null : await c.env.DB.prepare('SELECT 1 AS x FROM recipe_images WHERE recipe_id = ?1').bind(row.id).first();
+      if (made !== true && !old) return c.json({ error: 'no_image', reason: made }, 404);
     }
     const img = await c.env.DB.prepare('SELECT mime, data_b64 FROM recipe_images WHERE recipe_id = ?1').bind(row.id).first<{ mime: string; data_b64: string }>();
+    // An older-style photo is still better than nothing if regeneration is not possible today.
     if (!img) return c.json({ error: 'no_image' }, 404);
     return new Response(base64Bytes(img.data_b64), {
       headers: { 'Content-Type': img.mime, 'Cache-Control': 'private, max-age=31536000, immutable' },

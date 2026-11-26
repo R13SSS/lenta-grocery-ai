@@ -67,7 +67,7 @@ const RECIPE_B = {
 
 let aiCalls = 0;
 let imageCalls = 0;
-const JPEG_BYTES = new Uint8Array(300).map((_, i) => (i * 7) % 256);
+const JPEG_BYTES = new Uint8Array(300).map((_, i) => (i < 3 ? [0xff, 0xd8, 0xff][i]! : (i * 7) % 256));
 const JPEG_B64 = btoa(String.fromCharCode(...JPEG_BYTES));
 let aiReply: unknown = { response: JSON.stringify({ recipes: [RECIPE_A, RECIPE_B, { title: 'x' }] }) };
 
@@ -75,11 +75,12 @@ beforeEach(async () => {
   aiCalls = 0;
   imageCalls = 0;
   vi.spyOn(aiProvider, 'get').mockReturnValue({
-    run: async (model: string) => {
+    run: async (model: string, input: Record<string, unknown>) => {
       if (model === IMAGE_MODEL) {
         imageCalls++;
         return { image: JPEG_B64 };
       }
+      if (JSON.stringify(input).includes('food photographer')) return { response: { photoPrompt: 'fried eggs with sausage slices in a pan' } };
       aiCalls++;
       return aiReply;
     },
@@ -255,6 +256,7 @@ describe('AI recipes, plan and basket', () => {
     vi.mocked(aiProvider.get).mockReturnValue({
       run: async (m: string, input: Record<string, unknown>) => {
         if (m === IMAGE_MODEL) return { image: JPEG_B64 };
+        if (JSON.stringify(input).includes('food photographer')) return { response: { photoPrompt: 'x y z' } };
         lastInput = JSON.stringify(input);
         return aiReply;
       },
@@ -316,7 +318,7 @@ describe('AI recipes, plan and basket', () => {
     const gen = (await (await owner(cookie, '/api/v1/recipes/generate', 'POST', {})).json()) as { recipes: { id: number; photoUrl: string }[] };
     await new Promise((r) => setTimeout(r, 50)); // let background generation settle
     const first = gen.recipes[0]!;
-    expect(first.photoUrl).toBe(`/api/v1/recipes/${first.id}/image`);
+    expect(first.photoUrl).toBe(`/api/v1/recipes/${first.id}/image?v=2`);
     const before = imageCalls;
     const r = await owner(cookie, first.photoUrl);
     expect(r.status).toBe(200);
@@ -325,15 +327,23 @@ describe('AI recipes, plan and basket', () => {
     expect(new Uint8Array(await r.arrayBuffer())).toEqual(JPEG_BYTES);
     await owner(cookie, first.photoUrl);
     expect(imageCalls).toBe(before); // already generated in the background, never regenerated
+    // Recipes without an English description get one before the photo is drawn (the image model reads only English).
+    const row = await env.DB.prepare('SELECT photo_prompt FROM recipes WHERE id = ?1').bind(first.id).first<{ photo_prompt: string }>();
+    expect(row?.photo_prompt).toBe('fried eggs with sausage slices in a pan');
+    // Older-style photos are regenerated once (style version), the old one is served meanwhile.
+    await env.DB.prepare('UPDATE recipe_images SET style_version = 1').run();
+    const n = imageCalls;
+    expect((await owner(cookie, first.photoUrl)).status).toBe(200);
+    expect(imageCalls).toBe(n + 1);
 
     await env.DB.batch([env.DB.prepare('DELETE FROM recipe_images'), env.DB.prepare('UPDATE ai_usage SET images = ?1').bind(AI_DAILY_IMAGE_LIMIT)]);
     expect((await owner(cookie, first.photoUrl)).status).toBe(404); // cap reached → UI falls back to the product photo
   });
 
-  it('image prompt is English food photography and never mentions prices', () => {
+  it('image prompt is an English, realistic description', () => {
     const p = imagePrompt({ title: 'Плов', photoPrompt: 'golden rice pilaf with chicken and carrots' });
     expect(p).toContain('golden rice pilaf');
-    expect(p).toMatch(/food photography/);
+    expect(p).toMatch(/^Realistic photo of/);
     expect(imagePrompt({ title: 'Плов', photoPrompt: null })).toContain('"Плов"');
   });
 

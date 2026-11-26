@@ -317,28 +317,93 @@ export function purchaseQuantityMilli(
 
 // ---------- dish photo (text-to-image, free allocation) ----------
 
-export const IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
+/**
+ * FLUX.2 [klein] 4B (Apache-2.0, fixed 4 steps, multipart input) — much more realistic than flux-1-schnell,
+ * which produced generic "stew in a bowl" pictures (owner feedback 2026-11-26). 1024×768 = 4 output tiles ≈ 104 Neurons.
+ */
+export const IMAGE_MODEL = '@cf/black-forest-labs/flux-2-klein-4b';
+export const FALLBACK_IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
 
-/** Prompt for the dish photo; falls back to the (Russian) title when the recipe has no English description. */
+/**
+ * The image model only understands English, so the prompt is built from the recipe's English photoPrompt
+ * (written by the text model; for older recipes it is created on demand — see describeDishInEnglish).
+ */
 export function imagePrompt(r: { title: string; photoPrompt: string | null }): string {
   const what = r.photoPrompt ?? `a home-cooked dish called "${r.title}"`;
   return (
-    `Appetizing professional food photography of ${what}. Served on a ceramic plate on a light wooden table, ` +
-    '45-degree angle, soft natural daylight, shallow depth of field, fresh garnish, high detail. No text, no people, no hands, no watermark.'
+    `Realistic photo of ${what}. Home-cooked, exactly as described, portion for two, ` +
+    'served on a simple white plate on a kitchen table, natural window light, photographed from slightly above with a phone camera, ' +
+    'true-to-life colors and textures, no extra dishes or ingredients that are not described. No text, no people, no hands.'
   ).slice(0, 2000);
 }
 
-/** Returns base64 JPEG or throws. */
-/** Input is only { prompt, steps } — production check: flux-1-schnell rejects `seed` (error 5006). */
-export async function generateDishImage(ai: AiBinding, prompt: string): Promise<string> {
-  const res = await ai.run(IMAGE_MODEL, { prompt, steps: 6 });
+const PHOTO_SCHEMA = {
+  type: 'object',
+  properties: { photoPrompt: { type: 'string' } },
+  required: ['photoPrompt'],
+} as const;
+
+/** One small text call: an accurate English description of how the finished dish looks. */
+export async function describeDishInEnglish(
+  ai: AiBinding,
+  r: { title: string; summary: string; ingredientNames: string[] },
+): Promise<string | null> {
+  const res = await ai.run(DEFAULT_AI_MODEL, {
+    messages: [
+      { role: 'system', content: 'You describe dishes for a food photographer. Reply with one JSON object only.' },
+      {
+        role: 'user',
+        content:
+          `Dish (Russian): «${r.title}». ${r.summary}\nIngredients: ${r.ingredientNames.join(', ')}.\n` +
+          'Write photoPrompt: 15–30 English words describing exactly what the finished dish looks like on the plate — ' +
+          'the dish type (e.g. fried eggs in a pan, chopped salad, soup in a bowl), the visible main ingredients, how they are cut and cooked, colours. ' +
+          'Do not add ingredients that are not listed. Do not mention camera or photo.',
+      },
+    ],
+    max_tokens: 200,
+    temperature: 0.2,
+    response_format: { type: 'json_schema', json_schema: PHOTO_SCHEMA },
+  });
+  const json = extractJson(replyOf(res));
+  return isObj(json) ? clean(json['photoPrompt'], 400) : null;
+}
+
+/** Detects the image type from the base64 magic bytes. */
+export function mimeOfBase64(b64: string): 'image/jpeg' | 'image/png' | 'image/webp' | null {
+  if (b64.startsWith('/9j/')) return 'image/jpeg';
+  if (b64.startsWith('iVBOR')) return 'image/png';
+  if (b64.startsWith('UklGR')) return 'image/webp';
+  return null;
+}
+
+function imageOf(res: unknown): { b64: string; mime: 'image/jpeg' | 'image/png' | 'image/webp' } {
   let img = isObj(res) ? res['image'] : null;
   if (typeof img === 'string' && img.startsWith('data:')) img = img.slice(img.indexOf(',') + 1);
-  if (typeof img !== 'string' || img.length < 100 || img.length > 1_800_000 || !/^[A-Za-z0-9+/]+$/.test(img.slice(0, 200))) {
+  const mime = typeof img === 'string' ? mimeOfBase64(img) : null;
+  if (typeof img !== 'string' || !mime || img.length < 100 || img.length > 1_800_000 || !/^[A-Za-z0-9+/]+$/.test(img.slice(0, 200))) {
     const shape = res instanceof ReadableStream ? 'stream' : isObj(res) ? `keys=${Object.keys(res).join(',')}` : typeof res;
-    throw new Error(`image_invalid(${shape}, ${typeof img === 'string' ? `len=${img.length}` : typeof img})`);
+    throw new Error(`image_invalid(${shape}, ${typeof img === 'string' ? `len=${img.length} head=${img.slice(0, 8)}` : typeof img})`);
   }
-  return img;
+  return { b64: img, mime };
+}
+
+/** Generates the dish photo; klein-4b first (multipart input), flux-1-schnell as fallback. */
+export async function generateDishImage(ai: AiBinding, prompt: string): Promise<{ b64: string; mime: 'image/jpeg' | 'image/png' | 'image/webp'; model: string }> {
+  try {
+    const form = new FormData();
+    form.append('prompt', prompt);
+    form.append('width', '1024');
+    form.append('height', '768');
+    // FormData has no public serialized body/boundary: let Response encode it (pattern from Cloudflare's docs).
+    const encoded = new Response(form);
+    const res = await ai.run(IMAGE_MODEL, { multipart: { body: encoded.body, contentType: encoded.headers.get('content-type') ?? '' } });
+    return { ...imageOf(res), model: IMAGE_MODEL };
+  } catch (e) {
+    console.warn('image: klein failed, falling back', e instanceof Error ? e.message.slice(0, 200) : e);
+    // flux-1-schnell accepts only { prompt, steps } — it rejects `seed` (error 5006, production check).
+    const res = await ai.run(FALLBACK_IMAGE_MODEL, { prompt, steps: 8 });
+    return { ...imageOf(res), model: FALLBACK_IMAGE_MODEL };
+  }
 }
 
 /** base64 → bytes; native Uint8Array.fromBase64 when available (cheap on the 10 ms CPU budget). */

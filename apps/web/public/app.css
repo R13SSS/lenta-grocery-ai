@@ -646,3 +646,8 @@ a.recipe-placeholder { text-decoration: none; color: inherit; }
 .recipe-mini-cover { aspect-ratio: 4 / 3; }
 .home-recipes .recipe-mini { padding-bottom: var(--space-3); }
 .recipe-price .btn { white-space: nowrap; }
+
+/* Stacked cards behind the top one: no transparency (text of the next card must not show through) */
+.recipe-card[data-depth="1"] { transform: translateY(12px) scale(.95); opacity: 1; filter: brightness(.92); }
+.recipe-card[data-depth="2"] { transform: translateY(24px) scale(.9); opacity: 1; filter: brightness(.85); }
+.recipe-card:not(.is-top) .recipe-card-body, .recipe-card:not(.is-top) .swipe-hint { visibility: hidden; }
