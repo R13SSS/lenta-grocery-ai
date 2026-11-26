@@ -28,7 +28,18 @@ export default tseslint.config(
   },
   {
     files: ['apps/web/public/**/*.js'],
-    languageOptions: { globals: { document: 'readonly', fetch: 'readonly', Intl: 'readonly', location: 'readonly', window: 'readonly', Node: 'readonly' } },
+    languageOptions: { globals: { document: 'readonly', fetch: 'readonly', Intl: 'readonly', location: 'readonly', window: 'readonly', Node: 'readonly', navigator: 'readonly', Blob: 'readonly' } },
+  },
+  {
+    // iPhone sync script runs in Scriptable (https://docs.scriptable.app), not in the browser.
+    files: ['apps/web/public/lga-sync.js'],
+    languageOptions: {
+      globals: {
+        Alert: 'readonly', Data: 'readonly', Device: 'readonly', FileManager: 'readonly', Keychain: 'readonly',
+        Notification: 'readonly', Pasteboard: 'readonly', QuickLook: 'readonly', Request: 'readonly', Script: 'readonly',
+        Timer: 'readonly', WebView: 'readonly', config: 'readonly',
+      },
+    },
   },
   {
     files: ['scripts/**/*.mjs', '**/vitest.config.ts', 'eslint.config.js'],
