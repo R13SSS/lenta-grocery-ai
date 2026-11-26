@@ -385,9 +385,11 @@ function syncSection() {
     if (s.conflicts > 0) rows.push(['Расхождения в чеках', String(s.conflicts)]);
     if (s.parseFailures > 0) rows.push(['Не удалось разобрать', String(s.parseFailures)]);
 
+    const scriptStatus = h('span', { class: 'text-secondary caption', role: 'status' });
     const card = h('div', { class: 'card' },
       h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, 'Чеки из Ленты'), icon('sync', 'card-head-icon')),
       h('dl', { class: 'list' }, rows.map(([k, v]) => h('div', { class: 'list-row' }, h('dt', {}, k), h('dd', {}, v)))),
+      s.connected && h('div', { class: 'kv-row' }, copyButton('Скопировать скрипт для Scriptable', fetchScript, scriptStatus), scriptStatus),
     );
 
     const setup = state.newSetup ? setupCard(state.newSetup) : null;
@@ -423,16 +425,17 @@ function copyButton(label, getText, status) {
   } }, label);
 }
 
+async function fetchScript() {
+  const r = await fetch('/lga-sync.js', { cache: 'no-store' });
+  if (!r.ok) throw new Error('script');
+  return r.text();
+}
+
 function setupCard({ setupCode, label }) {
   const codeBox = h('textarea', { class: 'input setup-code', readonly: true, rows: '4', 'aria-label': 'Код подключения', spellcheck: 'false' });
   codeBox.value = setupCode;
   const scriptStatus = h('span', { class: 'text-secondary caption', role: 'status' });
   const codeStatus = h('span', { class: 'text-secondary caption', role: 'status' });
-  const fetchScript = async () => {
-    const r = await fetch('/lga-sync.js', { cache: 'no-store' });
-    if (!r.ok) throw new Error('script');
-    return r.text();
-  };
   return h('div', { class: 'card setup' },
     h('h2', { class: 'card-title' }, `Подключение: ${label}`),
     h('div', { class: 'notice notice-warning', icon: 'lock' },
