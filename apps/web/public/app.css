@@ -555,3 +555,8 @@ a.recipe-placeholder { text-decoration: none; color: inherit; }
 }
 .card-head button.link-more { border: 0; background: none; cursor: pointer; font: inherit; color: var(--color-brand); padding: 0; min-height: var(--touch-target); }
 .deck { min-height: 430px; }
+.deck-wrap { max-width: 440px; width: 100%; margin: 0 auto; }
+.recipe-card .recipe-cover { flex: none; height: 230px; aspect-ratio: auto; background: #fff; }
+.recipe-card .recipe-cover img { object-fit: contain; padding: 4%; }
+.recipe-hero { max-height: 260px; background: #fff; }
+.recipe-hero img { object-fit: contain; }
