@@ -436,3 +436,7 @@ a { color: inherit; }
 .tile svg { color: var(--color-brand); }
 .product-name { min-height: 0; }
 .product-body .product-name + .product-meta { margin-top: 2px; }
+
+.lenta-link { color: inherit; text-decoration: none; display: block; }
+.lenta-link:hover .product-name, .lenta-link:hover .line-name { color: var(--color-brand); }
+.lenta-link:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; border-radius: var(--radius-sm); }

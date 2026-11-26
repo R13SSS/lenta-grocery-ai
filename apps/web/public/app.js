@@ -347,9 +347,9 @@ function receiptScreen(id) {
       ),
       h('div', { class: 'card card-list' },
         lines.map((l) => h('div', { class: 'line-row' },
-          productImage(l.imageUrl, '', 'thumb'),
+          lentaLink(l.productId, l.name, productImage(l.imageUrl, '', 'thumb')),
           h('span', { class: 'line-main' },
-            h('span', { class: 'line-name' }, l.name),
+            lentaLink(l.productId, l.name, h('span', { class: 'line-name' }, l.name)),
             h('span', { class: 'text-secondary caption' }, `${qty(l.quantityMilli, l.isWeighted)} × ${rub(l.unitPriceKop)}${l.isWeighted ? '/кг' : ''}`),
             basketControl({ id: l.productId, name: l.name, isWeight: l.isWeighted, grossGrams: l.isWeighted ? l.quantityMilli : null }, { compact: true }),
           ),
@@ -529,6 +529,11 @@ function priceNode(kop, cls) {
   return h('span', { class: cls }, r, k ? h('sup', {}, String(k).padStart(2, '0')) : null, `${NBSP}₽`);
 }
 
+/** Product page on lenta.com (Lenta redirects /product/{id}/ to the canonical URL; opens the Lenta app on iPhone if installed). */
+const lentaUrl = (id) => `https://lenta.com/product/${encodeURIComponent(String(id))}/`;
+const lentaLink = (id, label, ...children) =>
+  h('a', { class: 'lenta-link', href: lentaUrl(id), target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${label} — открыть на lenta.com` }, ...children);
+
 /** Display-only half-up of price per kg × grams (same rule as the server). */
 const perPack = (perKg, grams) => Math.trunc((perKg * grams + 500) / 1000);
 
@@ -546,12 +551,14 @@ function productCard(p) {
   const promo = regular > main;
   const meta = pack ? `≈ ${qty(pack, true)}` : p.isWeight ? 'Цена за 1 кг' : (p.packageLabel ?? '');
   return h('article', { class: 'product-card' },
-    h('div', { class: 'product-media' },
-      productImage(p.imageUrl, ''),
-      !p.inStock && h('span', { class: 'stock-badge' }, 'Нет в наличии'),
+    lentaLink(p.id, p.name,
+      h('div', { class: 'product-media' },
+        productImage(p.imageUrl, ''),
+        !p.inStock && h('span', { class: 'stock-badge' }, 'Нет в наличии'),
+      ),
     ),
     h('div', { class: 'product-body' },
-      h('h3', { class: 'product-name' }, p.name),
+      lentaLink(p.id, p.name, h('h3', { class: 'product-name' }, p.name)),
       h('p', { class: 'product-meta' }, meta),
       pack && h('span', { class: 'price-unit' }, priceNode(p.unitPriceKop, ''), ' за 1 кг'),
       h('div', { class: 'product-footer' },
@@ -688,9 +695,9 @@ function basketScreen() {
         const line = h('span', { class: 'line-sum' }, i.lineEstimateKop === null ? '—' : rub(i.lineEstimateKop));
         const ctl = basketControl({ ...i, id: i.productId }, { compact: true });
         const row = h('div', { class: 'basket-row' },
-          productImage(i.imageUrl, '', 'thumb'),
+          lentaLink(i.productId, i.name, productImage(i.imageUrl, '', 'thumb')),
           h('span', { class: 'line-main' },
-            h('span', { class: 'line-name' }, i.name),
+            lentaLink(i.productId, i.name, h('span', { class: 'line-name' }, i.name)),
             h('span', { class: 'text-secondary caption' }, i.unitPriceKop === null ? 'Нет цены' : `${rub(i.unitPriceKop)}${i.isWeight ? '/кг' : ''}${i.inStock === false ? ' · нет в наличии' : ''}`),
             ctl,
           ),
