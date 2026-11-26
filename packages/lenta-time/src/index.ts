@@ -1,9 +1,14 @@
 /**
  * @lga/lenta-time — dedicated parser for Lenta purchase timestamps (ARCHITECTURE_PROPOSAL §7.3, ADR-018).
  *
- * Observed (VERIFIED): `DeliveryDateTime = "2026-11-25T21:12:34Z"` is Moscow wall-clock time with a
- * misleading `Z`; `DeliveryDate = "2026-11-25"`. Generic `Date.parse` / `new Date(string)` would treat
- * it as UTC and shift purchases by 3 hours (and across month boundaries) — forbidden by lint.
+ * Observed (VERIFIED, 32/32 receipts, Phase 04 capture 2026-11-26):
+ *  - `DeliveryDateTime = "2026-11-25T21:12:34Z"` is Moscow wall-clock time with a misleading `Z`
+ *    (Lenta's own UI shows 21:12 for it);
+ *  - `DeliveryDate` is the **UTC** calendar date of that instant. For purchases between 00:00 and
+ *    03:00 Moscow time it is therefore the previous day (8/32 receipts), e.g.
+ *    `DeliveryDateTime = "2026-11-25T00:34:10Z"`, `DeliveryDate = "2026-11-24"`.
+ * Generic `Date.parse` / `new Date(string)` would treat the stamp as UTC and shift purchases by
+ * 3 hours (and across month boundaries) — forbidden by lint.
  */
 
 export const LENTA_SOURCE_TIME_ZONE = 'Europe/Moscow';
@@ -29,7 +34,7 @@ export interface LentaPurchaseTime {
   /** Original strings, stored verbatim. */
   readonly sourceDateTime: string;
   readonly sourceDate: string;
-  /** Store-local calendar date (= `DeliveryDate`, verified by the invariant). */
+  /** Store-local (Moscow) calendar date of the purchase = date part of `DeliveryDateTime`. */
   readonly localDate: string;
   /** `YYYY-MM` of the instant in the accounting time zone (default Europe/Moscow). */
   readonly accountingMonth: string;
@@ -66,19 +71,20 @@ export function parseLentaPurchaseTime(
 
   assertCalendar(year, month, day, hour, minute, second);
 
-  // Invariant: the date part of the source string must equal DeliveryDate.
-  const sourceDatePart = deliveryDateTime.slice(0, 10);
-  if (sourceDatePart !== deliveryDate) {
-    throw new LentaTimeError(
-      'INVARIANT',
-      `DeliveryDateTime date ${sourceDatePart} differs from DeliveryDate ${deliveryDate} (source semantics changed?)`,
-    );
-  }
-
   const utcEpochMs = wallClockToUtcEpochMs(
     { year, month, day, hour, minute, second, millis },
     LENTA_SOURCE_TIME_ZONE,
   );
+
+  // Invariant: DeliveryDate is the UTC calendar date of the instant. A mismatch means the source
+  // semantics changed (e.g. the stamp became real UTC) — fail loudly instead of mis-dating money.
+  const utcDate = toIsoUtc(utcEpochMs).slice(0, 10);
+  if (utcDate !== deliveryDate) {
+    throw new LentaTimeError(
+      'INVARIANT',
+      `DeliveryDate ${deliveryDate} is not the UTC date ${utcDate} of DeliveryDateTime ${deliveryDateTime} read as Moscow time (source semantics changed?)`,
+    );
+  }
   const tz = options.accountingTimeZone ?? DEFAULT_ACCOUNTING_TIME_ZONE;
   const local = zonedParts(utcEpochMs, tz);
 
@@ -87,7 +93,7 @@ export function parseLentaPurchaseTime(
     utcEpochMs,
     sourceDateTime: deliveryDateTime,
     sourceDate: deliveryDate,
-    localDate: deliveryDate,
+    localDate: deliveryDateTime.slice(0, 10),
     accountingMonth: `${pad(local.year, 4)}-${pad(local.month, 2)}`,
   };
 }

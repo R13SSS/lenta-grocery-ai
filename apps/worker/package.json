@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@lga/infra-crypto": "0.3.0",
+    "@lga/lenta-receipts": "0.3.0",
     "@lga/lenta-time": "0.3.0",
     "@lga/money": "0.3.0",
     "hono": "^4.13.22"
