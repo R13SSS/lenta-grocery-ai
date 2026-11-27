@@ -1538,7 +1538,7 @@ function renderUnavailable() {
   root.replaceChildren(h('div', { class: 'auth' },
     h('div', { class: 'card auth-card' },
       h('div', { class: 'notice notice-danger', role: 'alert', icon: 'alert' },
-        h('span', {}, 'Не удалось связаться с сервисом. Проверь интернет или VPN и попробуй ещё раз.')),
+        h('span', {}, 'Не удалось связаться с сервисом. Проверь подключение и попробуй ещё раз.')),
       h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: boot }, 'Повторить'),
     )));
 }
