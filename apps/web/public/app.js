@@ -100,7 +100,7 @@ function ago(iso) {
 }
 
 // ---------- state ----------
-const state = { health: null, healthCheckedAt: null, me: null, sync: null, newSetup: null, prefs: null };
+const state = { health: null, healthCheckedAt: null, me: null, sync: null, newSetup: null, prefs: null, networkOffline: !navigator.onLine };
 
 /** Presentation mode hides technical notes (sync warnings, AI limits) for demos. */
 async function loadPrefs() {
@@ -1492,7 +1492,10 @@ function renderShell() {
   );
 
   const main = h('main', { class: 'main', id: 'main' });
-  if (state.health && !state.health.ok) {
+  if (state.networkOffline) {
+    main.append(h('div', { class: 'notice notice-warning', role: 'status', icon: 'alert' },
+      h('span', {}, 'Нет подключения к интернету. Данные не обновляются.')));
+  } else if (state.health && !state.health.ok) {
     main.append(h('div', { class: 'notice notice-danger', role: 'alert', icon: 'alert' },
       h('span', {}, 'Сервис сейчас недоступен. Данные могут быть неактуальны.')));
   }
@@ -1526,11 +1529,22 @@ function renderLogin({ error = null, notConfigured = false, busy = false } = {})
 }
 
 function renderUnavailable() {
+  const offline = !navigator.onLine;
+  const retry = h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: boot, disabled: offline }, 'Повторить');
+  const status = h('p', { class: 'text-muted offline-status', role: 'status' },
+    offline ? 'Сейчас нет подключения к интернету. Повтор станет доступен, когда связь восстановится.' :
+      'Сеть доступна, но сервис пока не отвечает. Попробуй повторить чуть позже.');
+  const head = h('div', { class: 'auth-head offline-head' },
+    h('h1', { class: 'screen-title' }, 'Lenta Grocery AI'),
+    h('p', { class: 'body text-secondary' }, 'Личный помощник для продуктов, рецептов и расходов'));
+  head.insertAdjacentHTML('afterbegin', BRAND_MARK);
   root.replaceChildren(h('div', { class: 'auth' },
-    h('div', { class: 'card auth-card' },
+    h('div', { class: 'card auth-card offline-card' },
+      head,
       h('div', { class: 'notice notice-danger', role: 'alert', icon: 'alert' },
-        h('span', {}, 'Не удалось связаться с сервисом. Проверь подключение и попробуй ещё раз.')),
-      h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: boot }, 'Повторить'),
+        h('span', {}, 'Не удалось связаться с сервисом.')),
+      status,
+      retry,
     )));
 }
 
@@ -1603,6 +1617,8 @@ function confirmDialog({ title, text, confirm }) {
 
 // ---------- boot ----------
 async function boot() {
+  state.networkOffline = !navigator.onLine;
+  if (state.networkOffline) return renderUnavailable();
   const [health, me] = await Promise.all([api('/api/v1/health'), api('/api/v1/me')]);
   if (health.status === 0 && me.status === 0) return renderUnavailable();
   state.health = health.body;
@@ -1619,4 +1635,6 @@ async function boot() {
 }
 
 window.addEventListener('hashchange', () => { if (state.me) { renderShell(); window.scrollTo(0, 0); } });
+window.addEventListener('offline', () => { state.networkOffline = true; if (state.me) renderShell(); else renderUnavailable(); });
+window.addEventListener('online', () => { state.networkOffline = false; boot(); });
 boot();
