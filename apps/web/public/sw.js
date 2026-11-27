@@ -19,15 +19,15 @@ self.addEventListener('fetch', (event) => {
   // Do not cache API routes, login/session responses, receipt data, or other user data.
   if (url.pathname.startsWith('/api/')) return;
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).then((response) => {
-      if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', response.clone()));
+    event.respondWith(fetch(request).then(async (response) => {
+      if (response.ok) await (await caches.open(CACHE_NAME)).put('/index.html', response.clone());
       return response;
     }).catch(() => caches.match('/index.html')));
     return;
   }
   if (!SHELL_FILES.includes(url.pathname)) return;
-  event.respondWith(fetch(request).then((response) => {
-    if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()));
+  event.respondWith(fetch(request).then(async (response) => {
+    if (response.ok) await (await caches.open(CACHE_NAME)).put(request, response.clone());
     return response;
   }).catch(() => caches.match(request)));
 });
