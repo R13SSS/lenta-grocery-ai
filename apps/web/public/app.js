@@ -1634,6 +1634,7 @@ async function boot() {
   }
 }
 
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 window.addEventListener('hashchange', () => { if (state.me) { renderShell(); window.scrollTo(0, 0); } });
 window.addEventListener('offline', () => { state.networkOffline = true; if (state.me) renderShell(); else renderUnavailable(); });
 window.addEventListener('online', () => { state.networkOffline = false; boot(); });
