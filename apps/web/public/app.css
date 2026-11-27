@@ -720,3 +720,10 @@ a.recipe-placeholder { text-decoration: none; color: inherit; }
 .promo-chips { flex-wrap: wrap; overflow: visible; }
 .promo-chip { max-width: 100%; }
 .promo-chip > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+
+/* Offline/recovery state — clear, honest status without implying local data is available. */
+.offline-card { gap: var(--space-4); }
+.offline-head { gap: var(--space-2); }
+.offline-head .brand-mark { width: 56px; height: 56px; }
+.offline-status { margin: 0; text-align: center; }
+.btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
