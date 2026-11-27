@@ -920,7 +920,6 @@ function swipeDeck(initial) {
     }
   };
 
-  let autoStarted = false;
   const decide = async (status, el) => {
     const card = cards.shift();
     if (!card) return;
@@ -953,10 +952,6 @@ function swipeDeck(initial) {
 
   function render(error = null) {
     status.replaceChildren(error ? h('div', { class: 'notice notice-warning', role: 'status', icon: 'alert' }, h('span', {}, error)) : '');
-    if (cards.length === 0 && initial.aiConfigured && !error && !autoStarted) {
-      autoStarted = true; // empty feed: start a new batch right away instead of asking for a tap
-      setTimeout(loadMore, 0);
-    }
     if (cards.length === 0) {
       deck.replaceChildren(emptyState({
         iconName: 'chef',
@@ -995,10 +990,6 @@ function swipeDeck(initial) {
       h('a', { class: 'btn btn-secondary', href: `#/recipe/${cards[0].id}` }, 'Подробнее'),
       h('button', { class: 'deck-btn deck-like', type: 'button', 'aria-label': 'Нравится', icon: 'heart', onclick: () => decide('liked', deck.lastElementChild) }),
     );
-    if (cards.length <= 3 && initial.aiConfigured && !recipeState.generating) {
-      // Prefetch the next batch while a few cards are still on screen, so the feed never runs dry.
-      generateRecipes().then((r) => { if ((r.status === 200 || r.status === 409) && box.isConnected) cards.push(...r.body.recipes.filter((x) => !cards.some((c) => c.id === x.id))); });
-    }
   }
   render();
   box.append(status, deck, actions,
@@ -1006,7 +997,7 @@ function swipeDeck(initial) {
     h('button', { class: 'link-inline deck-reset', type: 'button', onclick: async (e) => {
       e.currentTarget.disabled = true;
       const r = await api('/api/v1/recipes/feed/reset', { method: 'POST', body: '{}' });
-      if (r.status === 200) { cards = []; autoStarted = false; render(); } else toast('Не удалось обновить подборку');
+      if (r.status === 200) { cards = []; render(); } else toast('Не удалось обновить подборку');
     } }, 'Обновить подборку'),
     h('p', { class: 'text-muted deck-note tech-note' }, `Бесплатный лимит ИИ: ${initial.aiCallsToday}/${initial.aiDailyLimit} подборок сегодня.`));
   return box;
