@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planMeals, type StructuredRecipe } from '../src/meal-planner.js';
+import { mergeRecipeIngredients, planMeals, type StructuredRecipe } from '../src/meal-planner.js';
 
 const makeRecipe = (id: string, patch: Partial<StructuredRecipe> = {}): StructuredRecipe => ({
   id, title: id,
@@ -55,5 +55,32 @@ describe('deterministic meal planner', () => {
     const plan = planMeals([makeRecipe('nope'), makeRecipe('also-no')], { days: 2, servings: 2, dislikedRecipeIds: ['nope'], previouslySelectedRecipeIds: ['also-no'] });
     expect(plan.meals).toHaveLength(0);
     expect(plan.warnings).toContain('no_recipes_match_constraints');
+  });
+});
+
+describe('shared ingredient list', () => {
+  it('scales quantities per recipe to requested servings and merges canonical keys', () => {
+    const first = makeRecipe('one', { title: 'Soup', servings: 2, ingredients: [{ name: 'Картофель', normalizedKey: 'potato', quantity: 300, unit: 'g', category: 'vegetables' }] });
+    const second = makeRecipe('two', { title: 'Side', servings: 4, ingredients: [{ name: 'Potatoes', normalizedKey: 'potato', quantity: 400, unit: 'g', category: 'vegetables' }] });
+    const merged = mergeRecipeIngredients([first, second], 2);
+    expect(merged.items).toHaveLength(1);
+    expect(merged.items[0]).toMatchObject({ ingredientKey: 'potato', quantity: 500, unit: 'g' });
+    expect(merged.items[0]?.usedIn).toHaveLength(2);
+  });
+
+  it('does not merge unlike units or collapse taste-only quantities', () => {
+    const recipe = makeRecipe('units', { ingredients: [
+      { name: 'Milk', normalizedKey: 'milk', quantity: 100, unit: 'ml', category: 'dairy' },
+      { name: 'Milk powder', normalizedKey: 'milk', quantity: 20, unit: 'g', category: 'dairy' },
+      { name: 'Salt', normalizedKey: 'salt', quantity: 1, unit: 'to_taste', category: 'spices' },
+    ] });
+    const merged = mergeRecipeIngredients([recipe], 2);
+    expect(merged.items).toHaveLength(3);
+    expect(merged.items.find((i) => i.unit === 'to_taste')?.quantity).toBeNull();
+  });
+
+  it('skips invalid recipe records instead of propagating bad values', () => {
+    const bad = makeRecipe('bad', { servings: 0 });
+    expect(mergeRecipeIngredients([bad], 2).warnings).toContain('invalid_recipe_skipped:bad');
   });
 });
