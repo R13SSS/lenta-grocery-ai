@@ -176,3 +176,21 @@ describe('D1 schema rules (STRICT, integer money)', () => {
     await expect(env.DB.prepare("UPDATE users SET currency = 'USD' WHERE id = 1").run()).rejects.toThrow();
   });
 });
+
+
+describe('meal intent parse endpoint', () => {
+  it('requires authentication and returns deterministic constraint parsing', async () => {
+    expect((await postJson('/api/v1/meal-intent/parse', { text: '3 дня' })).status).toBe(401);
+    const login = await postJson('/api/v1/auth/login', { password: PASSWORD });
+    const cookie = cookieFrom(login);
+    const res = await postJson('/api/v1/meal-intent/parse', { text: 'На 3 дня, на 2 человек, бюджет до 1.5 тыс ₽, максимум 30 минут, не хочу курицу, быстро и разнообразно' }, { Cookie: cookie });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ intent: { budgetKop: 150000, days: 3, servings: 2, maxCookMinutes: 30, exclusions: ['курица'], hints: ['quick', 'variety'] } });
+  });
+  it('rejects empty or oversized request text', async () => {
+    const login = await postJson('/api/v1/auth/login', { password: PASSWORD });
+    const cookie = cookieFrom(login);
+    expect((await postJson('/api/v1/meal-intent/parse', { text: ' ' }, { Cookie: cookie })).status).toBe(400);
+    expect((await postJson('/api/v1/meal-intent/parse', { text: 'x'.repeat(601) }, { Cookie: cookie })).status).toBe(400);
+  });
+});
