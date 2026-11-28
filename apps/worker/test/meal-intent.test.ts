@@ -21,7 +21,7 @@ describe('parseMealIntent', () => {
       budgetKop: null, days: null, servings: null, maxCookMinutes: null, exclusions: [], hints: [],
     });
   });
-  it('does not parse unreasonable numeric values as constraints', () => {
+  it('does not mistake days or serving counts for budget', () => {\n    expect(parseMealIntent('До 3 дней и 2 человек').toMatchObject({ budgetKop: null, days: 3, servings: 2 });\n  });\n  it('does not parse unreasonable numeric values as constraints', () => {
     expect(parseMealIntent('На 99 дней и 999 человек')).toMatchObject({ days: null, servings: null });
   });
 });
