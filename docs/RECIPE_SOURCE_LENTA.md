@@ -35,3 +35,27 @@ This makes the app an intelligent grocery companion for Lenta's existing content
 - Official Lenta recipe catalog: https://lenta.com/recipes/page/1/
 - Catalog observed during research: about 5,185 recipes, categories, and pagination.
 - Research date: 2026-11-28.
+
+
+## Live page inspection (2026-11-28)
+
+A fresh public-page check confirmed that the catalog currently reports **5,185 recipes** and exposes pagination through **260 pages** on the listing. A representative recipe detail page exposes a title, servings, ingredient list, numbered preparation steps, and a separate **«Купить ингредиенты»** area with Lenta product cards, product names, card prices, regular prices, and promotion labels.
+
+This is strategically important: Lenta already connects editorial recipes to purchasable catalog items on its own site. Lenta Grocery AI should add value around that existing flow (receipt-aware pantry, actual local-store prices, household preferences, multi-recipe basket deduplication and budget fit), not duplicate the recipe catalogue or claim to own the source content.
+
+**What is verified:** public listing and detail pages are reachable to a normal web client; recipe detail pages visibly expose product recommendations and current price/promo information.
+
+**What is not verified:** a supported public recipe API/export, a stable machine-readable contract, permission for bulk metadata extraction, or a license to store/reuse full ingredient lists, instructions, or images in a commercial product. The detail page may render dynamically and is not evidence that a cloud Worker can fetch it reliably.
+
+### Integration decision
+
+1. Keep official Lenta recipe pages as the source of truth and link users to the original recipe.
+2. Keep Lenta's Integration API as the source for current store-specific SKU, stock and price data; do not copy product prices from recipe-page HTML into the app's price database.
+3. Do not bulk scrape or persist recipe text/photos. The existing Schema.org adapter remains a parser for explicitly supplied JSON-LD and produces review-required drafts only; it is not permission to crawl.
+4. For a commercial pilot, request from Lenta a partner feed/API or written permission for a link-only index and a recipe-to-SKU mapping feed. This is the cleanest path to a durable integration and a stronger sales proposal.
+5. The first demo can show an attributed «Открыть рецепт в Ленте» link plus a separately calculated basket from the app's own product catalogue, provided the product mapping is validated.
+
+## Representative public source inspected
+
+- Listing: https://lenta.com/recipes/page/1/
+- Detail example: https://lenta.com/recipes/ryba-zapecennaya-pod-sousom-beshamel-4803721/

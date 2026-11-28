@@ -116,3 +116,14 @@ Official Lenta recipes catalog (~5.2k public listings) is the preferred source f
 - `apps/worker/test/recipe-source-adapter.test.ts`: adapter test coverage.
 - Recipe source integration remains blocked on a permitted source/data pathway and review of ingredient quantities/units. The official Lenta recipe catalog is a discovery/link source only until reuse permissions or an explicit API/permissioned export is confirmed.
 - CI for recent code commits is currently queued behind an earlier workflow run whose secret-scan job is still marked in progress; the older successful CI run is for the prior commit and does not validate these new files. Do not treat recent commits as green until a fresh CI run finishes.
+
+
+## Large correctness batch (2026-11-28)
+
+- Shared recipe-plan basket no longer drops a product when one matching ingredient has an unknown quantity; the line remains visible and is excluded from automatic basket insertion and price estimates.
+- Incompatible units, unknown piece weights, fractional demand and quantities requiring more than 20 packs now fail closed rather than silently underbuying or fabricating a price.
+- Optional ingredients are not auto-matched or counted as required basket demand; users can still explicitly choose them.
+- Recipe and plan responses report estimate coverage, unpriced counts, missing catalog matches and unknown quantities. UI no longer presents partial totals as complete or compares partial estimates to the monthly budget.
+- AI usage accounting now counts actual text-model invocations, including fallback calls, with atomic daily reservations. Current app caps: 9 text calls and 10 image generations per UTC day. See docs/AI_USAGE_BUDGET.md.
+- Provider assessment: GigaChat individual freemium is not suitable for a commercial Lenta pilot; Qwen's new-account free quota expires and may switch to pay-as-you-go unless a separate Free Quota Only setting is enabled; Yandex Cloud free tier starts billing after its allowance. Workers AI Free remains enabled for now, with no paid fallback. See docs/AI_PROVIDER_ASSESSMENT.md.
+- Latest CI: run #122 on commit 564bdacec79ac4c5c3081b001c027d2f25831d7b passed lint, typecheck, unit tests, Worker/D1 tests, bundle check and secret scan. No deployment or merge performed.
