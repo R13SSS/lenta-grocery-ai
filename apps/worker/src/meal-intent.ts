@@ -17,7 +17,14 @@ function parseMoney(text: string): number | null {
   for (const m of [...text.matchAll(re)].reverse()) {
     const tail = text.slice((m.index ?? 0) + m[0].length);
     if (/^\s*(?:дн|сут|чел|мин|порц)/i.test(tail)) continue;
-    const value = Number(m[1].replace(',', '.'));
+    const raw = m[1].replace(',', '.').split('.');
+    const whole = Number(raw[0] ?? '0');
+    const cents = Number((raw[1] ?? '').padEnd(2, '0').slice(0, 2));
+    if (!Number.isSafeInteger(whole) || !Number.isSafeInteger(cents)) continue;
+    const amountKop = whole * 100 + cents;
+    const scale = m[2] ? 1000 : 1;
+    const result = amountKop * scale;
+    return result;
     if (!Number.isFinite(value) || value <= 0 || value > 100000) continue;
     return Math.round(value * (m[2] ? 1000 : 1) * 100);
   }
