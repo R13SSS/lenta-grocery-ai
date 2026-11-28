@@ -6,6 +6,7 @@ import type { Hono } from 'hono';
 import { nowIso } from './auth.js';
 import { readJsonBody, isRecord, type AppEnv, type Middleware } from './app-env.js';
 import { extractRecipeDraft } from './recipe-source-adapter.js';
+import { normalizeRecipeIngredients } from './recipe-ingredient-normalizer.js';
 
 const MAX_JSON_LD_CHARS = 200_000;
 const MAX_DRAFTS_PER_USER = 100;
@@ -21,6 +22,7 @@ export function registerRecipeSourceRoutes(app: Hono<AppEnv>, requireSession: Mi
     return c.json({ drafts: rows.results.map((r) => ({
       id: r.id, sourceUrl: r.source_url, title: r.title, description: r.description,
       ingredients: JSON.parse(String(r.raw_ingredients_json)) as string[],
+      ingredientCandidates: normalizeRecipeIngredients(JSON.parse(String(r.raw_ingredients_json)) as string[]),
       instructions: JSON.parse(String(r.raw_instructions_json)) as string[],
       timeMinutes: r.time_minutes, servings: r.servings, category: r.category,
       imageUrl: r.image_url, tags: JSON.parse(String(r.tags_json)) as string[],
@@ -93,6 +95,15 @@ export function registerRecipeSourceRoutes(app: Hono<AppEnv>, requireSession: Mi
     }
     const userId = c.get('session').userId;
     const db = c.env.DB;
+    // Check duplicates before the quota: re-submitting an existing source remains idempotent
+    // even when the owner has reached the draft cap.
+    const existing = await db.prepare(
+      'SELECT id, review_status, content_permission, created_at FROM recipe_source_drafts WHERE user_id = ?1 AND source_url = ?2',
+    ).bind(userId, draft.sourceUrl).first<{ id: number; review_status: string; content_permission: string; created_at: string }>();
+    if (existing) return c.json({
+      ok: true, created: false, draft: { id: existing.id, title: draft.title, sourceUrl: draft.sourceUrl,
+        reviewStatus: existing.review_status, contentPermission: existing.content_permission, createdAt: existing.created_at },
+    });
     const count = await db.prepare('SELECT COUNT(*) AS n FROM recipe_source_drafts WHERE user_id = ?1')
       .bind(userId).first<{ n: number }>();
     if ((count?.n ?? 0) >= MAX_DRAFTS_PER_USER) return c.json({ error: 'draft_limit_reached' }, 429);
