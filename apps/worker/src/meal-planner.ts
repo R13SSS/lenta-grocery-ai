@@ -175,7 +175,6 @@ export interface SharedShoppingList {
   warnings: string[];
 }
 
-const UNIT_FACTOR: Record<'g' | 'ml' | 'piece', number> = { g: 1, ml: 1, piece: 1 };
 const canonicalUnit = (unit: RecipeIngredientUnit): RecipeIngredientUnit => unit;
 
 /** Merge ingredients across recipes; scale to requested servings and convert kg/l to base g/ml. */

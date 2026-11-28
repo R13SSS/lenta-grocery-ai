@@ -40,4 +40,14 @@ describe('schema.org recipe adapter', () => {
     const invalid = extractRecipeDraft({ '@type': 'Recipe', name: 'Dish', recipeIngredient: ['x'], totalTime: 'P2W' }, 'https://example.test');
     expect(invalid?.timeMinutes).toBeNull();
   });
+  it('flattens nested HowToSection into ordered instruction steps', () => {
+    const result = extractRecipeDraft({ '@type': 'Recipe', name: 'Паста', recipeIngredient: ['паста', 'сыр'],
+      recipeInstructions: [{ '@type': 'HowToSection', name: 'Соус', itemListElement: [
+        { '@type': 'HowToStep', text: 'Обжарьте лук на среднем огне.' },
+        { '@type': 'HowToStep', text: 'Добавьте томаты и тушите десять минут.' },
+      ] }] }, 'https://example.test/recipe');
+    expect(result?.rawInstructions).toEqual(['Обжарьте лук на среднем огне.', 'Добавьте томаты и тушите десять минут.']);
+    expect(result?.reviewRequired).toBe(true);
+  });
+
 });
