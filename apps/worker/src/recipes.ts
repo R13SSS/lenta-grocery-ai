@@ -931,12 +931,13 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     const idx = Number(idxText);
     const ing = (JSON.parse(row.ingredients_json) as RecipeIngredient[])[idx];
     if (!ing) return c.json({ error: 'not_found' }, 404);
-    const current = await c.env.DB.prepare('SELECT product_id FROM recipe_products WHERE recipe_id = ?1 AND ingredient_idx = ?2')
+    const storeId = await storeOf(c, userId);
+    const current = await c.env.DB.prepare('SELECT product_id, resolved_store_id FROM recipe_products WHERE recipe_id = ?1 AND ingredient_idx = ?2')
       .bind(row.id, idx)
-      .first<{ product_id: string | null }>();
+      .first<{ product_id: string | null; resolved_store_id: number | null }>();
     let items: CatalogProduct[];
     try {
-      items = (await fetchItems(await storeOf(c, userId), { query: ing.searchQuery, offset: 0, limit: 16 })).items;
+      items = (await fetchItems(storeId, { query: ing.searchQuery, offset: 0, limit: 16 })).items;
     } catch (e) {
       if (e instanceof CatalogError) return c.json({ error: 'catalog_unavailable' }, 502);
       throw e;
@@ -956,7 +957,7 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
           lineSavingsKop: lineSavingsKop(p.unitPriceKop, p.unitRegularPriceKop, quantityMilli),
           discountPercent: discountOf(p.unitPriceKop, p.unitRegularPriceKop),
           isOwnBrand: isOwnBrand(p.name),
-          isCurrent: p.id === current?.product_id,
+          isCurrent: p.id === current?.product_id && current?.resolved_store_id === storeId,
         };
       })
       .sort((a, b) => (a.lineEstimateKop ?? Number.MAX_SAFE_INTEGER) - (b.lineEstimateKop ?? Number.MAX_SAFE_INTEGER))
