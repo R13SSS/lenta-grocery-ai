@@ -56,7 +56,10 @@ function textList(value: unknown): string[] {
   return value.flatMap((entry) => {
     if (typeof entry === 'string') return entry.trim() ? [entry.trim()] : [];
     if (!isRecord(entry)) return [];
-    return [asText(entry.text) ?? asText(entry.name)].filter((s): s is string => Boolean(s));
+    const direct = asText(entry.text) ?? asText(entry.name);
+    if (direct) return [direct];
+    // schema.org HowToSection nests HowToStep records under itemListElement.
+    return textList(entry.itemListElement ?? entry.steps);
   });
 }
 
