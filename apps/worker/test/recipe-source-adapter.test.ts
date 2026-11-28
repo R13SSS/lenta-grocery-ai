@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { extractRecipeDraft } from '../src/recipe-source-adapter.js';
+
+describe('schema.org recipe adapter', () => {
+  it('finds Recipe nested in JSON-LD @graph and keeps it as an unapproved draft', () => {
+    const result = extractRecipeDraft({ '@graph': [
+      { '@type': 'WebSite', name: 'Example' },
+      { '@type': ['Thing', 'https://schema.org/Recipe'], name: 'Овощной суп',
+        recipeIngredient: ['2 моркови', '500 мл воды'], totalTime: 'PT35M',
+        recipeYield: '4 порции', recipeInstructions: [{ '@type': 'HowToStep', text: 'Варить.' }],
+        keywords: 'быстро, обед' }
+    ] }, 'https://example.test/recipe');
+    expect(result).not.toBeNull();
+    expect(result?.title).toBe('Овощной суп');
+    expect(result?.rawIngredients).toEqual(['2 моркови', '500 мл воды']);
+    expect(result?.timeMinutes).toBe(35);
+    expect(result?.servings).toBe(4);
+    expect(result?.rawInstructions).toEqual(['Варить.']);
+    expect(result?.tags).toEqual(['быстро', 'обед']);
+    expect(result?.reviewRequired).toBe(true);
+  });
+
+  it('does not auto-approve, invent quantities or extract incomplete records', () => {
+    const noIngredients = extractRecipeDraft({ '@type': 'Recipe', name: 'Dish' }, 'https://example.test');
+    expect(noIngredients).toBeNull();
+    const unknownTime = extractRecipeDraft({ '@type': 'Recipe', name: 'Dish', recipeIngredient: ['some food'], totalTime: 'PT20S' }, 'https://example.test');
+    expect(unknownTime?.timeMinutes).toBeNull();
+    expect(unknownTime?.rawIngredients).toEqual(['some food']);
+    expect(unknownTime?.reviewRequired).toBe(true);
+  });
+
+  it('handles invalid JSON and missing recipe types', () => {
+    expect(extractRecipeDraft('bad json', 'https://example.test')).toBeNull();
+    expect(extractRecipeDraft({ '@type': 'Article', name: 'Recipe', recipeIngredient: ['x'] }, 'https://example.test')).toBeNull();
+  });
+
+  it('parses supported ISO durations and refuses unsafe or ambiguous values', () => {
+    const result = extractRecipeDraft({ '@type': 'Recipe', name: 'Dish', recipeIngredient: ['x'], prepTime: 'PT10M', cookTime: 'PT15M' }, 'https://example.test');
+    expect(result?.timeMinutes).toBe(25);
+    const invalid = extractRecipeDraft({ '@type': 'Recipe', name: 'Dish', recipeIngredient: ['x'], totalTime: 'P2W' }, 'https://example.test');
+    expect(invalid?.timeMinutes).toBeNull();
+  });
+});
