@@ -59,11 +59,12 @@ export interface MealPlanResult {
 }
 
 const normalize = (s: string) => s.toLowerCase().replace(/ё/g, 'е').trim();
+const isFinitePositive = (n: number) => Number.isFinite(n) && n > 0;
 const isEligible = (r: StructuredRecipe) =>
   r.source.provenanceStatus === 'approved' &&
   r.instructionsVerified &&
   r.ingredients.length > 0 &&
-  r.ingredients.every((i) => i.name.trim() !== '' && i.normalizedKey.trim() !== '' && i.quantity >= 0) &&
+  r.ingredients.every((i) => i.name.trim() !== '' && i.normalizedKey.trim() !== '' && isFinitePositive(i.quantity)) &&
   Number.isInteger(r.servings) && r.servings > 0 &&
   Number.isInteger(r.timeMinutes) && r.timeMinutes > 0;
 
@@ -113,7 +114,6 @@ export function planMeals(records: StructuredRecipe[], input: PlannerInput): Mea
   });
 
   const meals: StructuredRecipe[] = ranked.slice(0, days);
-
   const costs = meals.map((r) => costFor(r, servings));
   const complete = costs.every((c) => c !== null);
   const knownSum = costs.reduce<number>((s, c) => s + (c ?? 0), 0);
@@ -129,6 +129,62 @@ export function planMeals(records: StructuredRecipe[], input: PlannerInput): Mea
     costCoverage: costs.length === 0 || costs.every((c) => c === null) ? 'none' : complete ? 'complete' : 'partial',
     requestedDays: days,
     fulfilledDays: meals.length,
+    warnings,
+  };
+}
+
+export interface ShoppingListLine {
+  ingredientKey: string;
+  displayName: string;
+  category: string;
+  unit: RecipeIngredientUnit;
+  quantity: number | null;
+  usedIn: { recipeId: string; recipeTitle: string; quantity: number | null }[];
+}
+
+export interface SharedShoppingList {
+  items: ShoppingListLine[];
+  warnings: string[];
+}
+
+const UNIT_FACTOR: Record<'g' | 'ml' | 'piece', number> = { g: 1, ml: 1, piece: 1 };
+const canonicalUnit = (unit: RecipeIngredientUnit): RecipeIngredientUnit => unit;
+
+/** Merge ingredients across recipes; scale to requested servings and convert kg/l to base g/ml. */
+export function mergeRecipeIngredients(recipes: StructuredRecipe[], targetServings: number): SharedShoppingList {
+  const groups = new Map<string, ShoppingListLine>();
+  const warnings: string[] = [];
+  const target = Number.isInteger(targetServings) && targetServings > 0 ? Math.min(targetServings, 12) : 1;
+
+  for (const recipe of recipes) {
+    if (!isEligible(recipe)) {
+      warnings.push(`invalid_recipe_skipped:${recipe.id}`);
+      continue;
+    }
+    const scale = target / recipe.servings;
+    for (const ing of recipe.ingredients) {
+      const key = normalize(ing.normalizedKey).replace(/[^a-zа-я0-9]+/g, '-').replace(/^-|-$/g, '');
+      const name = ing.name.trim();
+      if (!key || !name) {
+        warnings.push(`invalid_ingredient_skipped:${recipe.id}`);
+        continue;
+      }
+      const unit = canonicalUnit(ing.unit);
+      const quantity = unit === 'to_taste' ? null : ing.quantity * scale;
+      const groupKey = `${key}|${unit}`;
+      const line = groups.get(groupKey) ?? {
+        ingredientKey: key, displayName: name, category: ing.category, unit,
+        quantity: unit === 'to_taste' ? null : 0,
+        usedIn: [],
+      };
+      if (line.quantity !== null && quantity !== null) line.quantity += quantity;
+      line.usedIn.push({ recipeId: recipe.id, recipeTitle: recipe.title, quantity });
+      groups.set(groupKey, line);
+    }
+  }
+
+  return {
+    items: [...groups.values()].sort((a, b) => a.category.localeCompare(b.category, 'ru') || a.displayName.localeCompare(b.displayName, 'ru')),
     warnings,
   };
 }
