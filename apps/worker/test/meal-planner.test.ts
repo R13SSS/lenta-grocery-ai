@@ -34,7 +34,7 @@ describe('deterministic meal planner', () => {
   it('uses integer kopecks, never treats missing price as free', () => {
     const records = [makeRecipe('priced', { estimatedCostPerServingKop: 10001 }), makeRecipe('unknown-price', { estimatedCostPerServingKop: null })];
     const plan = planMeals(records, { days: 2, servings: 2 });
-    expect(plan.estimatedTotalKop).toBe(40002);
+    expect(plan.estimatedTotalKop).toBe(20002);
     expect(plan.costCoverage).toBe('partial');
     expect(plan.warnings).toContain('some_costs_unavailable');
   });
