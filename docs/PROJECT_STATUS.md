@@ -106,3 +106,13 @@ Official Lenta recipes catalog (~5.2k public listings) is the preferred source f
 - Budget conversion uses integer-only ruble/kopeck arithmetic; no `Math.round` or float money calculation.
 - GitHub Actions validated the current parser and endpoint commit: forbidden-pattern check, lint, typecheck, unit tests, Worker tests (including local D1), and bundle build/size all passed.
 - Branch deployment was disabled in `.github/workflows/ci.yml` for `phase-04/receipt-ingestion`; deployment remains limited to pushes on `main` and requires existing Cloudflare secrets. No deployment was performed.
+
+
+## Deterministic recipe planning (in progress — 2026-11-28)
+
+- `apps/worker/src/meal-planner.ts`: source-agnostic deterministic planner. Hard filters (time, exclusions, approved provenance, verified instructions), preference ranking, optional budget-aware ranking, integer-kopeck totals, incomplete-cost warnings, duplicate ID handling.
+- `apps/worker/test/meal-planner.test.ts`: planner unit tests.
+- `apps/worker/src/recipe-source-adapter.ts`: conservative schema.org Recipe JSON-LD extraction into review drafts. It preserves raw ingredient/instruction strings and can extract title, duration, servings, category, image, and tags. It deliberately does not normalize ingredient amounts, calculate cost, or mark content approved.
+- `apps/worker/test/recipe-source-adapter.test.ts`: adapter test coverage.
+- Recipe source integration remains blocked on a permitted source/data pathway and review of ingredient quantities/units. The official Lenta recipe catalog is a discovery/link source only until reuse permissions or an explicit API/permissioned export is confirmed.
+- CI for recent code commits is currently queued behind an earlier workflow run whose secret-scan job is still marked in progress; the older successful CI run is for the prior commit and does not validate these new files. Do not treat recent commits as green until a fresh CI run finishes.
