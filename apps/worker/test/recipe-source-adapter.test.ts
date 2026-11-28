@@ -56,4 +56,12 @@ describe('schema.org recipe adapter', () => {
     expect(result?.imageUrl).toBe('https://example.test/recipe.jpg');
   });
 
+  it('limits recursion depth and rejects oversized JSON-LD input', () => {
+    let nested: unknown = { '@type': 'HowToStep', text: 'A sufficiently long step description.' };
+    for (let i = 0; i < 10; i++) nested = { '@type': 'HowToSection', itemListElement: [nested] };
+    const result = extractRecipeDraft({ '@type': 'Recipe', name: 'Блюдо', recipeIngredient: ['ингредиент'], recipeInstructions: [nested] }, 'https://example.test/recipe');
+    expect(result?.rawInstructions).toEqual([]);
+    expect(extractRecipeDraft(' '.repeat(200_001), 'https://example.test')).toBeNull();
+  });
+
 });

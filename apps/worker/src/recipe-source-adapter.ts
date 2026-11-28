@@ -30,15 +30,16 @@ function isRecipe(value: UnknownRecord): boolean {
   return typesOf(value['@type']).some((type) => type.toLowerCase().split('/').pop() === 'recipe');
 }
 
-function findRecipe(value: unknown): UnknownRecord | null {
+function findRecipe(value: unknown, depth = 0): UnknownRecord | null {
+  if (depth > 8) return null;
   if (Array.isArray(value)) {
-    for (const entry of value) { const found = findRecipe(entry); if (found) return found; }
+    for (const entry of value) { const found = findRecipe(entry, depth + 1); if (found) return found; }
     return null;
   }
   if (!isRecord(value)) return null;
   if (isRecipe(value)) return value;
   const graph = value['@graph'];
-  return graph ? findRecipe(graph) : null;
+  return graph ? findRecipe(graph, depth + 1) : null;
 }
 
 function durationMinutes(value: unknown): number | null {
@@ -50,7 +51,8 @@ function durationMinutes(value: unknown): number | null {
   return Number.isSafeInteger(total) && total > 0 && total <= 1440 ? total : null;
 }
 
-function textList(value: unknown): string[] {
+function textList(value: unknown, depth = 0): string[] {
+  if (depth > 8) return [];
   if (typeof value === 'string') return value.trim() ? [value.trim()] : [];
   if (!Array.isArray(value)) return [];
   return value.flatMap((entry) => {
@@ -58,23 +60,24 @@ function textList(value: unknown): string[] {
     if (!isRecord(entry)) return [];
     // schema.org HowToSection nests HowToStep records under itemListElement; recurse first so section titles do not replace instructions.
     const nested = entry.itemListElement ?? entry.steps;
-    if (nested !== undefined) return textList(nested);
+    if (nested !== undefined) return textList(nested, depth + 1);
     const direct = asText(entry.text) ?? asText(entry.name);
     return direct ? [direct] : [];
   });
 }
 
-function imageUrl(value: unknown): string | null {
+function imageUrl(value: unknown, depth = 0): string | null {
+  if (depth > 8) return null;
   if (typeof value === 'string') return asText(value);
   if (Array.isArray(value)) {
     for (const entry of value) {
-      const found = imageUrl(entry);
+      const found = imageUrl(entry, depth + 1);
       if (found) return found;
     }
     return null;
   }
   if (!isRecord(value)) return null;
-  return asText(value.url) ?? asText(value.contentUrl) ?? imageUrl(value.item);
+  return asText(value.url) ?? asText(value.contentUrl) ?? imageUrl(value.item, depth + 1);
 }
 
 function parseServings(value: unknown): number | null {
@@ -90,6 +93,7 @@ function parseServings(value: unknown): number | null {
 export function extractRecipeDraft(jsonLd: unknown, sourceUrl: string): RecipeSourceDraft | null {
   let parsed = jsonLd;
   if (typeof jsonLd === 'string') {
+    if (jsonLd.length > 200_000) return null;
     try { parsed = JSON.parse(jsonLd) as unknown; } catch { return null; }
   }
   const recipe = findRecipe(parsed);
