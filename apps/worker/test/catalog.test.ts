@@ -229,6 +229,24 @@ describe('basket', () => {
     expect(b.totalEstimateKop).toBe(20899);
   });
 
+  it('isolates basket contents by selected store and restores a product when re-added there', async () => {
+    respond = catalogResponder([MILK]);
+    const cookie = await ownerCookie();
+    await owner(cookie, '/api/v1/basket/items/891993', 'PUT', { quantityMilli: 1000 });
+    const before = (await (await owner(cookie, '/api/v1/basket?refresh=0')).json()) as { itemCount: number };
+    expect(before.itemCount).toBe(1);
+
+    await env.DB.prepare('UPDATE users SET lenta_store_id = 46 WHERE id = 1').run();
+    const switched = (await (await owner(cookie, '/api/v1/basket?refresh=0')).json()) as { itemCount: number; totalEstimateKop: number };
+    expect(switched).toMatchObject({ itemCount: 0, totalEstimateKop: 0 });
+
+    await owner(cookie, '/api/v1/basket/items/891993', 'PUT', { quantityMilli: 2000 });
+    const rows = await env.DB.prepare('SELECT store_id, quantity_milli FROM basket_items WHERE user_id = 1 AND product_id = ?1').bind('891993').all<{ store_id: number; quantity_milli: number }>();
+    expect(rows.results).toEqual([{ store_id: 46, quantity_milli: 2000 }]);
+    const current = (await (await owner(cookie, '/api/v1/basket?refresh=0')).json()) as { itemCount: number; items: { quantityMilli: number }[] };
+    expect(current).toMatchObject({ itemCount: 1, items: [{ quantityMilli: 2000 }] });
+  });
+
   it('keeps working with the last known price when Lenta is down', async () => {
     respond = catalogResponder([MILK]);
     const cookie = await ownerCookie();
