@@ -318,10 +318,11 @@ async function recipeDetail(c: AppContext, userId: number, row: RecipeRow) {
 
 // ---------- plan merge ----------
 
-type Need = { productId: string; product: NonNullable<ReturnType<typeof productOf>>; ings: RecipeIngredient[]; summedMilli: number; recipes: Set<number> };
+type Need = { productId: string; product: NonNullable<ReturnType<typeof productOf>>; ings: RecipeIngredient[]; summedMilli: number; quantityUnknown: boolean; recipes: Set<number> };
 
 /** Same product from several recipes: sum the amounts in grams/ml when units allow, then round up to packs once. */
-export function mergedQuantityMilli(n: Pick<Need, 'ings' | 'summedMilli'> & { product: { isWeight: boolean; packageLabel: string | null; grossGrams: number | null } }): number {
+export function mergedQuantityMilli(n: Pick<Need, 'ings' | 'summedMilli'> & { quantityUnknown?: boolean; product: { isWeight: boolean; packageLabel: string | null; grossGrams: number | null } }): number {
+  if (n.quantityUnknown || n.ings.length === 0) return 0;
   const mass = n.ings.every((i) => i.unit === 'г' || i.unit === 'кг');
   const vol = n.ings.every((i) => i.unit === 'мл' || i.unit === 'л');
   const pcs = n.ings.every((i) => i.unit === 'шт');
@@ -356,21 +357,24 @@ async function planView(c: AppContext, userId: number) {
   for (const m of matches) {
     const ing = ingsOf.get(m.recipe_id)?.[m.ingredient_idx];
     const product = productOf(m);
-    if (!ing || !product || ing.optional || !needsProduct(ing) || !m.quantity_milli) continue;
-    const n = needs.get(product.productId) ?? { productId: product.productId, product, ings: [], summedMilli: 0, recipes: new Set<number>() };
+    if (!ing || !product || ing.optional || !needsProduct(ing)) continue;
+    const n = needs.get(product.productId) ?? { productId: product.productId, product, ings: [], summedMilli: 0, quantityUnknown: false, recipes: new Set<number>() };
     n.ings.push(ing);
-    n.summedMilli += m.quantity_milli;
+    n.summedMilli += m.quantity_milli ?? 0;
+    n.quantityUnknown ||= !m.quantity_milli;
     n.recipes.add(m.recipe_id);
     needs.set(product.productId, n);
   }
   const items = [...needs.values()].map((n) => {
-    const quantityMilli = mergedQuantityMilli(n);
+    const calculatedQuantityMilli = mergedQuantityMilli(n);
+    const quantityMilli = calculatedQuantityMilli > 0 ? calculatedQuantityMilli : null;
     const unit = n.product.unitPriceKop;
     return {
       ...n.product,
       quantityMilli,
-      lineEstimateKop: unit === null ? null : mulMilliHalfUp(kopecks(unit), quantityMilli),
-      lineSavingsKop: lineSavingsKop(unit, n.product.unitRegularPriceKop, quantityMilli),
+      quantityUnknown: quantityMilli === null,
+      lineEstimateKop: unit === null || quantityMilli === null ? null : mulMilliHalfUp(kopecks(unit), quantityMilli),
+      lineSavingsKop: quantityMilli === null ? 0 : lineSavingsKop(unit, n.product.unitRegularPriceKop, quantityMilli),
       forRecipes: [...n.recipes],
       ingredientNames: [...new Set(n.ings.map((i) => i.name))],
     };
@@ -384,6 +388,7 @@ async function planView(c: AppContext, userId: number) {
     ownBrandCount: items.filter((i) => i.isOwnBrand).length,
     promoCount: items.filter((i) => (i.discountPercent ?? 0) > 0).length,
     pendingCount: pending,
+    quantityUnknownCount: items.filter((i) => i.quantityUnknown).length,
     atHome,
   };
 }
@@ -845,7 +850,8 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
       m = (await db.prepare(MATCH_SQL('rp.recipe_id = ?1 AND rp.ingredient_idx = ?2')).bind(row.id, idx).all<MatchRow>()).results[0];
     }
     const product = m ? productOf(m) : null;
-    if (!m || !product || !m.quantity_milli) return c.json({ error: 'product_not_found' }, 404);
+    if (!m || !product) return c.json({ error: 'product_not_found' }, 404);
+    if (!m.quantity_milli) return c.json({ error: 'quantity_unknown', product, ingredient: ing.name, unit: ing.unit }, 409);
     await addToBasket(c, userId, [{ productId: product.productId, quantityMilli: m.quantity_milli }]);
     const lineKop = product.unitPriceKop === null ? 0 : mulMilliHalfUp(kopecks(product.unitPriceKop), m.quantity_milli);
     await logEvent(c, userId, 'ingredient_to_basket', row.id, {
@@ -926,7 +932,7 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
           imageUrl: p.imageUrl,
           isWeight: p.isWeight,
           quantityMilli,
-          lineEstimateKop: mulMilliHalfUp(kopecks(p.unitPriceKop), quantityMilli),
+          lineEstimateKop: quantityMilli > 0 ? mulMilliHalfUp(kopecks(p.unitPriceKop), quantityMilli) : null,
           lineSavingsKop: lineSavingsKop(p.unitPriceKop, p.unitRegularPriceKop, quantityMilli),
           discountPercent: discountOf(p.unitPriceKop, p.unitRegularPriceKop),
           isOwnBrand: isOwnBrand(p.name),
@@ -981,7 +987,8 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
   app.post('/api/v1/plan/to-basket', requireSession, async (c) => {
     const userId = c.get('session').userId;
     const p = await planView(c, userId);
-    const added = await addToBasket(c, userId, p.items.map((i) => ({ productId: i.productId, quantityMilli: i.quantityMilli })));
+    const basketItems = p.items.filter((i) => i.quantityMilli !== null).map((i) => ({ productId: i.productId, quantityMilli: i.quantityMilli! }));
+    const added = await addToBasket(c, userId, basketItems);
     if (added > 0) {
       await logEvent(c, userId, 'plan_to_basket', null, {
         items: added,
@@ -991,6 +998,6 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
         savingsKop: p.savingsKop,
       });
     }
-    return c.json({ added, pendingCount: p.pendingCount, totalEstimateKop: p.totalEstimateKop, savingsKop: p.savingsKop });
+    return c.json({ added, pendingCount: p.pendingCount, quantityUnknownCount: p.quantityUnknownCount, totalEstimateKop: p.totalEstimateKop, savingsKop: p.savingsKop });
   });
 }

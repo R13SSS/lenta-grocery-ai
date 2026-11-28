@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Updated | 2026-11-26 (MSK) |
+| Updated | 2026-11-28 (MSK) |
 | Current phase | **Phase 04 — Receipt ingestion: implemented on `phase-04/receipt-ingestion`, deployed; waiting for the owner's iPhone setup and the first real sync** |
 | Budget | 0 RUB — GitHub Free ($0 budgets, no payment method), Cloudflare Workers Free (no payment method) |
 

@@ -1261,7 +1261,7 @@ function planScreen() {
             lentaLink(i.productId, i.name, productImage(i.imageUrl, '', 'thumb')),
             h('span', { class: 'line-main' },
               lentaLink(i.productId, i.name, h('span', { class: 'line-name' }, i.name)),
-              h('span', { class: 'caption text-secondary' }, `${qty(i.quantityMilli, i.isWeight)} · для: ${i.ingredientNames.join(', ').toLowerCase()}${i.forRecipes.length > 1 ? ` (${i.forRecipes.length} блюда)` : ''}`),
+              h('span', { class: 'caption text-secondary' }, `${i.quantityMilli ? qty(i.quantityMilli, i.isWeight) : 'Количество нужно уточнить'} · для: ${i.ingredientNames.join(', ').toLowerCase()}${i.forRecipes.length > 1 ? ` (${i.forRecipes.length} блюда)` : ''}`),
               productBadges(i),
             ),
             h('span', { class: 'line-sum' }, i.lineEstimateKop === null ? '—' : rub(i.lineEstimateKop))))),
@@ -1275,6 +1275,7 @@ function planScreen() {
             : `После покупки останется ${rub(remaining - plan.totalEstimateKop, { cents: false })} из бюджета`),
         plan.atHome.length > 0 && h('p', { class: 'caption text-secondary' }, `Проверьте дома: ${plan.atHome.join(', ').toLowerCase()}.`),
         plan.pendingCount > 0 && h('p', { class: 'text-muted' }, `Ещё подбираем товары: ${plan.pendingCount}. Обновите экран.`),
+        plan.quantityUnknownCount > 0 && h('p', { class: 'text-muted' }, `Для ${plan.quantityUnknownCount} позиций найден товар, но не хватает данных для безопасного расчёта количества. Они не попадут в корзину автоматически.`),
         plan.items.length > 0 && addBtn,
       ),
     );
