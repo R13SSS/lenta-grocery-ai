@@ -29,6 +29,44 @@ export function registerRecipeSourceRoutes(app: Hono<AppEnv>, requireSession: Mi
     })) });
   });
 
+  app.patch('/api/v1/recipe-sources/drafts/:id', requireSession, async (c) => {
+    const idText = c.req.param('id');
+    if (!/^\\d{1,12}$/.test(idText) || Number(idText) < 1) return c.json({ error: 'not_found' }, 404);
+    const parsed = await readJsonBody(c);
+    if (!parsed.ok) return parsed.res;
+    if (!isRecord(parsed.body)) return c.json({ error: 'invalid_request' }, 400);
+    const status = parsed.body.reviewStatus;
+    const permission = parsed.body.contentPermission;
+    if (status === undefined && permission === undefined) return c.json({ error: 'empty_update' }, 400);
+    // Approval is intentionally unavailable here: it requires normalized ingredients,
+    // verified instructions and a separate content-rights decision.
+    if (status !== undefined && status !== 'review_required' && status !== 'rejected') {
+      return c.json({ error: 'approval_requires_full_review' }, 409);
+    }
+    const allowedPermissions = ['unknown', 'link_only', 'metadata_allowed', 'full_content_allowed'];
+    if (permission !== undefined && (typeof permission !== 'string' || !allowedPermissions.includes(permission))) {
+      return c.json({ error: 'invalid_content_permission' }, 400);
+    }
+    const userId = c.get('session').userId;
+    const id = Number(idText);
+    const updates: string[] = [];
+    const values: (string | number)[] = [];
+    if (status !== undefined) { updates.push('review_status = ?'); values.push(status); }
+    if (permission !== undefined) { updates.push('content_permission = ?'); values.push(permission as string); }
+    updates.push('updated_at = ?'); values.push(nowIso());
+    values.push(id, userId);
+    const result = await c.env.DB.prepare(
+      `UPDATE recipe_source_drafts SET ${updates.join(', ')} WHERE id = ? AND user_id = ?`,
+    ).bind(...values).run();
+    if ((result.meta.changes ?? 0) === 0) return c.json({ error: 'not_found' }, 404);
+    const row = await c.env.DB.prepare(
+      'SELECT id, review_status, content_permission, updated_at FROM recipe_source_drafts WHERE id = ?1 AND user_id = ?2',
+    ).bind(id, userId).first<{ id: number; review_status: string; content_permission: string; updated_at: string }>();
+    return c.json({ ok: true, draft: row && {
+      id: row.id, reviewStatus: row.review_status, contentPermission: row.content_permission, updatedAt: row.updated_at,
+    } });
+  });
+
   app.post('/api/v1/recipe-sources/drafts', requireSession, async (c) => {
     const parsed = await readJsonBody(c);
     if (!parsed.ok) return parsed.res;

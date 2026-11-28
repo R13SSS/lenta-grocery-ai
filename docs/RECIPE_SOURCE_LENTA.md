@@ -79,3 +79,9 @@ Security and data rules:
 - Database migration: `0011_recipe_source_drafts.sql`.
 
 This intake is a developer/admin tool for collecting candidate metadata, not a public user upload feature and not evidence of permission to reuse the source content.
+
+
+### Review controls
+
+- `PATCH /api/v1/recipe-sources/drafts/:id` lets the owner set `reviewStatus` to `review_required` or `rejected`, and declare `contentPermission` as `unknown`, `link_only`, `metadata_allowed` or `full_content_allowed`.
+- Direct approval is deliberately rejected with `409 approval_requires_full_review`. A draft cannot enter the live planner through this route. Approval must wait for normalized ingredient quantities, verified instructions and a rights review.

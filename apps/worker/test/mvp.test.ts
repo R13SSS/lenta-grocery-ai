@@ -215,6 +215,25 @@ describe('recipe source draft intake', () => {
     }] });
   });
 
+  it('allows explicit rejection and rights declaration, but never direct approval', async () => {
+    const cookie = await ownerCookie();
+    const created = await owner(cookie, '/api/v1/recipe-sources/drafts', 'POST', {
+      sourceUrl: 'https://example.test/another-recipe',
+      jsonLd: { '@type': 'Recipe', name: 'Запеканка', recipeIngredient: ['творог'] },
+    });
+    const data = await created.json() as { draft: { id: number } };
+    const id = data.draft.id;
+    const approved = await owner(cookie, `/api/v1/recipe-sources/drafts/${id}`, 'PATCH', { reviewStatus: 'approved' });
+    expect(approved.status).toBe(409);
+    const rejected = await owner(cookie, `/api/v1/recipe-sources/drafts/${id}`, 'PATCH', {
+      reviewStatus: 'rejected', contentPermission: 'link_only',
+    });
+    expect(rejected.status).toBe(200);
+    expect(await rejected.json()).toMatchObject({ draft: { reviewStatus: 'rejected', contentPermission: 'link_only' } });
+    const missing = await owner(cookie, '/api/v1/recipe-sources/drafts/999999', 'PATCH', { reviewStatus: 'rejected' });
+    expect(missing.status).toBe(404);
+  });
+
   it('rejects invalid URLs, malformed JSON-LD and oversized pasted source data', async () => {
     const cookie = await ownerCookie();
     const unsafe = await owner(cookie, '/api/v1/recipe-sources/drafts', 'POST', {
