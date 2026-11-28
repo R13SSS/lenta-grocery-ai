@@ -30,8 +30,8 @@ export function registerRecipeSourceRoutes(app: Hono<AppEnv>, requireSession: Mi
   });
 
   app.patch('/api/v1/recipe-sources/drafts/:id', requireSession, async (c) => {
-    const idText = c.req.param('id');
-    if (!/^\\d{1,12}$/.test(idText) || Number(idText) < 1) return c.json({ error: 'not_found' }, 404);
+    const idText = c.req.param('id') ?? '';
+    if (!/^\d{1,12}$/.test(idText) || Number(idText) < 1) return c.json({ error: 'not_found' }, 404);
     const parsed = await readJsonBody(c);
     if (!parsed.ok) return parsed.res;
     if (!isRecord(parsed.body)) return c.json({ error: 'invalid_request' }, 400);
