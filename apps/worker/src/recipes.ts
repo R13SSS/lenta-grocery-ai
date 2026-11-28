@@ -294,7 +294,7 @@ async function recipeDetail(c: AppContext, userId: number, row: RecipeRow) {
       idx,
       ...ing,
       atHome: !needsProduct(ing),
-      matchState: !needsProduct(ing) ? 'not_needed' : !m ? 'pending' : product ? 'matched' : 'not_found',
+      matchState: !needsProduct(ing) ? 'not_needed' : !m ? 'pending' : !product ? 'not_found' : !quantityMilli ? 'quantity_unknown' : 'matched',
       product,
       quantityMilli,
       lineEstimateKop: lineKop,

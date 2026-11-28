@@ -1101,12 +1101,13 @@ function ingredientRow(l, recipeId) {
     l.matchState === 'not_needed' ? h('span', { class: 'badge' }, 'Обычно есть дома') :
     l.matchState === 'not_found' ? h('span', { class: 'badge badge-warning' }, 'Не нашли в Ленте') :
     l.matchState === 'pending' ? h('span', { class: 'badge' }, 'Подбираем товар…') :
+    l.matchState === 'quantity_unknown' ? h('span', { class: 'badge badge-warning' }, 'Количество нужно уточнить') :
     l.optional ? h('span', { class: 'badge' }, 'По желанию — не в корзину') : null;
   return h('div', { class: 'basket-row' },
     p ? lentaLink(p.productId, p.name, productImage(p.imageUrl, '', 'thumb')) : h('span', { class: 'thumb is-empty', icon: l.matchState === 'not_needed' ? 'check' : 'basket', 'aria-hidden': 'true' }),
     h('span', { class: 'line-main' },
       h('span', { class: 'line-name' }, l.name, h('span', { class: 'line-amount' }, ` · ${amountText(l)}`)),
-      p && lentaLink(p.productId, p.name, h('span', { class: 'caption text-secondary' }, `${p.name} · купить ${qty(l.quantityMilli, p.isWeight)}`)),
+      p && lentaLink(p.productId, p.name, h('span', { class: 'caption text-secondary' }, l.quantityMilli ? `${p.name} · купить ${qty(l.quantityMilli, p.isWeight)}` : `${p.name} · количество не рассчитано`)),
       productBadges(p),
       note,
       recipeId && l.matchState !== 'not_needed' && l.matchState !== 'pending' &&
