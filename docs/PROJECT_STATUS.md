@@ -99,3 +99,10 @@ Official Lenta recipes catalog (~5.2k public listings) is the preferred source f
 - Added authenticated `POST /api/v1/meal-intent/parse`, accepting JSON `{ text }` up to 600 characters and returning the deterministic parser result.
 - Added worker-level tests for authentication, parsed budget/day/servings/time/exclusion/hint values, and invalid input length. These are authored but not executed.
 - Endpoint is internal groundwork; no UI exposes it and it does not create meal plans yet.
+
+## Meal-intent parser CI validation (2026-11-28)
+
+- Corrected parser matching for the `min-waste` phrase (`чтобы продукты не оставались`).
+- Budget conversion uses integer-only ruble/kopeck arithmetic; no `Math.round` or float money calculation.
+- GitHub Actions validated the current parser and endpoint commit: forbidden-pattern check, lint, typecheck, unit tests, Worker tests (including local D1), and bundle build/size all passed.
+- Branch deployment was disabled in `.github/workflows/ci.yml` for `phase-04/receipt-ingestion`; deployment remains limited to pushes on `main` and requires existing Cloudflare secrets. No deployment was performed.
