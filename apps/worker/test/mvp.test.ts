@@ -282,6 +282,11 @@ describe('pure helpers', () => {
     expect(productNameRelevance('рис', 'Творожный продукт')).toBe(0);
   });
 
+  it('ingredient matching supports explicit ingredient synonyms without substring false positives', () => {
+    expect(productNameRelevance('куриное филе', 'Куриная грудка охлажденная')).toBe(2);
+    expect(productNameRelevance('помидор', 'Томаты красные')).toBeGreaterThan(0);
+    expect(productNameRelevance('лук репчатый', 'Лук репчатый')).toBe(2);
+  });
   it('pickProduct: among equally relevant hits Lenta own brand wins', () => {
     expect(pickProduct('сметана', SEARCH['сметана']!.map(product))?.id).toBe('3002');
   });
