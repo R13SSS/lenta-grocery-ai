@@ -500,7 +500,7 @@ async function contextFor(c: AppContext, userId: number) {
     servings: p?.servings ?? 2,
     promoProducts,
     dishes: dishProvider
-      .pick({ recent: titles(recent), disliked: titles(disliked), promos: allPromos, random: Math.random })
+      .pick({ recent: titles(recent), disliked: titles(disliked), liked: titles(liked), promos: allPromos, random: Math.random })
       .map((d) => ({ name: d.name, airfryer: !!d.airfryer })),
     count: RECIPES_PER_CALL,
   };
