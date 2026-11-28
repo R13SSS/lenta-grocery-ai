@@ -222,6 +222,7 @@ async function resolveIngredients(
 interface MatchRow {
   recipe_id: number;
   ingredient_idx: number;
+  resolved_store_id: number | null;
   product_id: string | null;
   quantity_milli: number | null;
   name: string | null;
@@ -236,7 +237,7 @@ interface MatchRow {
 }
 
 const MATCH_SQL = (where: string) => `
-  SELECT rp.recipe_id, rp.ingredient_idx, rp.product_id, rp.quantity_milli, p.name, p.image_url, p.is_weight,
+  SELECT rp.recipe_id, rp.ingredient_idx, rp.resolved_store_id, rp.product_id, rp.quantity_milli, p.name, p.image_url, p.is_weight,
          p.package_label, p.gross_grams, o.unit_price_kop, o.unit_regular_kop, o.in_stock, o.observed_at
   FROM recipe_products rp
   JOIN recipes r ON r.id = rp.recipe_id
