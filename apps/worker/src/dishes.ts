@@ -121,22 +121,43 @@ export interface PickInput {
   recent: string[];
   /** Titles the user disliked — never offered again. */
   disliked: string[];
+  /** Titles of recipes the user liked; used as a lightweight taste signal. */
+  liked?: string[];
   /** Short names of products on promotion now. */
   promos: string[];
   /** Random source in [0, 1) (injected for tests). */
   random: () => number;
 }
 
+const TASTE_STOP = new Set(['из', 'для', 'под', 'при', 'или', 'это', 'домаш', 'по', 'с', 'со', 'на', 'в', 'и', 'к']);
+const tasteTokens = (s: string) => norm(s).split(/[^a-zа-я0-9]+/).filter((w) => w.length >= 4 && !TASTE_STOP.has(w));
+function tasteScore(d: Dish, liked: string[]): number {
+  const tokens = new Set(tasteTokens(d.name));
+  for (const key of d.keys) tokens.add(norm(key));
+  let score = 0;
+  for (const title of liked) {
+    const overlap = tasteTokens(title).filter((w) => tokens.has(w)).length;
+    score = Math.max(score, Math.min(3, overlap));
+  }
+  return score;
+}
+
 /**
- * Three dishes per batch: one main built around a current promotion when possible, then a soup or
- * salad, then a breakfast or side — never a recently shown or disliked dish.
+ * Three dishes per batch: promotion relevance and known likes influence scoring;
+ * randomness is only used to break ties. Recent and disliked dishes are excluded.
  */
 export function pickDishes(input: PickInput, count = 3): Dish[] {
   const blocked = [...input.recent, ...input.disliked];
   const available = DISHES.filter((d) => !blocked.some((t) => sameDish(d.name, t) && norm(t).startsWith(norm(d.name).slice(0, 6))));
   const promoText = norm(input.promos.join(' '));
   const onPromo = (d: Dish) => d.keys.some((k) => promoText.includes(k));
-  const pick = (pool: Dish[]): Dish | null => (pool.length ? pool[Math.min(pool.length - 1, Math.floor(input.random() * pool.length))]! : null);
+  const pickBest = (pool: Dish[], promoPriority = false): Dish | null => {
+    if (!pool.length) return null;
+    const scores = pool.map((d) => tasteScore(d, input.liked ?? []) + (promoPriority && onPromo(d) ? 4 : 0));
+    const max = Math.max(...scores);
+    const top = pool.filter((_, i) => scores[i] === max);
+    return top[Math.min(top.length - 1, Math.floor(input.random() * top.length))]!;
+  };
   const taken: Dish[] = [];
   const free = (d: Dish) => !taken.includes(d);
   const slots: ((d: Dish) => boolean)[] = [
@@ -147,8 +168,7 @@ export function pickDishes(input: PickInput, count = 3): Dish[] {
   for (let i = 0; i < count; i++) {
     const slot = slots[i % slots.length]!;
     const pool = available.filter((d) => slot(d) && free(d));
-    const promoPool = pool.filter(onPromo);
-    const d = (i === 0 && promoPool.length ? pick(promoPool) : null) ?? pick(pool) ?? pick(available.filter(free));
+    const d = pickBest(pool, i === 0) ?? pickBest(available.filter(free));
     if (d) taken.push(d);
   }
   return taken;
