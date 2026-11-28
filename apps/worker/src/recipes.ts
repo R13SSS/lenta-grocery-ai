@@ -195,7 +195,7 @@ async function resolveIngredients(
       (r) => r.ingredient_idx,
     ),
   );
-  const todo = ingredients.map((ing, idx) => ({ ing, idx })).filter(({ ing, idx }) => needsProduct(ing) && !done.has(idx)).slice(0, Math.max(0, limit));
+  const todo = ingredients.map((ing, idx) => ({ ing, idx })).filter(({ ing, idx }) => needsProduct(ing) && !ing.optional && !done.has(idx)).slice(0, Math.max(0, limit));
   if (todo.length === 0) return 0;
   const storeId = await storeOf(c, userId);
   const results = await Promise.allSettled(todo.map(({ ing }) => fetchItems(storeId, { query: ing.searchQuery, offset: 0, limit: 8 })));
@@ -294,7 +294,7 @@ async function recipeDetail(c: AppContext, userId: number, row: RecipeRow) {
       idx,
       ...ing,
       atHome: !needsProduct(ing),
-      matchState: !needsProduct(ing) ? 'not_needed' : !m ? 'pending' : !product ? 'not_found' : !quantityMilli ? 'quantity_unknown' : 'matched',
+      matchState: !needsProduct(ing) ? 'not_needed' : ing.optional ? 'optional' : !m ? 'pending' : !product ? 'not_found' : !quantityMilli ? 'quantity_unknown' : 'matched',
       product,
       quantityMilli,
       lineEstimateKop: lineKop,
@@ -303,19 +303,20 @@ async function recipeDetail(c: AppContext, userId: number, row: RecipeRow) {
       inBasketPlan: !!product && !ing.optional && needsProduct(ing),
     };
   });
-  const toBuy = lines.filter((l) => l.inBasketPlan);
-  const pricedToBuy = toBuy.filter((l) => l.lineEstimateKop !== null);
-  const unpricedCount = toBuy.length - pricedToBuy.length;
+  const estimateLines = lines.filter((l) => !l.optional && needsProduct(l));
+  const pricedToBuy = estimateLines.filter((l) => l.lineEstimateKop !== null);
+  const unpricedCount = estimateLines.length - pricedToBuy.length;
   return {
     recipe: { ...cardOf(row), steps: JSON.parse(row.steps_json) as string[] },
     ingredients: lines,
     totalEstimateKop: sum(pricedToBuy.map((l) => kopecks(l.lineEstimateKop as number))),
-    estimateCoverage: toBuy.length === 0 ? 'none' : unpricedCount === 0 ? 'complete' : pricedToBuy.length === 0 ? 'none' : 'partial',
+    estimateCoverage: estimateLines.length === 0 ? 'none' : unpricedCount === 0 ? 'complete' : pricedToBuy.length === 0 ? 'none' : 'partial',
     unpricedCount,
     savingsKop: sum(pricedToBuy.map((l) => kopecks(l.lineSavingsKop))),
     ownBrandCount: pricedToBuy.filter((l) => l.product?.isOwnBrand).length,
     promoCount: pricedToBuy.filter((l) => (l.product?.discountPercent ?? 0) > 0).length,
     pendingCount: lines.filter((l) => l.matchState === 'pending').length,
+    notFoundCount: lines.filter((l) => l.matchState === 'not_found').length,
     priceSource: 'Цены из каталога Ленты для вашего магазина; количество — ближайшая упаковка, округлённая вверх',
   };
 }
@@ -356,7 +357,7 @@ async function planView(c: AppContext, userId: number) {
   for (const r of plan) {
     const ings = ingsOf.get(r.id)!;
     const resolved = new Set(matches.filter((m) => m.recipe_id === r.id).map((m) => m.ingredient_idx));
-    pending += ings.filter((i, idx) => needsProduct(i) && !resolved.has(idx)).length;
+    pending += ings.filter((i, idx) => needsProduct(i) && !i.optional && !resolved.has(idx)).length;
   }
   for (const m of matches) {
     const ing = ingsOf.get(m.recipe_id)?.[m.ingredient_idx];
@@ -385,8 +386,11 @@ async function planView(c: AppContext, userId: number) {
   });
   const atHome = [...new Set(plan.flatMap((r) => ingsOf.get(r.id)!.filter((i) => !needsProduct(i)).map((i) => i.name)))];
   const pricedItems = items.filter((i) => i.lineEstimateKop !== null);
-  const unpricedCount = items.length - pricedItems.length;
-  const notFoundCount = matches.filter((m) => !m.product_id).length;
+  const notFoundCount = matches.filter((m) => {
+    const ing = ingsOf.get(m.recipe_id)?.[m.ingredient_idx];
+    return !!ing && !ing.optional && needsProduct(ing) && !m.product_id;
+  }).length;
+  const unpricedCount = items.length - pricedItems.length + notFoundCount + pending;
   return {
     recipes: plan.map(cardOf),
     items,

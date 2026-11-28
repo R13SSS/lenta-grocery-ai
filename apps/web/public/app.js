@@ -707,7 +707,7 @@ function basketScreen() {
             : `После покупки останется ${rub(after, { cents: false })} из бюджета месяца`;
         }
       }
-      total.textContent = s.unpricedCount > 0 ? `Оценено: ${rub(s.totalEstimateKop)} · без цены ${s.unpricedCount}` : `≈ ${rub(s.totalEstimateKop)}`;
+      total.textContent = s.unpricedCount === 0 ? `≈ ${rub(s.totalEstimateKop)}` : s.totalEstimateKop > 0 ? `Оценено: ${rub(s.totalEstimateKop)} · без цены ${s.unpricedCount}` : `Нет полной оценки · без цены ${s.unpricedCount}`;
       meta.textContent = `${s.itemCount} ${plural(s.itemCount, 'товар', 'товара', 'товаров')}` +
         (s.unpricedCount ? ` · без цены: ${s.unpricedCount}` : '') +
         (s.pricesObservedSince ? ` · цены от ${fmtDateTime(s.pricesObservedSince)}` : '');
@@ -1226,7 +1226,7 @@ function recipeDetailScreen(id) {
       ),
       h('p', { class: 'text-muted' }, 'Рецепт и фото блюда созданы ИИ — время и температуру проверяйте по своему опыту.'),
       buyable > 0 && h('div', { class: 'sticky-cta' },
-        h('span', { class: 'sticky-cta-sum' }, `${d.estimateCoverage === 'complete' ? '≈' : 'от'} ${rub(d.totalEstimateKop, { cents: false })}`),
+        h('span', { class: 'sticky-cta-sum' }, d.estimateCoverage === 'complete' ? `≈ ${rub(d.totalEstimateKop, { cents: false })}` : d.estimateCoverage === 'partial' ? `от ${rub(d.totalEstimateKop, { cents: false })}` : 'Цена не рассчитана'),
         h('button', { class: 'btn btn-primary', type: 'button', icon: 'basket', onclick: () => addBtn.click() }, 'В корзину')),
     );
   });
@@ -1263,7 +1263,7 @@ function planScreen() {
       h('section', { class: 'card' },
         h('h2', { class: 'card-title' }, 'Список покупок'),
         plan.items.length === 0
-          ? h('p', { class: 'body text-secondary' }, 'Подбираем товары в каталоге Ленты…')
+          ? h('p', { class: 'body text-secondary' }, plan.pendingCount > 0 ? 'Подбираем товары в каталоге Ленты…' : plan.notFoundCount > 0 ? 'Не удалось подобрать часть товаров. Попробуйте заменить ингредиенты.' : 'Пока нет товаров для покупки.')
           : h('div', { class: 'card-list' }, plan.items.map((i) => h('div', { class: 'basket-row' },
             lentaLink(i.productId, i.name, productImage(i.imageUrl, '', 'thumb')),
             h('span', { class: 'line-main' },

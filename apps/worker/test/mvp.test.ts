@@ -367,7 +367,7 @@ describe('AI recipes, plan and basket', () => {
     expect(byName['Рис']).toMatchObject({ quantityMilli: 1000, lineEstimateKop: 9999 });
     expect(byName['Сливки']).toMatchObject({ quantityMilli: 2000, lineEstimateKop: 23998 });
     expect(byName['Соль']).toMatchObject({ matchState: 'not_needed', product: null });
-    expect(byName['Укроп']).toMatchObject({ matchState: 'not_found' });
+    expect(byName['Укроп']).toMatchObject({ matchState: 'optional', product: null, inBasketPlan: false });
     expect(d.totalEstimateKop).toBe(18400 + 9999 + 23998);
 
     // Swipe: like A (→ saved), dislike B.
