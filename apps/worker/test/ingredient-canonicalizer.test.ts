@@ -8,6 +8,8 @@ describe('ingredient canonicalization', () => {
     expect(canonicalizeIngredientName('Репчатый лук')).toBe('лук репчат');
     expect(canonicalizeIngredientName('Лука')).toBe('лук репчат');
     expect(canonicalizeIngredientName('Помидоры')).toBe('томат');
+    expect(canonicalizeIngredientName('Воды')).toBe('вода');
+    expect(canonicalizeIngredientName('водой')).toBe('вода');
     expect(canonicalizeIngredientName('Сливочное масло')).toBe('масло сливочное');
     expect(canonicalizeIngredientName('шампиньоны')).toBe('шампиньоны');
   });
