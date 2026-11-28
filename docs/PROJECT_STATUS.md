@@ -81,3 +81,9 @@
 ## Recipe source decision (2026-11-28)
 
 Official Lenta recipes catalog (~5.2k public listings) is the preferred source for recipe discovery/content, replacing the plan to build a competing recipe collection. See `docs/RECIPE_SOURCE_LENTA.md`. Full recipe/text/photo import is blocked pending API/terms/licensing verification; the safe initial integration is source-linked recipe index/preview only where permitted. Personalized ranking, promo-product matching, prices and quantities remain deterministic and do not require AI.
+
+## Model-free meal intent parser (2026-11-28)
+
+- Added `apps/worker/src/meal-intent.ts` as a first step toward a useful AI experience: parses Russian free-text requests into budget (kopecks), days, servings, maximum cooking time, clear ingredient exclusions, and broad intent hints.
+- It makes no model calls; the original phrase is retained and unknown language is not converted into invented constraints.
+- Unit tests are added in `apps/worker/test/meal-intent.test.ts`. **Not yet run** in a local environment; parser is not yet wired to recipe selection or UI. This is a foundation, not a finished user-facing feature.
