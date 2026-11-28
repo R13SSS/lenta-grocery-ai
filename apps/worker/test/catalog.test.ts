@@ -50,6 +50,7 @@ beforeEach(async () => {
   });
   await env.DB.batch([
     env.DB.prepare('DELETE FROM basket_items'),
+    env.DB.prepare('UPDATE users SET lenta_store_id = 10 WHERE id = 1'),
     env.DB.prepare('DELETE FROM price_observations'),
     env.DB.prepare('DELETE FROM products'),
     env.DB.prepare('DELETE FROM receipt_lines'),
