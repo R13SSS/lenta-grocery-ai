@@ -22,7 +22,7 @@ function parseNumber(raw:string):number|null {
   const n=Number(v); return Number.isFinite(n) ? n : null;
 }
 function make(raw:string,name:string,status:IngredientCandidate['status'],quantity:number|null=null,unit:IngredientCandidate['unit']=null):IngredientCandidate {
-  return {raw,name:name.trim(),quantity,unit,status};
+  const normalizedName=name.trim(); return {raw,name:normalizedName,canonicalName:canonicalizeIngredientName(normalizedName),quantity,unit,status};
 }
 export function normalizeRecipeIngredient(raw:string):IngredientCandidate {
   const text=clean(raw);

@@ -6,7 +6,7 @@ import type { Hono } from 'hono';
 import { nowIso } from './auth.js';
 import { readJsonBody, isRecord, type AppEnv, type Middleware } from './app-env.js';
 import { extractRecipeDraft } from './recipe-source-adapter.js';
-import { normalizeRecipeIngredients } from './recipe-ingredient-normalizer.js';
+import { normalizeRecipeIngredients } from './recipe-ingredient-normalizer.js';\nimport { findIngredientDuplicates } from './ingredient-canonicalizer.js';
 import { assessRecipeDraft } from './recipe-draft-review.js';
 
 const MAX_JSON_LD_CHARS = 200_000;

@@ -3,8 +3,8 @@ import { normalizeRecipeIngredient, normalizeRecipeIngredients } from '../src/re
 
 describe('conservative ingredient normalization', () => {
   it('converts explicit metric mass and volume to base units', () => {
-    expect(normalizeRecipeIngredient('1,5 кг картофеля')).toMatchObject({ name:'картофеля',quantity:1500,unit:'g',status:'parsed' });
-    expect(normalizeRecipeIngredient('0.5 л молока')).toMatchObject({ name:'молока',quantity:500,unit:'ml',status:'parsed' });
+    expect(normalizeRecipeIngredient('1,5 кг картофеля')).toMatchObject({ name:'картофеля',canonicalName:'картофель',quantity:1500,unit:'g',status:'parsed' });
+    expect(normalizeRecipeIngredient('0.5 л молока')).toMatchObject({ name:'молока',canonicalName:'молоко',quantity:500,unit:'ml',status:'parsed' });
     expect(normalizeRecipeIngredient('250 грамм сахара')).toMatchObject({ name:'сахара',quantity:250,unit:'g',status:'parsed' });
     expect(normalizeRecipeIngredient('1 килограммов муки')).toMatchObject({ name:'муки',quantity:1000,unit:'g',status:'parsed' });
   });
