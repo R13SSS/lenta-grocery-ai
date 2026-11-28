@@ -215,7 +215,8 @@ describe('recipe source draft intake', () => {
       instructions: ['Нарежьте морковь.'], timeMinutes: 35, servings: 4,
       contentPermission: 'unknown', reviewStatus: 'review_required',
       reviewCheck: { state: 'reviewable', calculationReady: false, ingredientCount: 2 },
-      ingredientCandidates: [{ status: 'quantity_unknown', canonicalName: 'морковь' }, { status: 'parsed', canonicalName: 'вода' }],\n      duplicateGroups: [],
+      ingredientCandidates: [{ status: 'quantity_unknown', canonicalName: 'морковь' }, { status: 'parsed', canonicalName: 'вода' }],
+      duplicateGroups: [],
     });
   });
 
