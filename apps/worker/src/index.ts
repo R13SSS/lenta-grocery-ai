@@ -8,6 +8,7 @@ import { registerCatalogRoutes } from './catalog.js';
 import { registerIngestRoutes } from './ingest.js';
 import { registerReceiptRoutes } from './receipts.js';
 import { registerRecipeRoutes } from './recipes.js';
+import { registerRecipeSourceRoutes } from './recipe-sources.js';
 import { SECURITY_HEADERS } from './security-headers.js';
 
 const app = new Hono<AppEnv>();
@@ -118,6 +119,7 @@ registerReceiptRoutes(app, requireSession);
 registerCatalogRoutes(app, requireSession);
 registerBudgetRoutes(app, requireSession);
 registerRecipeRoutes(app, requireSession);
+registerRecipeSourceRoutes(app, requireSession);
 
 app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
 
