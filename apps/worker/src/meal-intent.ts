@@ -22,11 +22,9 @@ function parseMoney(text: string): number | null {
     const cents = Number((raw[1] ?? '').padEnd(2, '0').slice(0, 2));
     if (!Number.isSafeInteger(whole) || !Number.isSafeInteger(cents)) continue;
     const amountKop = whole * 100 + cents;
-    const scale = m[2] ? 1000 : 1;
-    const result = amountKop * scale;
+    const result = amountKop * (m[2] ? 1000 : 1);
+    if (!Number.isSafeInteger(result) || result <= 0 || result > 10_000_000_000) continue;
     return result;
-    if (!Number.isFinite(value) || value <= 0 || value > 100000) continue;
-    return Math.round(value * (m[2] ? 1000 : 1) * 100);
   }
   return null;
 }
