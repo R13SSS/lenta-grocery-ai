@@ -77,3 +77,7 @@
 2. Lenta session lifetime (owner: ~1 month) — iPhone log.
 3. Cron/Queue tests no longer needed (ADR-024).
 4. Merge policy: nothing is merged into `main` without owner approval.
+
+## Recipe source decision (2026-11-28)
+
+Official Lenta recipes catalog (~5.2k public listings) is the preferred source for recipe discovery/content, replacing the plan to build a competing recipe collection. See `docs/RECIPE_SOURCE_LENTA.md`. Full recipe/text/photo import is blocked pending API/terms/licensing verification; the safe initial integration is source-linked recipe index/preview only where permitted. Personalized ranking, promo-product matching, prices and quantities remain deterministic and do not require AI.
