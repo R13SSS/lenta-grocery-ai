@@ -20,12 +20,15 @@ export function registerRecipeSourceRoutes(app: Hono<AppEnv>, requireSession: Mi
               review_status, created_at, updated_at
        FROM recipe_source_drafts WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 100`,
     ).bind(c.get('session').userId).all<Record<string, unknown>>();
-    return c.json({ drafts: rows.results.map((r) => ({
+    return c.json({ drafts: rows.results.map((r) => {
+      const ingredients = JSON.parse(String(r.raw_ingredients_json)) as string[];
+      const candidates = normalizeRecipeIngredients(ingredients);
+      const duplicateGroups = findIngredientDuplicates(candidates);
+      return {
       id: r.id, sourceUrl: r.source_url, title: r.title, description: r.description,
-      ingredients: JSON.parse(String(r.raw_ingredients_json)) as string[],
-      ingredientCandidates: normalizeRecipeIngredients(JSON.parse(String(r.raw_ingredients_json)) as string[]),
+      ingredients, ingredientCandidates: candidates, duplicateGroups,
       reviewCheck: assessRecipeDraft(
-        normalizeRecipeIngredients(JSON.parse(String(r.raw_ingredients_json)) as string[]),
+        candidates,
         JSON.parse(String(r.raw_instructions_json)) as string[], String(r.title ?? ''),
         typeof r.servings === 'number' ? r.servings : null,
         typeof r.time_minutes === 'number' ? r.time_minutes : null,
@@ -35,7 +38,8 @@ export function registerRecipeSourceRoutes(app: Hono<AppEnv>, requireSession: Mi
       imageUrl: r.image_url, tags: JSON.parse(String(r.tags_json)) as string[],
       contentPermission: r.content_permission, reviewStatus: r.review_status,
       createdAt: r.created_at, updatedAt: r.updated_at,
-    })) });
+      };
+    }) });
   });
 
   app.patch('/api/v1/recipe-sources/drafts/:id', requireSession, async (c) => {
