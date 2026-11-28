@@ -434,10 +434,10 @@ describe('AI recipes, plan and basket', () => {
     const q = Object.fromEntries(plan.items.map((i) => [i.productId, i.quantityMilli]));
     expect(q['1001']).toBe(900); // 400 g + 0.5 kg of weighed chicken
     expect(q['1002']).toBe(2000); // 150 g + 800 g = 950 g → two 900 g packs (separately it would be 1 + 1 = 2 too)
-    expect(q['1004']).toBe(400); // 2 onions ≈ 400 g
+    expect(q['1004']).toBeUndefined(); // pieces of a weighed onion have no verified gram weight
     expect(plan.atHome).toEqual(['Соль']);
     const r = await owner(cookie, '/api/v1/plan/to-basket', 'POST', {});
-    expect(await r.json()).toMatchObject({ added: 4 });
+    expect(await r.json()).toMatchObject({ added: 3 });
   });
 
   it('enforces the daily AI cap and the pending-feed limit; invalid model output fails safely', async () => {

@@ -213,7 +213,7 @@ async function resolveIngredients(
            ON CONFLICT(recipe_id, ingredient_idx) DO UPDATE SET product_id = excluded.product_id,
              quantity_milli = excluded.quantity_milli, resolved_at = excluded.resolved_at`,
         )
-        .bind(recipeId, idx, p?.id ?? null, p ? purchaseQuantityMilli(ing, p) : null, now),
+        .bind(recipeId, idx, p?.id ?? null, p ? (purchaseQuantityMilli(ing, p) || null) : null, now),
     );
   });
   if (stmts.length > 0) await db.batch(stmts);
@@ -328,7 +328,8 @@ export function mergedQuantityMilli(n: Pick<Need, 'ings' | 'summedMilli'> & { pr
   if (mass) return purchaseQuantityMilli({ unit: 'г', amount: n.ings.reduce((a, i) => a + (i.amount ?? 0) * (i.unit === 'кг' ? 1000 : 1), 0) }, n.product);
   if (vol) return purchaseQuantityMilli({ unit: 'мл', amount: n.ings.reduce((a, i) => a + (i.amount ?? 0) * (i.unit === 'л' ? 1000 : 1), 0) }, n.product);
   if (pcs) return purchaseQuantityMilli({ unit: 'шт', amount: n.ings.reduce((a, i) => a + (i.amount ?? 0), 0) }, n.product);
-  return Math.min(n.summedMilli, 1_000_000);
+  // Mixed or incompatible units cannot be safely combined; keep the line unpriced.
+  return 0;
 }
 
 async function planView(c: AppContext, userId: number) {
@@ -839,7 +840,7 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
              ON CONFLICT(recipe_id, ingredient_idx) DO UPDATE SET product_id = excluded.product_id,
                quantity_milli = excluded.quantity_milli, resolved_at = excluded.resolved_at`,
           )
-          .bind(row.id, idx, found.id, purchaseQuantityMilli(ing, found), now),
+          .bind(row.id, idx, found.id, purchaseQuantityMilli(ing, found) || (!found.isWeight && ing.unit === 'по вкусу' ? 1000 : null), now),
       ]);
       m = (await db.prepare(MATCH_SQL('rp.recipe_id = ?1 AND rp.ingredient_idx = ?2')).bind(row.id, idx).all<MatchRow>()).results[0];
     }
