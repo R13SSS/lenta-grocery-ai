@@ -104,17 +104,7 @@ export function planMeals(records: StructuredRecipe[], input: PlannerInput): Mea
     return a.title.localeCompare(b.title, 'ru');
   });
 
-  const meals: StructuredRecipe[] = [];
-  const seenCategories = new Set<string>();
-  for (const recipe of ranked) {
-    if (meals.length >= days) break;
-    const recipeCategories = new Set(recipe.ingredients.map((i) => normalize(i.category)));
-    const diversityPenalty = [...recipeCategories].filter((c) => seenCategories.has(c)).length;
-    // Favor category diversity only after preferences and affordability.
-    if (meals.length > 0 && diversityPenalty > recipeCategories.size / 2 && ranked.length - meals.length > 1) continue;
-    meals.push(recipe);
-    for (const c of recipeCategories) seenCategories.add(c);
-  }
+  const meals: StructuredRecipe[] = ranked.slice(0, days);
 
   const costs = meals.map((r) => costFor(r, servings));
   const complete = costs.every((c) => c !== null);
@@ -122,7 +112,7 @@ export function planMeals(records: StructuredRecipe[], input: PlannerInput): Mea
   const estimatedTotalKop = complete && Number.isSafeInteger(knownSum) ? knownSum : costs.some((c) => c !== null) ? knownSum : null;
   if (meals.length < days) warnings.push('not_enough_verified_recipes');
   if (costs.some((c) => c === null)) warnings.push('some_costs_unavailable');
-  if (input.budgetKop !== null && input.budgetKop !== undefined && estimatedTotalKop !== null && estimatedTotalKop > input.budgetKop) warnings.push('budget_exceeded');
+  if (complete && input.budgetKop !== null && input.budgetKop !== undefined && estimatedTotalKop !== null && estimatedTotalKop > input.budgetKop) warnings.push('budget_exceeded');
   if (valid.length === 0) warnings.push('no_recipes_match_constraints');
 
   return {
