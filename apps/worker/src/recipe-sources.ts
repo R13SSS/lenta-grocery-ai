@@ -7,6 +7,7 @@ import { nowIso } from './auth.js';
 import { readJsonBody, isRecord, type AppEnv, type Middleware } from './app-env.js';
 import { extractRecipeDraft } from './recipe-source-adapter.js';
 import { normalizeRecipeIngredients } from './recipe-ingredient-normalizer.js';
+import { assessRecipeDraft } from './recipe-draft-review.js';
 
 const MAX_JSON_LD_CHARS = 200_000;
 const MAX_DRAFTS_PER_USER = 100;
@@ -23,6 +24,12 @@ export function registerRecipeSourceRoutes(app: Hono<AppEnv>, requireSession: Mi
       id: r.id, sourceUrl: r.source_url, title: r.title, description: r.description,
       ingredients: JSON.parse(String(r.raw_ingredients_json)) as string[],
       ingredientCandidates: normalizeRecipeIngredients(JSON.parse(String(r.raw_ingredients_json)) as string[]),
+      reviewCheck: assessRecipeDraft(
+        normalizeRecipeIngredients(JSON.parse(String(r.raw_ingredients_json)) as string[]),
+        JSON.parse(String(r.raw_instructions_json)) as string[], String(r.title ?? ''),
+        typeof r.servings === 'number' ? r.servings : null,
+        typeof r.time_minutes === 'number' ? r.time_minutes : null,
+      ),
       instructions: JSON.parse(String(r.raw_instructions_json)) as string[],
       timeMinutes: r.time_minutes, servings: r.servings, category: r.category,
       imageUrl: r.image_url, tags: JSON.parse(String(r.tags_json)) as string[],
