@@ -63,5 +63,12 @@ describe('schema.org recipe adapter', () => {
     expect(result?.rawInstructions).toEqual([]);
     expect(extractRecipeDraft(' '.repeat(200_001), 'https://example.test')).toBeNull();
   });
+  it('rejects unsafe image and source URLs', () => {
+    const unsafeImage = extractRecipeDraft({ '@type': 'Recipe', name: 'Блюдо', recipeIngredient: ['ингредиент'], image: 'javascript:alert(1)' }, 'https://example.test/recipe');
+    expect(unsafeImage?.imageUrl).toBeNull();
+    expect(extractRecipeDraft({ '@type': 'Recipe', name: 'Блюдо', recipeIngredient: ['ингредиент'] }, 'javascript:alert(1)').toBeNull();
+    const credentialUrl = extractRecipeDraft({ '@type': 'Recipe', name: 'Блюдо', recipeIngredient: ['ингредиент'], image: 'https://user:pass@example.test/photo' }, 'https://example.test/recipe');
+    expect(credentialUrl?.imageUrl).toBeNull();
+  });
 
 });

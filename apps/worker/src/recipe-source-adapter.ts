@@ -66,9 +66,20 @@ function textList(value: unknown, depth = 0): string[] {
   });
 }
 
+function safeHttpsUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 500) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 function imageUrl(value: unknown, depth = 0): string | null {
   if (depth > 8) return null;
-  if (typeof value === 'string') return asText(value);
+  if (typeof value === 'string') return safeHttpsUrl(value);
   if (Array.isArray(value)) {
     for (const entry of value) {
       const found = imageUrl(entry, depth + 1);
@@ -77,7 +88,7 @@ function imageUrl(value: unknown, depth = 0): string | null {
     return null;
   }
   if (!isRecord(value)) return null;
-  return asText(value.url) ?? asText(value.contentUrl) ?? imageUrl(value.item, depth + 1);
+  return safeHttpsUrl(value.url) ?? safeHttpsUrl(value.contentUrl) ?? imageUrl(value.item, depth + 1);
 }
 
 function parseServings(value: unknown): number | null {
@@ -96,6 +107,8 @@ export function extractRecipeDraft(jsonLd: unknown, sourceUrl: string): RecipeSo
     if (jsonLd.length > 200_000) return null;
     try { parsed = JSON.parse(jsonLd) as unknown; } catch { return null; }
   }
+  const safeSourceUrl = safeHttpsUrl(sourceUrl);
+  if (!safeSourceUrl) return null;
   const recipe = findRecipe(parsed);
   if (!recipe) return null;
   const title = asText(recipe.name);
@@ -110,7 +123,7 @@ export function extractRecipeDraft(jsonLd: unknown, sourceUrl: string): RecipeSo
   const rawKeywords = textList(recipe.keywords);
   const tags = rawKeywords.flatMap((s) => s.split(',').map((tag) => tag.trim()).filter(Boolean));
   return {
-    sourceUrl, title, description: asText(recipe.description),
+    sourceUrl: safeSourceUrl, title, description: asText(recipe.description),
     rawIngredients: ingredients, rawInstructions: textList(recipe.recipeInstructions),
     timeMinutes, servings: parseServings(recipe.recipeYield), category,
     imageUrl: image, tags, reviewRequired: true,
