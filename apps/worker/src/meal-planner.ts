@@ -60,6 +60,34 @@ export interface MealPlanResult {
 
 const normalize = (s: string) => s.toLowerCase().replace(/ё/g, 'е').trim();
 const isFinitePositive = (n: number) => Number.isFinite(n) && n > 0;
+const INGREDIENT_ALIASES: Record<string, string> = {
+  'картошка': 'картофель',
+  'картофели': 'картофель',
+  'филе курицы': 'куриное филе',
+  'филе куриное': 'куриное филе',
+  'куриная грудка': 'куриное филе',
+  'грудка куриная': 'куриное филе',
+  'фарш говяжий': 'говяжий фарш',
+  'фарш свиной': 'свиной фарш',
+  'помидоры': 'томат',
+  'томаты': 'томат',
+  'помидор': 'томат',
+  'лук репчатый': 'репчатый лук',
+  'луковица': 'репчатый лук',
+  'масло подсолнечное': 'подсолнечное масло',
+  'масло оливковое': 'оливковое масло',
+  'сахар-песок': 'сахар',
+  'соль поваренная': 'соль',
+  'яйца куриные': 'яйцо',
+  'яйца': 'яйцо',
+  'куриные яйца': 'яйцо',
+};
+
+export function normalizeIngredientKey(nameOrKey: string): string {
+  const clean = normalize(nameOrKey).replace(/\\s+/g, ' ');
+  const alias = INGREDIENT_ALIASES[clean] ?? clean;
+  return alias.replace(/[^a-zа-я0-9]+/g, '-').replace(/^-|-$/g, '');
+}
 const isEligible = (r: StructuredRecipe) =>
   r.source.provenanceStatus === 'approved' &&
   r.instructionsVerified &&
@@ -163,7 +191,7 @@ export function mergeRecipeIngredients(recipes: StructuredRecipe[], targetServin
     }
     const scale = target / recipe.servings;
     for (const ing of recipe.ingredients) {
-      const key = normalize(ing.normalizedKey).replace(/[^a-zа-я0-9]+/g, '-').replace(/^-|-$/g, '');
+      const key = normalizeIngredientKey(ing.normalizedKey || ing.name);
       const name = ing.name.trim();
       if (!key || !name) {
         warnings.push(`invalid_ingredient_skipped:${recipe.id}`);
