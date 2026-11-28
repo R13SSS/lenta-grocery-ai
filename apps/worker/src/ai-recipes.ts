@@ -360,20 +360,28 @@ export function purchaseQuantityMilli(
   product: { isWeight: boolean; packageLabel: string | null; grossGrams: number | null },
 ): number {
   const amount = ing.amount ?? 0;
-  const grams =
-    ing.unit === 'г' ? amount : ing.unit === 'кг' ? amount * 1000 : ing.unit === 'шт' && product.isWeight ? amount * 200 : null;
+  const grams = ing.unit === 'г' ? amount : ing.unit === 'кг' ? amount * 1000 : null;
   const ml = ing.unit === 'мл' ? amount : ing.unit === 'л' ? amount * 1000 : null;
   if (product.isWeight) {
-    const g = grams ?? ml ?? 0;
-    return g > 0 ? Math.max(100, ceilDiv(Math.trunc(g), 10) * 10) : Math.max(100, product.grossGrams ?? 500);
+    // A weighed SKU is priced per kg. Never invent a gram weight for pieces or convert ml to grams.
+    if (grams === null || grams <= 0) return 0;
+    return Math.max(10, ceilDiv(Math.trunc(grams), 10) * 10);
   }
   const pkg = parsePackage(product.packageLabel);
   const packGrams = pkg.grams ?? (product.grossGrams && !pkg.ml && !pkg.pieces ? product.grossGrams : undefined);
-  let packs = 1;
-  if (grams !== null && packGrams) packs = ceilDiv(Math.trunc(grams), packGrams);
-  else if (ml !== null && pkg.ml) packs = ceilDiv(Math.trunc(ml), pkg.ml);
-  else if (ing.unit === 'шт') packs = pkg.pieces ? ceilDiv(Math.trunc(amount), pkg.pieces) : Math.max(1, Math.trunc(amount + 0.99));
-  return Math.min(Math.max(1, packs), 20) * 1000;
+  let packs: number;
+  if (grams !== null) {
+    if (!packGrams) return 0;
+    packs = ceilDiv(Math.trunc(grams), packGrams);
+  } else if (ml !== null) {
+    if (!pkg.ml) return 0;
+    packs = ceilDiv(Math.trunc(ml), pkg.ml);
+  } else if (ing.unit === 'шт') {
+    packs = pkg.pieces ? ceilDiv(Math.trunc(amount), pkg.pieces) : Math.max(1, Math.trunc(amount + 0.99));
+  } else {
+    return 0;
+  }
+  return packs > 0 ? Math.min(packs, 20) * 1000 : 0;
 }
 
 // ---------- dish photo (text-to-image, free allocation) ----------

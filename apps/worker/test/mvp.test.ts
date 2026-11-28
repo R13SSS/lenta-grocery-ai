@@ -213,7 +213,8 @@ describe('pure helpers', () => {
     expect(purchaseQuantityMilli({ amount: 1000, unit: 'г' }, product(RICE))).toBe(2000);
     expect(purchaseQuantityMilli({ amount: 250, unit: 'мл' }, product(CREAM))).toBe(2000); // 2 × 200 ml
     expect(purchaseQuantityMilli({ amount: 403, unit: 'г' }, product(CHICKEN))).toBe(410); // weighed: grams, 10 g steps
-    expect(purchaseQuantityMilli({ amount: 2, unit: 'шт' }, product(ONION))).toBe(400); // ≈ 200 g per piece
+    expect(purchaseQuantityMilli({ amount: 250, unit: 'мл' }, product(CHICKEN))).toBe(0); // no ml-to-grams assumption
+    expect(purchaseQuantityMilli({ amount: 2, unit: 'шт' }, product(ONION))).toBe(0); // unknown piece weight must not be invented
   });
   it('merged plan quantity sums grams before rounding to packs', () => {
     const rice = product(RICE);
