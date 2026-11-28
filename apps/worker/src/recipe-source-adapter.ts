@@ -1,0 +1,97 @@
+/**
+ * Conservative adapter for external schema.org Recipe data.
+ * Extraction creates review drafts only; it never grants provenance approval,
+ * ingredient normalization, cost, or instruction verification.
+ */
+export interface RecipeSourceDraft {
+  sourceUrl: string;
+  title: string;
+  description: string | null;
+  rawIngredients: string[];
+  rawInstructions: string[];
+  timeMinutes: number | null;
+  servings: number | null;
+  category: string | null;
+  imageUrl: string | null;
+  tags: string[];
+  reviewRequired: true;
+}
+
+type UnknownRecord = Record<string, unknown>;
+
+const isRecord = (value: unknown): value is UnknownRecord => typeof value === 'object' && value !== null && !Array.isArray(value);
+const asText = (value: unknown): string | null => typeof value === 'string' && value.trim() ? value.trim() : null;
+
+function typesOf(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : typeof value === 'string' ? [value] : [];
+}
+
+function isRecipe(value: UnknownRecord): boolean {
+  return typesOf(value['@type']).some((type) => type.toLowerCase().split('/').pop() === 'recipe');
+}
+
+function findRecipe(value: unknown): UnknownRecord | null {
+  if (Array.isArray(value)) {
+    for (const entry of value) { const found = findRecipe(entry); if (found) return found; }
+    return null;
+  }
+  if (!isRecord(value)) return null;
+  if (isRecipe(value)) return value;
+  const graph = value['@graph'];
+  return graph ? findRecipe(graph) : null;
+}
+
+function durationMinutes(value: unknown): number | null {
+  if (typeof value !== 'string') return null;
+  // Accept ISO-8601 day/hour/minute durations, but reject seconds and malformed input.
+  const match = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/.exec(value);
+  if (!match || (!match[1] && !match[2] && !match[3])) return null;
+  const total = Number(match[1] ?? 0) * 1440 + Number(match[2] ?? 0) * 60 + Number(match[3] ?? 0);
+  return Number.isSafeInteger(total) && total > 0 && total <= 1440 ? total : null;
+}
+
+function textList(value: unknown): string[] {
+  if (typeof value === 'string') return value.trim() ? [value.trim()] : [];
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (typeof entry === 'string') return entry.trim() ? [entry.trim()] : [];
+    if (!isRecord(entry)) return [];
+    return [asText(entry.text) ?? asText(entry.name)].filter((s): s is string => Boolean(s));
+  });
+}
+
+function parseServings(value: unknown): number | null {
+  const text = typeof value === 'number' ? String(value) : asText(value);
+  if (!text) return null;
+  const match = /^\s*(\d{1,2})\s*(?:порц(?:ия|ии|ий)?|servings?)?\s*$/i.exec(text);
+  if (!match) return null;
+  const servings = Number(match[1]);
+  return servings >= 1 && servings <= 24 ? servings : null;
+}
+
+/** Extract a single Recipe draft from JSON-LD, without making assumptions about recipe validity. */
+export function extractRecipeDraft(jsonLd: unknown, sourceUrl: string): RecipeSourceDraft | null {
+  let parsed = jsonLd;
+  if (typeof jsonLd === 'string') {
+    try { parsed = JSON.parse(jsonLd) as unknown; } catch { return null; }
+  }
+  const recipe = findRecipe(parsed);
+  if (!recipe) return null;
+  const title = asText(recipe.name);
+  const ingredients = textList(recipe.recipeIngredient);
+  if (!title || ingredients.length === 0) return null;
+  const image = typeof recipe.image === 'string' ? recipe.image : isRecord(recipe.image) ? asText(recipe.image.url) : Array.isArray(recipe.image) ? asText(recipe.image[0]) : null;
+  const total = durationMinutes(recipe.totalTime);
+  const prep = durationMinutes(recipe.prepTime);
+  const cook = durationMinutes(recipe.cookTime);
+  const timeMinutes = total ?? (prep !== null && cook !== null ? prep + cook : null);
+  const category = asText(recipe.recipeCategory);
+  const rawKeywords = textList(recipe.keywords);
+  const tags = rawKeywords.flatMap((s) => s.split(',').map((tag) => tag.trim()).filter(Boolean));
+  return {
+    sourceUrl, title, description: asText(recipe.description),
+    rawIngredients: ingredients, rawInstructions: textList(recipe.recipeInstructions),
+    timeMinutes, servings: parseServings(recipe.recipeYield), category,
+    imageUrl: image, tags, reviewRequired: true,
+  };
+}
