@@ -59,12 +59,12 @@ export function parseMealIntent(rawText: string): MealIntent {
   const text = normalize(rawText);
   const hints: string[] = [];
   if (/быстро|не\s+хочу\s+(?:долго\s+)?готовить|минимум\s+готовки|ленив/.test(text)) hints.push('quick');
-  if /дешев|эконом|подешев|бюджетн/.test(text) hints.push('economical');
+  if (/дешев|эконом|подешев|бюджетн/.test(text)) hints.push('economical');
   if (/разнообраз|надоел|не\s+одно\s+и\s+то\s+же/.test(text) hints.push('variety');
-  if /полезн|здоров|пп|легк(?:ое|ая|ую)/.test(text) hints.push('lighter');
-  if /побольше\s+белк|белков/.test(text) hints.push('high-protein');
-  if /остр(?:ое|ый|ая)|поостр/.test(text) hints.push('spicy');
-  if /без\s+остатк|чтобы\s+(?:ничего|продукт(?:ы)?\s+не)\s+не\s+остав/.test(text) hints.push('min-waste');
+  if (/полезн|здоров|пп|легк(?:ое|ая|ую)/.test(text)) hints.push('lighter');
+  if (/побольше\s+белк|белков/.test(text)) hints.push('high-protein');
+  if (/остр(?:ое|ый|ая)|поостр/.test(text)) hints.push('spicy');
+  if (/без\s+остатк|чтобы\s+(?:ничего|продукт(?:ы)?\s+не)\s+не\s+остав/.test(text)) hints.push('min-waste');
   return {
     rawText,
     budgetKop: parseMoney(text),
