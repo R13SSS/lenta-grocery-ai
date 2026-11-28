@@ -945,7 +945,7 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
           isCurrent: p.id === current?.product_id,
         };
       })
-      .sort((a, b) => a.lineEstimateKop - b.lineEstimateKop)
+      .sort((a, b) => (a.lineEstimateKop ?? Number.MAX_SAFE_INTEGER) - (b.lineEstimateKop ?? Number.MAX_SAFE_INTEGER))
       .slice(0, 10);
     return c.json({ ingredient: ing, options });
   });

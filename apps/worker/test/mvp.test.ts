@@ -443,6 +443,9 @@ describe('AI recipes, plan and basket', () => {
     const onion = plan.items.find((i) => i.productId === '1004');
     expect(onion).toMatchObject({ quantityMilli: null, quantityUnknown: true, lineEstimateKop: null });
     expect(plan.quantityUnknownCount).toBe(1);
+    const unknownPiece = await owner(cookie, `/api/v1/recipes/${b.id}/ingredients/2/to-basket`, 'POST', {});
+    expect(unknownPiece.status).toBe(409);
+    expect(await unknownPiece.json()).toMatchObject({ error: 'quantity_unknown', ingredient: 'Лук репчатый' });
     expect(plan.atHome).toEqual(['Соль']);
     const r = await owner(cookie, '/api/v1/plan/to-basket', 'POST', {});
     expect(await r.json()).toMatchObject({ added: 3 });
