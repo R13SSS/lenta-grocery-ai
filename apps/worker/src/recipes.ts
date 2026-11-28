@@ -860,11 +860,11 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
         ...productStatements(c, found, storeId, now),
         db
           .prepare(
-            `INSERT INTO recipe_products (recipe_id, ingredient_idx, product_id, quantity_milli, resolved_at) VALUES (?1, ?2, ?3, ?4, ?5)
+            `INSERT INTO recipe_products (recipe_id, ingredient_idx, product_id, quantity_milli, resolved_at, resolved_store_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT(recipe_id, ingredient_idx) DO UPDATE SET product_id = excluded.product_id,
-               quantity_milli = excluded.quantity_milli, resolved_at = excluded.resolved_at`,
+               quantity_milli = excluded.quantity_milli, resolved_at = excluded.resolved_at, resolved_store_id = excluded.resolved_store_id`,
           )
-          .bind(row.id, idx, found.id, purchaseQuantityMilli(ing, found) || (!found.isWeight && ing.unit === 'по вкусу' ? 1000 : null), now),
+          .bind(row.id, idx, found.id, purchaseQuantityMilli(ing, found) || (!found.isWeight && ing.unit === 'по вкусу' ? 1000 : null), now, storeId),
       ]);
       m = (await db.prepare(MATCH_SQL('rp.recipe_id = ?1 AND rp.ingredient_idx = ?2')).bind(row.id, idx).all<MatchRow>()).results[0];
     }
@@ -991,11 +991,11 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
       ...productStatements(c, p, storeId, now),
       db
         .prepare(
-          `INSERT INTO recipe_products (recipe_id, ingredient_idx, product_id, quantity_milli, resolved_at) VALUES (?1, ?2, ?3, ?4, ?5)
+          `INSERT INTO recipe_products (recipe_id, ingredient_idx, product_id, quantity_milli, resolved_at, resolved_store_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
            ON CONFLICT(recipe_id, ingredient_idx) DO UPDATE SET product_id = excluded.product_id,
-             quantity_milli = excluded.quantity_milli, resolved_at = excluded.resolved_at`,
+             quantity_milli = excluded.quantity_milli, resolved_at = excluded.resolved_at, resolved_store_id = excluded.resolved_store_id`,
         )
-        .bind(row.id, idx, p.id, purchaseQuantityMilli(ing, p), now),
+        .bind(row.id, idx, p.id, purchaseQuantityMilli(ing, p), now, storeId),
     ]);
     await logEvent(c, userId, 'substitution', row.id, { items: 1, ownBrandItems: isOwnBrand(p.name) ? 1 : 0, promoItems: p.discountPercent ? 1 : 0 });
     return c.json(await recipeDetail(c, userId, row));
