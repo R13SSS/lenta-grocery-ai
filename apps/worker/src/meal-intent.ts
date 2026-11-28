@@ -24,7 +24,7 @@ function parseMoney(text: string): number | null {
   return null;
 }
 function parseCount(text: string, unit: RegExp, max: number): number | null {
-  const matches = [...text.matchAll(new RegExp('(\\d{1,2})\\s*' + unit.source, 'gi'))];
+  const matches = [...text.matchAll(new RegExp('(\\\\d{1,2})\\\\s*' + unit.source, 'gi'))];
   if (!matches.length) return null;
   const n = Number(matches[matches.length - 1]![1]);
   return n >= 1 && n <= max ? n : null;
