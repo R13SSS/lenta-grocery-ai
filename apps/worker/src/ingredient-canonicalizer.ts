@@ -2,7 +2,7 @@
  * Conservative Russian ingredient canonicalization.
  * Known aliases/inflections map to stable keys; unknown names are only cleaned.
  */
-const clean = (s: string) => s.toLowerCase().replace(/ё/g, 'е').replace(/[^\\p{L}\\p{N}]+/gu, ' ').replace(/\\s+/g, ' ').trim();
+const clean = (s: string) => s.toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
 
 const ALIASES: Record<string, string> = {
   'картошка':'картофель', 'картошки':'картофель', 'картофеля':'картофель', 'картофелю':'картофель', 'картофелем':'картофель',
