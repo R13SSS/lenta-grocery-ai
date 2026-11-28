@@ -84,7 +84,7 @@ const BASKET_SQL = `
     SELECT id FROM price_observations
     WHERE product_id = b.product_id AND store_id = COALESCE(u.lenta_store_id, 10)
     ORDER BY observed_at DESC, id DESC LIMIT 1)
-  WHERE b.user_id = ?1
+  WHERE b.user_id = ?1 AND b.store_id = COALESCE(u.lenta_store_id, 10)
   ORDER BY b.added_at, b.product_id`;
 
 function basketView(rows: BasketRow[]) {
@@ -204,9 +204,11 @@ export function registerCatalogRoutes(app: Hono<AppEnv>, requireSession: Middlew
     const userId = c.get('session').userId;
     const db = c.env.DB;
     const now = nowIso();
+    const storeId = await storeOf(c, userId);
 
     if (quantity === 0) {
-      await db.prepare('DELETE FROM basket_items WHERE user_id = ?1 AND product_id = ?2').bind(userId, id).run();
+      const storeId = await storeOf(c, userId);
+      await db.prepare('DELETE FROM basket_items WHERE user_id = ?1 AND product_id = ?2 AND store_id = ?3').bind(userId, id, storeId).run();
       return c.json(basketView((await db.prepare(BASKET_SQL).bind(userId).all<BasketRow>()).results));
     }
 
@@ -234,16 +236,16 @@ export function registerCatalogRoutes(app: Hono<AppEnv>, requireSession: Middlew
     }
     if (!known || !validQuantity(quantity, known.is_weight === 1)) return c.json({ error: 'invalid_quantity' }, 400);
 
-    const count = await db.prepare('SELECT COUNT(*) AS n FROM basket_items WHERE user_id = ?1 AND product_id != ?2').bind(userId, id).first<{ n: number }>();
+    const count = await db.prepare('SELECT COUNT(*) AS n FROM basket_items WHERE user_id = ?1 AND store_id = ?2 AND product_id != ?3').bind(userId, storeId, id).first<{ n: number }>();
     if ((count?.n ?? 0) >= MAX_BASKET_ITEMS) return c.json({ error: 'basket_full' }, 409);
 
     stmts.push(
       db
         .prepare(
-          `INSERT INTO basket_items (user_id, product_id, quantity_milli, added_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)
-           ON CONFLICT(user_id, product_id) DO UPDATE SET quantity_milli = excluded.quantity_milli, updated_at = excluded.updated_at`,
+          `INSERT INTO basket_items (user_id, product_id, quantity_milli, added_at, updated_at, store_id) VALUES (?1, ?2, ?3, ?4, ?4, ?5)
+           ON CONFLICT(user_id, product_id) DO UPDATE SET quantity_milli = excluded.quantity_milli, updated_at = excluded.updated_at, store_id = excluded.store_id`,
         )
-        .bind(userId, id, quantity, now),
+        .bind(userId, id, quantity, now, storeId),
     );
     await db.batch(stmts);
     return c.json(basketView((await db.prepare(BASKET_SQL).bind(userId).all<BasketRow>()).results));
