@@ -88,11 +88,14 @@ export function planMeals(records: StructuredRecipe[], input: PlannerInput): Mea
   const preferred = new Set((input.preferredTags ?? []).map(normalize));
   const disliked = new Set(input.dislikedRecipeIds ?? []);
   const prior = new Set(input.previouslySelectedRecipeIds ?? []);
-  const valid = records.filter(isEligible).filter((r) =>
-    !(input.maxCookMinutes && r.timeMinutes > input.maxCookMinutes) &&
-    !r.ingredients.some((i) => exclusions.has(normalize(i.category)) || exclusions.has(normalize(i.normalizedKey))) &&
-    !disliked.has(r.id) && !prior.has(r.id)
-  );
+  const ids = new Set<string>();
+  const valid = records.filter((r) => {
+    if (ids.has(r.id) || !isEligible(r)) return false;
+    ids.add(r.id);
+    return !(input.maxCookMinutes && r.timeMinutes > input.maxCookMinutes) &&
+      !r.ingredients.some((i) => exclusions.has(normalize(i.category)) || exclusions.has(normalize(i.normalizedKey))) &&
+      !disliked.has(r.id) && !prior.has(r.id);
+  });
 
   const ranked = [...valid].sort((a, b) => {
     const tagScore = (r: StructuredRecipe) => r.tags.reduce((s, t) => s + (preferred.has(normalize(t)) ? 3 : 0), 0);
