@@ -2,9 +2,11 @@
  * Conservative, model-free ingredient parsing. Explicit metric and count units only.
  * Kitchen measures, ranges and missing quantities remain unresolved.
  */
+import { canonicalizeIngredientName } from './ingredient-canonicalizer.js';
+
 export type NormalizedIngredientUnit = 'g' | 'ml' | 'piece' | 'to_taste';
 export interface IngredientCandidate {
-  raw: string; name: string; quantity: number | null; unit: NormalizedIngredientUnit | null;
+  raw: string; name: string; canonicalName: string; quantity: number | null; unit: NormalizedIngredientUnit | null;
   status: 'parsed' | 'quantity_unknown' | 'to_taste' | 'ambiguous';
 }
 const UNIT_MAP: Record<string, NormalizedIngredientUnit> = {
