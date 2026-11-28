@@ -208,11 +208,15 @@ describe('recipe source draft intake', () => {
     expect(duplicate.status).toBe(200);
     expect(await duplicate.json()).toMatchObject({ ok: true, created: false, draft: { reviewStatus: 'review_required' } });
     const list = await owner(cookie, '/api/v1/recipe-sources/drafts');
-    expect(await list.json()).toMatchObject({ drafts: [{
+    const listed = await list.json() as { drafts: Array<{ ingredientCandidates: Array<{ status: string }>; reviewCheck: { state: string; calculationReady: boolean; ingredientCount: number } }> };
+    expect(listed.drafts).toHaveLength(1);
+    expect(listed.drafts[0]).toMatchObject({
       title: 'Овощной суп', ingredients: ['2 моркови', '500 мл воды'],
       instructions: ['Нарежьте морковь.'], timeMinutes: 35, servings: 4,
       contentPermission: 'unknown', reviewStatus: 'review_required',
-    }] });
+      reviewCheck: { state: 'reviewable', calculationReady: false, ingredientCount: 2 },
+      ingredientCandidates: [{ status: 'quantity_unknown' }, { status: 'parsed' }],
+    });
   });
 
   it('allows explicit rejection and rights declaration, but never direct approval', async () => {
