@@ -93,3 +93,9 @@ Official Lenta recipes catalog (~5.2k public listings) is the preferred source f
 - Corrected malformed matcher syntax in the variety hint; the parser file was manually re-read after repair.
 - The first-pass parser remains isolated from recipe generation and UI. Do not expose it as a complete planner until constraint mapping, official recipe sourcing, shared-ingredient basket optimization, and budget validation are implemented.
 - Remote GitHub edits cannot substitute for local typecheck/test/browser QA. Parser tests remain unexecuted.
+
+## Meal intent API foundation (2026-11-28)
+
+- Added authenticated `POST /api/v1/meal-intent/parse`, accepting JSON `{ text }` up to 600 characters and returning the deterministic parser result.
+- Added worker-level tests for authentication, parsed budget/day/servings/time/exclusion/hint values, and invalid input length. These are authored but not executed.
+- Endpoint is internal groundwork; no UI exposes it and it does not create meal plans yet.
