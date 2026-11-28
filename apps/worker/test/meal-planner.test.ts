@@ -45,6 +45,12 @@ describe('deterministic meal planner', () => {
     expect(plan.warnings).toContain('budget_exceeded');
   });
 
+  it('deduplicates duplicate source IDs before selection', () => {
+    const plan = planMeals([makeRecipe('duplicate'), makeRecipe('duplicate', { title: 'Same source entry, second record' })], { days: 2, servings: 1 });
+    expect(plan.meals).toHaveLength(1);
+    expect(plan.meals[0]?.id).toBe('duplicate');
+  });
+
   it('excludes disliked and previously chosen recipes', () => {
     const plan = planMeals([makeRecipe('nope'), makeRecipe('also-no')], { days: 2, servings: 2, dislikedRecipeIds: ['nope'], previouslySelectedRecipeIds: ['also-no'] });
     expect(plan.meals).toHaveLength(0);
