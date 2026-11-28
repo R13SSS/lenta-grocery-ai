@@ -97,9 +97,14 @@ export function planMeals(records: StructuredRecipe[], input: PlannerInput): Mea
   const ranked = [...valid].sort((a, b) => {
     const tagScore = (r: StructuredRecipe) => r.tags.reduce((s, t) => s + (preferred.has(normalize(t)) ? 3 : 0), 0);
     const scoreA = tagScore(a), scoreB = tagScore(b);
-    if (scoreA !== scoreB) return scoreB - scoreA;
     const costA = costFor(a, servings), costB = costFor(b, servings);
-    if (input.budgetKop !== null && input.budgetKop !== undefined && costA !== null && costB !== null && costA !== costB) return costA - costB;
+    // When the user set a budget, known cheaper recipes rank first; unknown costs never masquerade as cheap.
+    if (input.budgetKop !== null && input.budgetKop !== undefined) {
+      if (costA === null && costB !== null) return 1;
+      if (costA !== null && costB === null) return -1;
+      if (costA !== null && costB !== null && costA !== costB) return costA - costB;
+      if (scoreA !== scoreB) return scoreB - scoreA;
+    } else if (scoreA !== scoreB) return scoreB - scoreA;
     if (a.timeMinutes !== b.timeMinutes) return a.timeMinutes - b.timeMinutes;
     return a.title.localeCompare(b.title, 'ru');
   });
