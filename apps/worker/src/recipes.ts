@@ -844,9 +844,9 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     const ing = (JSON.parse(row.ingredients_json) as RecipeIngredient[])[idx];
     if (!ing) return c.json({ error: 'not_found' }, 404);
     const db = c.env.DB;
+    const storeId = await storeOf(c, userId);
     let m = (await db.prepare(MATCH_SQL('rp.recipe_id = ?1 AND rp.ingredient_idx = ?2')).bind(row.id, idx).all<MatchRow>()).results[0];
-    if (!m || !m.product_id) {
-      const storeId = await storeOf(c, userId);
+    if (!m || !m.product_id || m.resolved_store_id !== storeId) {
       let found: CatalogProduct | null = null;
       try {
         const res = await fetchItems(storeId, { query: ing.searchQuery, offset: 0, limit: 8 });
