@@ -486,15 +486,16 @@ async function addToBasket(c: AppContext, userId: number, items: { productId: st
   const now = nowIso();
   const db = c.env.DB;
   if (items.length === 0) return 0;
+  const storeId = await storeOf(c, userId);
   await db.batch(
     items.map((i) =>
       db
         .prepare(
-          `INSERT INTO basket_items (user_id, product_id, quantity_milli, added_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)
+          `INSERT INTO basket_items (user_id, product_id, quantity_milli, added_at, updated_at, store_id) VALUES (?1, ?2, ?3, ?4, ?4, ?5)
            ON CONFLICT(user_id, product_id) DO UPDATE SET quantity_milli = MAX(basket_items.quantity_milli, excluded.quantity_milli),
-             updated_at = excluded.updated_at`,
+             updated_at = excluded.updated_at, store_id = excluded.store_id`,
         )
-        .bind(userId, i.productId, Math.min(i.quantityMilli, 1_000_000), now),
+        .bind(userId, i.productId, Math.min(i.quantityMilli, 1_000_000), now, storeId),
     ),
   );
   return items.length;
