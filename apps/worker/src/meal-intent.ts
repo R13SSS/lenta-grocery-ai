@@ -17,7 +17,7 @@ const normalize = (s: string) => s.toLowerCase().replace(/ё/g, 'е').replace(/\
 
 function parseMoney(text: string): number | null {
   // Context-bound values only: "бюджет 1500", "до 2 тыс ₽", "не дороже 1.5к".
-  const re = /(?:бюджет\\s+(?:до\\s+)?|до\\s+|не\\s+дороже\\s+|максимум\\s+|в\\s+пределах\\s+)(\\d{1,5}(?:[.,]\\d{1,2})?)\\s*(тыс(?:яч)?|к|k)?\\s*(?:₽|р(?:уб(?:лей|ля)?)?)?/gi;
+  const re = /(?:бюджет\s+(?:до\s+)?|до\s+|не\s+дороже\s+|максимум\s+|в\s+пределах\s+)(\d{1,5}(?:[.,]\d{1,2})?)\s*(тыс(?:яч)?|к|k)?\s*(?:₽|р(?:уб(?:лей|ля)?)?)?/gi;
   const matches = [...text.matchAll(re)];
   if (!matches.length) return null;
   const m = matches[matches.length - 1]!;
