@@ -46,7 +46,7 @@ export function normalizeRecipeIngredient(raw:string):IngredientCandidate {
     if(!amount||amount<=0||amount>100_000||!unit) return make(raw,name,'ambiguous');
     return make(raw,name,'parsed',amount,unit);
   }
-  const kitchen=/^(\d+(?:[.,]\d+)?|\d+\s*\/\s*\d+)\s*(столов(?:ая|ой) ложк(?:а|и)|чай(?:ная|ной) ложк(?:а|и)|стакан(?:а|ов)?|щепотк(?:а|и)|горсть|пакет(?:а|ов)?|банка|пачк(?:а|и))\s+(.+)$/i.exec(text);
+  const kitchen=/^(\d+(?:[.,]\d+)?|\d+\s*\/\s*\d+)\s*(стол(?:овая|овой|овые|овых) ложк(?:а|и)|чай(?:ная|ной|ные|ных) ложк(?:а|и)|стакан(?:а|ов)?|щепотк(?:а|и)|горсть|пакет(?:а|ов)?|банка|пачк(?:а|и))\s+(.+)$/i.exec(text);
   if(kitchen) return make(raw,kitchen[3]!.trim(),'ambiguous');
   const bare=/^(\d+(?:[.,]\d+)?|\d+\s*\/\s*\d+)\s+(.+)$/i.exec(text);
   if(bare) return make(raw,bare[2]!.trim(),'quantity_unknown');
