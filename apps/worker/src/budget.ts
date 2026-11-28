@@ -53,7 +53,7 @@ export async function budgetView(c: AppContext, userId: number, monthArg?: strin
         `SELECT b.quantity_milli AS q, o.unit_price_kop AS p FROM basket_items b JOIN users u ON u.id = b.user_id
          LEFT JOIN price_observations o ON o.id = (SELECT id FROM price_observations WHERE product_id = b.product_id
            AND store_id = COALESCE(u.lenta_store_id, 10) ORDER BY observed_at DESC, id DESC LIMIT 1)
-         WHERE b.user_id = ?1`,
+         WHERE b.user_id = ?1 AND b.store_id = COALESCE(u.lenta_store_id, 10)`,
       )
       .bind(userId),
   ]);
