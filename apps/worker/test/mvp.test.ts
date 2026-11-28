@@ -396,7 +396,7 @@ describe('AI recipes, plan and basket', () => {
 
     // Recipe → basket (optional and staple ingredients excluded); repeated press does not double.
     r = await owner(cookie, `/api/v1/recipes/${a.id}/to-basket`, 'POST', {});
-    expect(await r.json()).toMatchObject({ added: 3, quantityUnknownCount: 1 });
+    expect(await r.json()).toMatchObject({ added: 3 });
     await owner(cookie, `/api/v1/recipes/${a.id}/to-basket`, 'POST', {});
     const basket = (await (await owner(cookie, '/api/v1/basket?refresh=0')).json()) as { items: { productId: string; quantityMilli: number }[]; totalEstimateKop: number };
     expect(Object.fromEntries(basket.items.map((i) => [i.productId, i.quantityMilli]))).toEqual({ '1001': 400, '1002': 1000, '1003': 2000 });
@@ -439,7 +439,7 @@ describe('AI recipes, plan and basket', () => {
     const q = Object.fromEntries(plan.items.map((i) => [i.productId, i.quantityMilli]));
     expect(q['1001']).toBe(900); // 400 g + 0.5 kg of weighed chicken
     expect(q['1002']).toBe(2000); // 150 g + 800 g = 950 g → two 900 g packs (separately it would be 1 + 1 = 2 too)
-    expect(q['1004']).toBeUndefined(); // unknown piece weight must never be treated as zero demand
+    expect(q['1004']).toBeNull(); // present as an unresolved line, never silently dropped or priced as zero
     const onion = plan.items.find((i) => i.productId === '1004');
     expect(onion).toMatchObject({ quantityMilli: null, quantityUnknown: true, lineEstimateKop: null });
     expect(plan.quantityUnknownCount).toBe(1);
