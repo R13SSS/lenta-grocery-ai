@@ -4,7 +4,7 @@
  */
 import type { Hono } from 'hono';
 import { nowIso } from './auth.js';
-import { readJsonBody, isRecord, type AppContext, type AppEnv, type Middleware } from './app-env.js';
+import { readJsonBody, isRecord, type AppEnv, type Middleware } from './app-env.js';
 import { extractRecipeDraft } from './recipe-source-adapter.js';
 
 const MAX_JSON_LD_CHARS = 200_000;
