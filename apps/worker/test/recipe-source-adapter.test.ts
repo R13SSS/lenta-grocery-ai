@@ -50,4 +50,10 @@ describe('schema.org recipe adapter', () => {
     expect(result?.reviewRequired).toBe(true);
   });
 
+  it('accepts image arrays containing ImageObject metadata and selects the first usable URL', () => {
+    const result = extractRecipeDraft({ '@type': 'Recipe', name: 'Блюдо', recipeIngredient: ['ингредиент'],
+      image: [{ '@type': 'ImageObject', name: 'Фото', contentUrl: 'https://example.test/recipe.jpg' }] }, 'https://example.test/recipe');
+    expect(result?.imageUrl).toBe('https://example.test/recipe.jpg');
+  });
+
 });

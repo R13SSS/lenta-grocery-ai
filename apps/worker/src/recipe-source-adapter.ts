@@ -64,6 +64,19 @@ function textList(value: unknown): string[] {
   });
 }
 
+function imageUrl(value: unknown): string | null {
+  if (typeof value === 'string') return asText(value);
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      const found = imageUrl(entry);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (!isRecord(value)) return null;
+  return asText(value.url) ?? asText(value.contentUrl) ?? imageUrl(value.item);
+}
+
 function parseServings(value: unknown): number | null {
   const text = typeof value === 'number' ? String(value) : asText(value);
   if (!text) return null;
@@ -84,7 +97,7 @@ export function extractRecipeDraft(jsonLd: unknown, sourceUrl: string): RecipeSo
   const title = asText(recipe.name);
   const ingredients = textList(recipe.recipeIngredient);
   if (!title || ingredients.length === 0) return null;
-  const image = typeof recipe.image === 'string' ? recipe.image : isRecord(recipe.image) ? asText(recipe.image.url) : Array.isArray(recipe.image) ? asText(recipe.image[0]) : null;
+  const image = imageUrl(recipe.image);
   const total = durationMinutes(recipe.totalTime);
   const prep = durationMinutes(recipe.prepTime);
   const cook = durationMinutes(recipe.cookTime);
