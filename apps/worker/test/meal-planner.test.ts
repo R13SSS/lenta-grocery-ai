@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeRecipeIngredients, planMeals, type StructuredRecipe } from '../src/meal-planner.js';
+import { mergeRecipeIngredients, normalizeIngredientKey, planMeals, type StructuredRecipe } from '../src/meal-planner.js';
 
 const makeRecipe = (id: string, patch: Partial<StructuredRecipe> = {}): StructuredRecipe => ({
   id, title: id,
@@ -58,6 +58,16 @@ describe('deterministic meal planner', () => {
   });
 });
 
+describe('ingredient name normalization', () => {
+  it('maps common Russian aliases to the same canonical key', () => {
+    expect(normalizeIngredientKey('Картошка')).toBe('картофель');
+    expect(normalizeIngredientKey('Картофель')).toBe('картофель');
+    expect(normalizeIngredientKey('Куриная грудка')).toBe('куриное-филе');
+    expect(normalizeIngredientKey('Филе курицы')).toBe('куриное-филе');
+    expect(normalizeIngredientKey('Помидоры')).toBe('томат');
+    expect(normalizeIngredientKey('Томаты')).toBe('томат');
+  });
+});
 describe('shared ingredient list', () => {
   it('scales quantities per recipe to requested servings and merges canonical keys', () => {
     const first = makeRecipe('one', { title: 'Soup', servings: 2, ingredients: [{ name: 'Картофель', normalizedKey: 'potato', quantity: 300, unit: 'g', category: 'vegetables' }] });
