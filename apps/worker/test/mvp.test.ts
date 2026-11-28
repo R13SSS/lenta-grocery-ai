@@ -2,7 +2,7 @@ import { env, exports } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { extractJson, parsePackage, parseRecipes, purchaseQuantityMilli, validateRecipe } from '../src/ai-recipes.js';
 import { mulDivHalfUp } from '../src/budget.js';
-import { AI_DAILY_CALL_LIMIT, AI_DAILY_IMAGE_LIMIT, aiProvider, alignToDishes, dishProvider, mergedQuantityMilli, pickProduct } from '../src/recipes.js';
+import { AI_DAILY_CALL_LIMIT, AI_DAILY_IMAGE_LIMIT, aiProvider, alignToDishes, dishProvider, mergedQuantityMilli, pickProduct, productNameRelevance } from '../src/recipes.js';
 import { DISHES, pickDishes, sameDish } from '../src/dishes.js';
 import { buildPrompt } from '../src/ai-recipes.js';
 import { IMAGE_MODEL, imagePrompt } from '../src/ai-recipes.js';
@@ -273,6 +273,13 @@ describe('pure helpers', () => {
     expect(user).toContain('2) Картофель по-деревенски (можно приготовить в аэрогриле)');
     expect(user).toContain('супы, каши, макароны и соусы в нём не готовят');
     expect(buildPrompt({ ...base, foodNotes: '', dishes: [{ name: 'Борщ с говядиной', airfryer: false }] }).user).not.toContain('аэрогрил');
+  });
+
+  it('ingredient matching uses token boundaries and rejects one-token matches for multiword ingredients', () => {
+    expect(productNameRelevance('куриное филе', 'Корм для кошек с курицей')).toBe(0);
+    expect(productNameRelevance('куриное филе', 'Филе куриное охлажденное')).toBe(2);
+    expect(productNameRelevance('рис', 'Рис длиннозерный')).toBe(1);
+    expect(productNameRelevance('рис', 'Творожный продукт')).toBe(0);
   });
 
   it('pickProduct: among equally relevant hits Lenta own brand wins', () => {

@@ -139,26 +139,27 @@ async function storeOf(c: AppContext, userId: number): Promise<number> {
 
 const stem = (w: string) => w.toLowerCase().replace(/ё/g, 'е').slice(0, Math.max(3, Math.min(5, w.length - 1)));
 const words = (s: string) => s.toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/).filter((w) => w.length >= 3);
+const tokens = (s: string) => words(s);
 
-/**
- * Picks the in-stock search hit whose name shares the most word stems with the query (≥ 1 required).
- * Among equally relevant hits, Lenta's own brand wins, then the deeper discount, then search order.
- */
+/** Matches query word stems against individual product-name tokens, not arbitrary substrings. */
+export function productNameRelevance(query: string, productName: string): number {
+  const queryStems = [...new Set(words(query).map(stem))];
+  if (!queryStems.length) return 0;
+  const productTokens = tokens(productName);
+  const hits = queryStems.filter((s) => productTokens.some((token) => token.startsWith(s))).length;
+  return queryStems.length > 1 && hits < 2 ? 0 : hits;
+}
+
+/** Picks the in-stock hit with the strongest token match; ties prefer Lenta brand, discount, then order. */
 export function pickProduct(query: string, items: CatalogProduct[]): CatalogProduct | null {
-  const stems = words(query).map(stem);
-  if (stems.length === 0) return null;
   let best: CatalogProduct | null = null;
   let bestScore = 0;
   for (const p of items) {
     if (!p.inStock) continue;
-    const name = p.name.toLowerCase().replace(/ё/g, 'е');
-    const relevance = stems.filter((s) => name.includes(s)).length;
+    const relevance = productNameRelevance(query, p.name);
     if (relevance === 0) continue;
     const score = relevance * 100 + (isOwnBrand(p.name) ? 10 : 0) + Math.trunc(Math.min(p.discountPercent ?? 0, 50) / 10);
-    if (score > bestScore) {
-      best = p;
-      bestScore = score;
-    }
+    if (score > bestScore) { best = p; bestScore = score; }
   }
   return best;
 }
