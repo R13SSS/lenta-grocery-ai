@@ -56,10 +56,11 @@ function textList(value: unknown): string[] {
   return value.flatMap((entry) => {
     if (typeof entry === 'string') return entry.trim() ? [entry.trim()] : [];
     if (!isRecord(entry)) return [];
+    // schema.org HowToSection nests HowToStep records under itemListElement; recurse first so section titles do not replace instructions.
+    const nested = entry.itemListElement ?? entry.steps;
+    if (nested !== undefined) return textList(nested);
     const direct = asText(entry.text) ?? asText(entry.name);
-    if (direct) return [direct];
-    // schema.org HowToSection nests HowToStep records under itemListElement.
-    return textList(entry.itemListElement ?? entry.steps);
+    return direct ? [direct] : [];
   });
 }
 
