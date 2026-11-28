@@ -31,7 +31,7 @@ describe('health', () => {
     const res = await req('/api/v1/health');
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body).toMatchObject({ ok: true, db: 'ok', schemaVersion: '2', version: 'test', authConfigured: true });
+    expect(body).toMatchObject({ ok: true, db: 'ok', schemaVersion: '11', version: 'test', authConfigured: true });
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(res.headers.get('Content-Security-Policy')).toContain("default-src 'self'");
   });
@@ -67,7 +67,7 @@ describe('static UI', () => {
   it('serves design tokens', async () => {
     const res = await req('/tokens.css');
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain('--color-brand: #FFD400');
+    expect(await res.text()).toContain('--color-brand: #003C96');
   });
 });
 
@@ -84,7 +84,7 @@ describe('owner authentication (ADR-022)', () => {
     const cookie = cookieFrom(login);
     const me = await req('/api/v1/me', { headers: { Cookie: cookie } });
     expect(me.status).toBe(200);
-    expect(await me.json()).toMatchObject({ user: { id: 1, timezone: 'Europe/Moscow', currency: 'RUB', lentaStoreId: 46, city: 'Санкт-Петербург' } });
+    expect(await me.json()).toMatchObject({ user: { id: 1, timezone: 'Europe/Moscow', currency: 'RUB', lentaStoreId: 10, city: 'Санкт-Петербург' } });
 
     // Only the hash of the token is stored.
     const stored = await env.DB.prepare('SELECT token_hash FROM sessions').all<{ token_hash: string }>();
@@ -174,5 +174,23 @@ describe('D1 schema rules (STRICT, integer money)', () => {
 
   it('owner row and currency check exist', async () => {
     await expect(env.DB.prepare("UPDATE users SET currency = 'USD' WHERE id = 1").run()).rejects.toThrow();
+  });
+});
+
+
+describe('meal intent parse endpoint', () => {
+  it('requires authentication and returns deterministic constraint parsing', async () => {
+    expect((await postJson('/api/v1/meal-intent/parse', { text: '3 дня' })).status).toBe(401);
+    const login = await postJson('/api/v1/auth/login', { password: PASSWORD });
+    const cookie = cookieFrom(login);
+    const res = await postJson('/api/v1/meal-intent/parse', { text: 'На 3 дня, на 2 человек, бюджет до 1.5 тыс ₽, максимум 30 минут, не хочу курицу, быстро и разнообразно' }, { Cookie: cookie });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ intent: { budgetKop: 150000, days: 3, servings: 2, maxCookMinutes: 30, exclusions: ['курица'], hints: ['quick', 'variety'] } });
+  });
+  it('rejects empty or oversized request text', async () => {
+    const login = await postJson('/api/v1/auth/login', { password: PASSWORD });
+    const cookie = cookieFrom(login);
+    expect((await postJson('/api/v1/meal-intent/parse', { text: ' ' }, { Cookie: cookie })).status).toBe(400);
+    expect((await postJson('/api/v1/meal-intent/parse', { text: 'x'.repeat(601) }, { Cookie: cookie })).status).toBe(400);
   });
 });

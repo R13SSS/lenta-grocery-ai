@@ -3,13 +3,30 @@
   "compilerOptions": {
     "outDir": "dist-types",
     "rootDir": ".",
-    "lib": ["ES2023"],
-    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"]
+    "lib": [
+      "ES2023"
+    ],
+    "types": [
+      "@cloudflare/workers-types",
+      "@cloudflare/vitest-plugin/types"
+    ]
   },
-  "include": ["src", "test"],
+  "include": [
+    "src",
+    "test"
+  ],
   "references": [
-    { "path": "../../packages/money" },
-    { "path": "../../packages/lenta-time" },
-    { "path": "../../packages/infra-crypto" }
+    {
+      "path": "../../packages/money"
+    },
+    {
+      "path": "../../packages/lenta-time"
+    },
+    {
+      "path": "../../packages/infra-crypto"
+    },
+    {
+      "path": "../../packages/lenta-receipts"
+    }
   ]
 }

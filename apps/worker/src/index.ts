@@ -1,25 +1,35 @@
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
-import { SESSION_COOKIE, SESSION_TTL_SECONDS, clearedSessionCookie, login, logout, readSession, sessionCookie, type SessionInfo } from './auth.js';
+import type { AppEnv, Middleware } from './app-env.js';
+import { SESSION_COOKIE, SESSION_TTL_SECONDS, clearedSessionCookie, login, logout, readSession, sessionCookie } from './auth.js';
 import type { Env } from './env.js';
+import { registerBudgetRoutes } from './budget.js';
+import { registerCatalogRoutes } from './catalog.js';
+import { registerIngestRoutes } from './ingest.js';
+import { registerReceiptRoutes } from './receipts.js';
+import { registerRecipeRoutes } from './recipes.js';
+import { registerRecipeSourceRoutes } from './recipe-sources.js';
 import { SECURITY_HEADERS } from './security-headers.js';
-
-type AppEnv = { Bindings: Env; Variables: { session: SessionInfo } };
 
 const app = new Hono<AppEnv>();
 
 app.use('*', async (c, next) => {
   await next();
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) c.res.headers.set(k, v);
-  if (c.req.path.startsWith('/api/')) c.res.headers.set('Cache-Control', 'no-store');
+  if (c.req.path.startsWith('/api/') && !c.res.headers.has('Cache-Control')) c.res.headers.set('Cache-Control', 'no-store');
 });
 
-/** Mutations must be same-origin JSON (defence in depth on top of SameSite=Strict cookies). */
+/**
+ * Mutations must be same-origin JSON (defence in depth on top of SameSite=Strict cookies).
+ * Exception: /api/v1/ingest/* is called by the iPhone script (no browser, no Origin header) and
+ * authenticates with a bearer token only — cookies are never accepted there, so CSRF does not apply.
+ */
 app.use('/api/*', async (c, next) => {
   if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+    const isIngest = c.req.path.startsWith('/api/v1/ingest/');
     const origin = c.req.header('Origin');
     const host = new URL(c.req.url).host;
-    if (!origin || new URL(origin).host !== host) return c.json({ error: 'forbidden_origin' }, 403);
+    if (!isIngest && (!origin || new URL(origin).host !== host)) return c.json({ error: 'forbidden_origin' }, 403);
     if (!(c.req.header('Content-Type') ?? '').toLowerCase().startsWith('application/json')) {
       return c.json({ error: 'json_required' }, 415);
     }
@@ -72,13 +82,13 @@ app.post('/api/v1/auth/login', async (c) => {
   }
 });
 
-async function requireSession(c: Context<AppEnv>, next: () => Promise<void>) {
+const requireSession: Middleware = async (c, next) => {
   const session = await readSession(c.env, getCookie(c, SESSION_COOKIE));
   if (!session) return c.json({ error: 'unauthenticated' }, 401);
   c.set('session', session);
   await next();
   return undefined;
-}
+};
 
 app.post('/api/v1/auth/logout', async (c) => {
   await logout(c.env, getCookie(c, SESSION_COOKIE));
@@ -103,6 +113,13 @@ app.get('/api/v1/me', requireSession, async (c) => {
     sessionExpiresAt: s.expiresAt,
   });
 });
+
+registerIngestRoutes(app, requireSession);
+registerReceiptRoutes(app, requireSession);
+registerCatalogRoutes(app, requireSession);
+registerBudgetRoutes(app, requireSession);
+registerRecipeRoutes(app, requireSession);
+registerRecipeSourceRoutes(app, requireSession);
 
 app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
 

@@ -4,7 +4,7 @@ name: ci
 
 on:
   push:
-    branches: [main, 'phase-03/**']
+    branches: [main, 'phase-0[3-9]/**']
     paths-ignore: ['docs/**', '**/*.md']
   pull_request:
   workflow_dispatch:
@@ -58,7 +58,7 @@ jobs:
 
   deploy:
     needs: [check, secret-scan]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/phase-03/foundation')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:

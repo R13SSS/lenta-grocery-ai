@@ -64,6 +64,21 @@ export function mulByInt(a: Kopecks, factor: number): Kopecks {
   return kopecks(result);
 }
 
+/**
+ * Price per 1000 units × quantity in thousandths (e.g. ₽/kg × grams), rounded half-up to whole
+ * kopecks with integer arithmetic only: (price × milli + 500) div 1000. Non-negative inputs only.
+ */
+export function mulMilliHalfUp(pricePer1000: Kopecks, quantityMilli: number): Kopecks {
+  const p = checkInput(pricePer1000);
+  if (!Number.isSafeInteger(quantityMilli) || quantityMilli < 0 || p < 0) {
+    throw new MoneyError('mulMilliHalfUp expects a non-negative price and integer quantity');
+  }
+  const product = p * quantityMilli;
+  if (!Number.isSafeInteger(product + 500)) throw new MoneyError('Multiplication overflow');
+  const rounded = (product + 500 - ((product + 500) % 1000)) / 1000;
+  return kopecks(rounded);
+}
+
 /** Sums a list of amounts, re-validating after every step (so overflow is detected early). */
 export function sum(values: readonly Kopecks[]): Kopecks {
   let total = 0;

@@ -143,3 +143,23 @@ describe('serialisation and display', () => {
     expect(formatRub(kopecks(n))).toBe(expected);
   });
 });
+
+describe('mulMilliHalfUp (price per kg × grams)', () => {
+  it('rounds half-up to kopecks with integer arithmetic', async () => {
+    const { mulMilliHalfUp, kopecks } = await import('../src/index.js');
+    expect(mulMilliHalfUp(kopecks(19999), 530)).toBe(10599); // 105.9947 → 105.99
+    expect(mulMilliHalfUp(kopecks(19499), 1000)).toBe(19499);
+    expect(mulMilliHalfUp(kopecks(18199), 1200)).toBe(21839); // Lenta: cost × 1.2 kg = price
+    expect(mulMilliHalfUp(kopecks(1), 500)).toBe(1); // 0.5 kop → 1 (half-up)
+    expect(mulMilliHalfUp(kopecks(1), 499)).toBe(0);
+    expect(mulMilliHalfUp(kopecks(8999), 2000)).toBe(17998);
+    expect(mulMilliHalfUp(kopecks(0), 123)).toBe(0);
+  });
+  it('rejects negative or fractional input', async () => {
+    const { mulMilliHalfUp, kopecks } = await import('../src/index.js');
+    expect(() => mulMilliHalfUp(kopecks(-1), 1000)).toThrow();
+    expect(() => mulMilliHalfUp(kopecks(100), 1.5)).toThrow();
+    expect(() => mulMilliHalfUp(kopecks(100), -1)).toThrow();
+  });
+});
+
