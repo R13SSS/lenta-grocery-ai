@@ -87,3 +87,9 @@ Official Lenta recipes catalog (~5.2k public listings) is the preferred source f
 - Added `apps/worker/src/meal-intent.ts` as a first step toward a useful AI experience: parses Russian free-text requests into budget (kopecks), days, servings, maximum cooking time, clear ingredient exclusions, and broad intent hints.
 - It makes no model calls; the original phrase is retained and unknown language is not converted into invented constraints.
 - Unit tests are added in `apps/worker/test/meal-intent.test.ts`. **Not yet run** in a local environment; parser is not yet wired to recipe selection or UI. This is a foundation, not a finished user-facing feature.
+
+## Parser review follow-up (2026-11-28)
+
+- Corrected malformed matcher syntax in the variety hint; the parser file was manually re-read after repair.
+- The first-pass parser remains isolated from recipe generation and UI. Do not expose it as a complete planner until constraint mapping, official recipe sourcing, shared-ingredient basket optimization, and budget validation are implemented.
+- Remote GitHub edits cannot substitute for local typecheck/test/browser QA. Parser tests remain unexecuted.
