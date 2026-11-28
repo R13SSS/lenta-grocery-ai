@@ -430,7 +430,7 @@ describe('AI recipes, plan and basket', () => {
     const gen = (await (await owner(cookie, '/api/v1/recipes/generate', 'POST', {})).json()) as { recipes: { id: number }[] };
     for (const x of gen.recipes) expect((await owner(cookie, `/api/v1/recipes/${x.id}`, 'PUT', { inPlan: true })).status).toBe(200);
     const plan = (await (await owner(cookie, '/api/v1/plan')).json()) as {
-      recipes: { status: string; inPlan: boolean }[];
+      recipes: { id: number; title: string; status: string; inPlan: boolean }[];
       items: { productId: string; quantityMilli: number | null; quantityUnknown: boolean; lineEstimateKop: number | null; forRecipes: number[] }[];
       quantityUnknownCount: number;
       atHome: string[];
@@ -443,7 +443,8 @@ describe('AI recipes, plan and basket', () => {
     const onion = plan.items.find((i) => i.productId === '1004');
     expect(onion).toMatchObject({ quantityMilli: null, quantityUnknown: true, lineEstimateKop: null });
     expect(plan.quantityUnknownCount).toBe(1);
-    const unknownPiece = await owner(cookie, `/api/v1/recipes/${b.id}/ingredients/2/to-basket`, 'POST', {});
+    const recipeB = plan.recipes.find((r) => r.title === RECIPE_B.title)!;
+    const unknownPiece = await owner(cookie, `/api/v1/recipes/${recipeB.id}/ingredients/2/to-basket`, 'POST', {});
     expect(unknownPiece.status).toBe(409);
     expect(await unknownPiece.json()).toMatchObject({ error: 'quantity_unknown', ingredient: 'Лук репчатый' });
     expect(plan.atHome).toEqual(['Соль']);
