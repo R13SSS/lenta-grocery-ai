@@ -143,6 +143,7 @@ beforeEach(async () => {
     return new Response('?', { status: 404 });
   });
   await env.DB.batch([
+    env.DB.prepare('DELETE FROM recipe_source_drafts'),
     env.DB.prepare('DELETE FROM events'),
     env.DB.prepare('DELETE FROM promo_snapshots'),
     env.DB.prepare('DELETE FROM recipe_images'),
@@ -182,6 +183,54 @@ function owner(cookie: string, path: string, method = 'GET', body?: unknown) {
   );
 }
 const product = (raw: unknown) => mapProduct(raw) as CatalogProduct;
+
+describe('recipe source draft intake', () => {
+  it('requires an owner session and stores pasted JSON-LD as review-only data', async () => {
+    const unauth = await exports.default.fetch(new Request(BASE + '/api/v1/recipe-sources/drafts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASE },
+      body: JSON.stringify({ sourceUrl: 'https://example.test/recipe', jsonLd: { '@type': 'Recipe', name: 'Суп', recipeIngredient: ['морковь'] } }),
+    }));
+    expect(unauth.status).toBe(401);
+
+    const cookie = await ownerCookie();
+    const body = { sourceUrl: 'https://example.test/recipe', jsonLd: {
+      '@type': 'Recipe', name: 'Овощной суп', description: 'Простой суп',
+      recipeIngredient: ['2 моркови', '500 мл воды'], totalTime: 'PT35M',
+      recipeYield: '4 порции', recipeInstructions: [{ '@type': 'HowToStep', text: 'Нарежьте морковь.' }],
+      image: 'https://example.test/soup.jpg', keywords: 'обед, быстро',
+    } };
+    const created = await owner(cookie, '/api/v1/recipe-sources/drafts', 'POST', body);
+    expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({ ok: true, created: true, draft: {
+      title: 'Овощной суп', reviewStatus: 'review_required', contentPermission: 'unknown',
+    } });
+    const duplicate = await owner(cookie, '/api/v1/recipe-sources/drafts', 'POST', body);
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.json()).toMatchObject({ ok: true, created: false, draft: { reviewStatus: 'review_required' } });
+    const list = await owner(cookie, '/api/v1/recipe-sources/drafts');
+    expect(await list.json()).toMatchObject({ drafts: [{
+      title: 'Овощной суп', ingredients: ['2 моркови', '500 мл воды'],
+      instructions: ['Нарежьте морковь.'], timeMinutes: 35, servings: 4,
+      contentPermission: 'unknown', reviewStatus: 'review_required',
+    }] });
+  });
+
+  it('rejects invalid URLs, malformed JSON-LD and oversized pasted source data', async () => {
+    const cookie = await ownerCookie();
+    const unsafe = await owner(cookie, '/api/v1/recipe-sources/drafts', 'POST', {
+      sourceUrl: 'javascript:alert(1)', jsonLd: { '@type': 'Recipe', name: 'Dish', recipeIngredient: ['food'] },
+    });
+    expect(unsafe.status).toBe(422);
+    const malformed = await owner(cookie, '/api/v1/recipe-sources/drafts', 'POST', {
+      sourceUrl: 'https://example.test/recipe', jsonLd: '{broken',
+    });
+    expect(malformed.status).toBe(400);
+    const oversized = await owner(cookie, '/api/v1/recipe-sources/drafts', 'POST', {
+      sourceUrl: 'https://example.test/recipe', jsonLd: ' '.repeat(200_001),
+    });
+    expect(oversized.status).toBe(413);
+  });
+});
 
 describe('pure helpers', () => {
   it('mulDivHalfUp is exact integer rounding', () => {

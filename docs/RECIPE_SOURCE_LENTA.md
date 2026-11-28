@@ -59,3 +59,23 @@ This is strategically important: Lenta already connects editorial recipes to pur
 
 - Listing: https://lenta.com/recipes/page/1/
 - Detail example: https://lenta.com/recipes/ryba-zapecennaya-pod-sousom-beshamel-4803721/
+
+
+## Owner-only JSON-LD draft intake (implemented)
+
+The Worker now exposes:
+
+- `POST /api/v1/recipe-sources/drafts` — accepts `{ "sourceUrl": "https://…", "jsonLd": … }`; the JSON-LD can be a parsed object or a pasted JSON string.
+- `GET /api/v1/recipe-sources/drafts` — lists up to 100 of the owner's drafts.
+
+Security and data rules:
+
+- Both routes require the normal owner session and same-origin JSON mutation policy.
+- The Worker never fetches `sourceUrl`; there is no SSRF or hidden crawler.
+- JSON-LD input is capped at 200 KB; extracted ingredient/instruction/tag counts and field lengths are bounded.
+- Duplicate owner+URL submissions are idempotent and do not overwrite an existing review decision.
+- New rows start with `review_status='review_required'` and `content_permission='unknown'`.
+- No raw source data is promoted into the live recipe planner. Approval, ingredient normalization, instruction verification and content permission remain separate human review steps.
+- Database migration: `0011_recipe_source_drafts.sql`.
+
+This intake is a developer/admin tool for collecting candidate metadata, not a public user upload feature and not evidence of permission to reuse the source content.
