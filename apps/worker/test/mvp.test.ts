@@ -236,6 +236,12 @@ describe('pure helpers', () => {
     expect(promos.map((p) => [p.shortName, p.discountPercent])).toEqual([['Шея свиная бескостная', 40]]); // 6% is not a real promo
   });
 
+  it('uses explicit likes as a deterministic taste signal before random tie-breaking', () => {
+    const liked = ['Паста карбонара'];
+    const d = pickDishes({ recent: liked, disliked: [], liked, promos: [], random: () => 0 });
+    expect(d[0]?.name).toBe('Паста болоньезе');
+  });
+
   it('dishes: real classic dishes, main built around a promotion, no repeats of recent or disliked', () => {
     let seed = 0;
     const random = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
