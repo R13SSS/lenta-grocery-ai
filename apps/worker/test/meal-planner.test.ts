@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { planMeals, type StructuredRecipe } from '../src/meal-planner.js';
+
+const makeRecipe = (id: string, patch: Partial<StructuredRecipe> = {}): StructuredRecipe => ({
+  id, title: id,
+  source: { sourceId: 'official-1', sourceTitle: 'Source title', sourceUrl: 'https://example.invalid/recipe', provenanceStatus: 'approved', contentPermission: 'link_only' },
+  ingredients: [{ name: 'Картофель', normalizedKey: 'potato', quantity: 300, unit: 'g', category: 'vegetables' }],
+  servings: 2, timeMinutes: 20, tags: ['quick'], estimatedCostPerServingKop: 12500,
+  instructionsVerified: true, ...patch,
+});
+
+describe('deterministic meal planner', () => {
+  it('only considers provenance-approved and instruction-verified records', () => {
+    const records = [
+      makeRecipe('ok'),
+      makeRecipe('unapproved', { source: { sourceId: 's', sourceTitle: 's', sourceUrl: 'https://example.invalid', provenanceStatus: 'unverified', contentPermission: 'unknown' } }),
+      makeRecipe('unverified-instructions', { instructionsVerified: false }),
+    ];
+    expect(planMeals(records, { days: 3, servings: 2 }).meals.map((r) => r.id)).toEqual(['ok']);
+    expect(planMeals(records, { days: 3, servings: 2 }).warnings).toContain('not_enough_verified_recipes');
+  });
+
+  it('applies hard filters for cooking time and exclusions', () => {
+    const records = [makeRecipe('fast'), makeRecipe('slow', { timeMinutes: 60 }), makeRecipe('meat', { ingredients: [{ name: 'Курица', normalizedKey: 'chicken', quantity: 100, unit: 'g', category: 'курица' }] })];
+    const plan = planMeals(records, { days: 3, servings: 2, maxCookMinutes: 30, exclusions: ['курица'] });
+    expect(plan.meals.map((r) => r.id)).toEqual(['fast']);
+  });
+
+  it('honors explicit likes before cost and time ranking', () => {
+    const records = [makeRecipe('budget', { tags: ['economical'], estimatedCostPerServingKop: 5000 }), makeRecipe('preferred', { tags: ['quick'], estimatedCostPerServingKop: 8000 })];
+    expect(planMeals(records, { days: 1, servings: 1, preferredTags: ['quick'] }).meals[0]?.id).toBe('preferred');
+  });
+
+  it('uses integer kopecks, never treats missing price as free', () => {
+    const records = [makeRecipe('priced', { estimatedCostPerServingKop: 10001 }), makeRecipe('unknown-price', { estimatedCostPerServingKop: null })];
+    const plan = planMeals(records, { days: 2, servings: 2 });
+    expect(plan.estimatedTotalKop).toBe(40002);
+    expect(plan.costCoverage).toBe('partial');
+    expect(plan.warnings).toContain('some_costs_unavailable');
+  });
+
+  it('reports the budget as exceeded without pretending to optimize missing prices', () => {
+    const plan = planMeals([makeRecipe('over', { estimatedCostPerServingKop: 90000 })], { days: 1, servings: 2, budgetKop: 100000 });
+    expect(plan.estimatedTotalKop).toBe(180000);
+    expect(plan.warnings).toContain('budget_exceeded');
+  });
+
+  it('excludes disliked and previously chosen recipes', () => {
+    const plan = planMeals([makeRecipe('nope'), makeRecipe('also-no')], { days: 2, servings: 2, dislikedRecipeIds: ['nope'], previouslySelectedRecipeIds: ['also-no'] });
+    expect(plan.meals).toHaveLength(0);
+    expect(plan.warnings).toContain('no_recipes_match_constraints');
+  });
+});
