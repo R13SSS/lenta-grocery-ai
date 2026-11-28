@@ -247,6 +247,7 @@ const MATCH_SQL = (where: string) => `
     SELECT id FROM price_observations WHERE product_id = rp.product_id AND store_id = COALESCE(u.lenta_store_id, 10)
     ORDER BY observed_at DESC, id DESC LIMIT 1)
   WHERE ${where}
+    AND rp.resolved_store_id = COALESCE(u.lenta_store_id, 10)
   ORDER BY rp.recipe_id, rp.ingredient_idx`;
 
 /** Display-only discount percent (truncated); money itself is always computed from integer kopecks. */
