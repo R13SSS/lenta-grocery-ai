@@ -29,12 +29,12 @@ import { STRONG_DISCOUNT_PERCENT, currentPromos, isOwnBrand } from './promo.js';
 import { pickDishes, sameDish, type Dish, type PickInput } from './dishes.js';
 import { parseMealIntent } from './meal-intent.js';
 
-/** Free-tier guard: at most this many model calls per UTC day (Workers AI free allocation is a hard ceiling). */
-/** ≈ 500–700 Neurons per call with llama-3.3-70b-fast → stays inside the 10 000/day free allocation. */
-export const AI_DAILY_CALL_LIMIT = 15;
+/** Hard application cap on actual text-model invocations, including fallback calls (not user batches). */
+/** 9 × ~700 observed Neurons + 10 × (~104 image + ~30 description) ≈ 7,640/day, below the 10,000 free allocation estimate. */
+export const AI_DAILY_CALL_LIMIT = 9;
 export const RECIPES_PER_CALL = 3;
-/** ≈ 104 Neurons per 1024×768 klein-4b image (+ ≈ 30 for an English description) → 30 images ≈ 4 000 Neurons/day. */
-export const AI_DAILY_IMAGE_LIMIT = 30;
+/** Image cap is shared by first-generation and regenerated images; the estimate includes English descriptions. */
+export const AI_DAILY_IMAGE_LIMIT = 10;
 /** Bump when the image model or prompt style changes: older photos are regenerated once and the URL changes (browser cache). */
 export const IMAGE_STYLE_VERSION = 2;
 /** Generation is refused while this many undecided recipes are waiting in the feed. */
@@ -561,6 +561,16 @@ async function insertRecipes(c: AppContext, userId: number, model: string, list:
 }
 
 /** Creates the dish photo once (daily cap reserved first). Returns true, or the reason it cannot be made now. */
+/** Atomically reserve actual model invocations. Fallback calls consume the same daily budget. */
+async function reserveAiCalls(db: D1Database, day: string, count: number): Promise<boolean> {
+  const reserved = await db.prepare(
+    `INSERT INTO ai_usage (day, calls) VALUES (?1, ?2)
+     ON CONFLICT(day) DO UPDATE SET calls = ai_usage.calls + excluded.calls
+     WHERE ai_usage.calls <= ?3 RETURNING calls`,
+  ).bind(day, count, AI_DAILY_CALL_LIMIT - count).first<{ calls: number }>();
+  return !!reserved;
+}
+
 async function ensureImage(
   c: AppContext,
   row: Pick<RecipeRow, 'id' | 'title' | 'photo_prompt'> & { summary?: string; ingredients_json?: string },
@@ -659,17 +669,12 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     const pending = await db.prepare(`SELECT COUNT(*) AS n FROM recipes WHERE user_id = ?1 AND status = 'new'`).bind(userId).first<{ n: number }>();
     if ((pending?.n ?? 0) >= MAX_PENDING) return c.json({ error: 'feed_full', ...(await feed(c, userId)) }, 409);
     const day = nowIso().slice(0, 10);
-    // Reserve the call before running it, so concurrent requests cannot exceed the daily cap.
-    const reserved = await db
-      .prepare(
-        `INSERT INTO ai_usage (day, calls) VALUES (?1, 1)
-         ON CONFLICT(day) DO UPDATE SET calls = ai_usage.calls + 1 WHERE ai_usage.calls < ?2 RETURNING calls`,
-      )
-      .bind(day, AI_DAILY_CALL_LIMIT)
-      .first<{ calls: number }>();
-    if (!reserved) return c.json({ error: 'ai_daily_limit', aiDailyLimit: AI_DAILY_CALL_LIMIT }, 429);
-
     const ctx = await contextFor(c, userId);
+    // Reserve all primary dish calls atomically; fallback calls reserve one more slot each.
+    const primaryCalls = Math.max(1, ctx.dishes?.length ?? 1);
+    if (!(await reserveAiCalls(db, day, primaryCalls))) {
+      return c.json({ error: 'ai_daily_limit', aiDailyLimit: AI_DAILY_CALL_LIMIT }, 429);
+    }
     const primary = c.env.AI_MODEL || DEFAULT_AI_MODEL;
     const models = primary === FALLBACK_AI_MODEL ? [primary] : [primary, FALLBACK_AI_MODEL];
     let model = primary;
@@ -677,7 +682,7 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     let attempts: unknown[] = [];
     if (ctx.dishes?.length) {
       // Real dishes: one parallel call per dish; only answers that are the requested dish are kept.
-      const per = await generateForDishes(ai, models, ctx);
+      const per = await generateForDishes(ai, models, ctx, () => reserveAiCalls(db, day, 1));
       attempts = per;
       const recipes: GeneratedRecipe[] = [];
       const reasons: string[] = [];
@@ -692,7 +697,8 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
       }
       out = { recipes, rejected: per.length - recipes.length, reasons };
     } else {
-      for (const m of models) {
+      for (const [modelIndex, m] of models.entries()) {
+        if (modelIndex > 0 && !(await reserveAiCalls(db, day, 1))) break;
         model = m;
         const t0 = Date.now();
         try {

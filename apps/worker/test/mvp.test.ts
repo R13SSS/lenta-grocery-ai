@@ -213,8 +213,11 @@ describe('pure helpers', () => {
     expect(purchaseQuantityMilli({ amount: 1000, unit: 'г' }, product(RICE))).toBe(2000);
     expect(purchaseQuantityMilli({ amount: 250, unit: 'мл' }, product(CREAM))).toBe(2000); // 2 × 200 ml
     expect(purchaseQuantityMilli({ amount: 403, unit: 'г' }, product(CHICKEN))).toBe(410); // weighed: grams, 10 g steps
+    expect(purchaseQuantityMilli({ amount: 150.1, unit: 'г' }, product(CHICKEN))).toBe(160); // fractional grams round up, never down
+    expect(purchaseQuantityMilli({ amount: 10.1, unit: 'шт' }, { isWeight: false, packageLabel: '10шт', grossGrams: null })).toBe(2000);
     expect(purchaseQuantityMilli({ amount: 250, unit: 'мл' }, product(CHICKEN))).toBe(0); // no ml-to-grams assumption
     expect(purchaseQuantityMilli({ amount: 2, unit: 'шт' }, product(ONION))).toBe(0); // unknown piece weight must not be invented
+    expect(purchaseQuantityMilli({ amount: 21_000, unit: 'мл' }, product(CREAM))).toBe(0); // >20 packs is unknown, not silently capped
   });
   it('merged plan quantity sums grams before rounding to packs', () => {
     const rice = product(RICE);
@@ -374,7 +377,7 @@ describe('AI recipes, plan and basket', () => {
     const saved = (await (await owner(cookie, '/api/v1/recipes?status=liked')).json()) as { recipes: { id: number; rating: number }[] };
     expect(saved.recipes).toEqual([expect.objectContaining({ id: a.id, rating: 5 })]);
     const feed = (await (await owner(cookie, '/api/v1/recipes/feed')).json()) as { recipes: unknown[]; aiCallsToday: number };
-    expect(feed).toMatchObject({ recipes: [], aiCallsToday: 1 });
+    expect(feed).toMatchObject({ recipes: [], aiCallsToday: 3 });
 
     // Disliked recipes are mentioned to the model next time; prices never are.
     let lastInput = '';

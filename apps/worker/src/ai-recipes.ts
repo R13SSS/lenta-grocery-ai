@@ -305,13 +305,17 @@ export async function generateRecipes(ai: AiBinding, model: string, ctx: RecipeC
  * One model call per named dish, in parallel (production check 2026-11-26: three detailed recipes in one
  * answer did not fit the token limit, so the JSON was cut off). Each dish tries the models in order.
  */
-export async function generateForDishes(ai: AiBinding, models: string[], ctx: RecipeContext) {
+export async function generateForDishes(ai: AiBinding, models: string[], ctx: RecipeContext, reserveFallback?: () => Promise<boolean>) {
   const dishes = ctx.dishes ?? [];
   const results = await Promise.all(
     dishes.map(async (dish) => {
       const one: RecipeContext = { ...ctx, dishes: [dish], count: 1 };
       const tries: Record<string, unknown>[] = [];
-      for (const model of models) {
+      for (const [modelIndex, model] of models.entries()) {
+        if (modelIndex > 0 && reserveFallback && !(await reserveFallback())) {
+          tries.push({ model, error: 'daily_ai_limit' });
+          break;
+        }
         const t0 = Date.now();
         try {
           const out = await generateRecipes(ai, model, one, 2400);
@@ -342,11 +346,11 @@ export function parsePackage(label: string | null): { grams?: number; ml?: numbe
   const n = Number(m[1]!.replace(',', '.'));
   const u = m[2]!.toLowerCase();
   if (!Number.isFinite(n) || n <= 0) return {};
-  if (u === 'кг') return { grams: Math.trunc(n * 1000) };
-  if (u === 'г' || u === 'гр') return { grams: Math.trunc(n) };
-  if (u === 'л') return { ml: Math.trunc(n * 1000) };
-  if (u === 'мл') return { ml: Math.trunc(n) };
-  return { pieces: Math.trunc(n) };
+  if (u === 'кг') return { grams: Math.ceil(n * 1000) };
+  if (u === 'г' || u === 'гр') return { grams: Math.ceil(n) };
+  if (u === 'л') return { ml: Math.ceil(n * 1000) };
+  if (u === 'мл') return { ml: Math.ceil(n) };
+  return { pieces: Math.ceil(n) };
 }
 
 const ceilDiv = (a: number, b: number) => Math.trunc((a + b - 1) / b);
@@ -365,23 +369,23 @@ export function purchaseQuantityMilli(
   if (product.isWeight) {
     // A weighed SKU is priced per kg. Never invent a gram weight for pieces or convert ml to grams.
     if (grams === null || grams <= 0) return 0;
-    return Math.max(10, ceilDiv(Math.trunc(grams), 10) * 10);
+    return Math.max(10, ceilDiv(Math.ceil(grams), 10) * 10);
   }
   const pkg = parsePackage(product.packageLabel);
   const packGrams = pkg.grams ?? (product.grossGrams && !pkg.ml && !pkg.pieces ? product.grossGrams : undefined);
   let packs: number;
   if (grams !== null) {
     if (!packGrams) return 0;
-    packs = ceilDiv(Math.trunc(grams), packGrams);
+    packs = ceilDiv(Math.ceil(grams), packGrams);
   } else if (ml !== null) {
     if (!pkg.ml) return 0;
-    packs = ceilDiv(Math.trunc(ml), pkg.ml);
+    packs = ceilDiv(Math.ceil(ml), pkg.ml);
   } else if (ing.unit === 'шт') {
-    packs = pkg.pieces ? ceilDiv(Math.trunc(amount), pkg.pieces) : Math.max(1, Math.trunc(amount + 0.99));
+    packs = pkg.pieces ? ceilDiv(Math.ceil(amount), pkg.pieces) : Math.max(1, Math.ceil(amount));
   } else {
     return 0;
   }
-  return packs > 0 ? Math.min(packs, 20) * 1000 : 0;
+  return packs > 0 && packs <= 20 ? packs * 1000 : 0;
 }
 
 // ---------- dish photo (text-to-image, free allocation) ----------
