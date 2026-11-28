@@ -696,13 +696,18 @@ function basketScreen() {
     const refreshTotals = () => {
       const s = basketState.summary;
       if (remaining !== null) {
-        const after = remaining - s.totalEstimateKop;
-        budgetLine.className = `caption ${after < 0 ? 'text-danger' : 'text-secondary'}`;
-        budgetLine.textContent = after < 0
-          ? `Превысит остаток бюджета на ${rub(-after, { cents: false })}`
-          : `После покупки останется ${rub(after, { cents: false })} из бюджета месяца`;
+        if (s.unpricedCount > 0) {
+          budgetLine.className = 'caption text-secondary';
+          budgetLine.textContent = `Сравнение с бюджетом неполное: без цены ${s.unpricedCount} ${plural(s.unpricedCount, 'товар', 'товара', 'товаров')}`;
+        } else {
+          const after = remaining - s.totalEstimateKop;
+          budgetLine.className = `caption ${after < 0 ? 'text-danger' : 'text-secondary'}`;
+          budgetLine.textContent = after < 0
+            ? `Превысит остаток бюджета на ${rub(-after, { cents: false })}`
+            : `После покупки останется ${rub(after, { cents: false })} из бюджета месяца`;
+        }
       }
-      total.textContent = `≈ ${rub(s.totalEstimateKop)}`;
+      total.textContent = s.unpricedCount > 0 ? `Оценено: ${rub(s.totalEstimateKop)} · без цены ${s.unpricedCount}` : `≈ ${rub(s.totalEstimateKop)}`;
       meta.textContent = `${s.itemCount} ${plural(s.itemCount, 'товар', 'товара', 'товаров')}` +
         (s.unpricedCount ? ` · без цены: ${s.unpricedCount}` : '') +
         (s.pricesObservedSince ? ` · цены от ${fmtDateTime(s.pricesObservedSince)}` : '');
@@ -1176,10 +1181,11 @@ function recipeDetailScreen(id) {
       toast(`В корзине: ${a.body.added} ${plural(a.body.added, 'товар', 'товара', 'товаров')} для рецепта`);
     };
     const toBuy = d.ingredients.filter((l) => l.inBasketPlan).length;
+    const buyable = d.ingredients.filter((l) => l.inBasketPlan && l.quantityMilli).length;
     const atHome = d.ingredients.filter((l) => l.matchState === 'not_needed');
     const buyRows = d.ingredients.filter((l) => l.matchState !== 'not_needed');
     const servingsText = `${rec.servings} ${plural(rec.servings, 'порцию', 'порции', 'порций')}`;
-    const perServing = rec.servings > 0 ? Math.trunc((d.totalEstimateKop + Math.trunc(rec.servings / 2)) / rec.servings) : null;
+    const perServing = d.estimateCoverage === 'complete' && rec.servings > 0 ? Math.trunc((d.totalEstimateKop + Math.trunc(rec.servings / 2)) / rec.servings) : null;
     return h('div', { class: 'screen recipe-page' },
       h('a', { class: 'back-link', href: rec.status === 'liked' ? '#/recipes/saved' : '#/recipes', icon: 'back' }, h('span', {}, 'Рецепты')),
       h('header', { class: 'recipe-head' },
@@ -1191,8 +1197,9 @@ function recipeDetailScreen(id) {
           h('div', { class: 'recipe-actions' }, likeBtn, planBtn, starRating(rec, sync)),
           h('div', { class: 'recipe-price' },
             h('div', {},
-              h('p', { class: 'caption text-secondary' }, `Продукты на ${servingsText} в Ленте`),
-              h('p', { class: 'recipe-price-value' }, `≈ ${rub(d.totalEstimateKop, { cents: false })}`),
+              h('p', { class: 'caption text-secondary' }, d.estimateCoverage === 'complete' ? `Продукты на ${servingsText} в Ленте` : `Частичная оценка · ${servingsText}`),
+              h('p', { class: 'recipe-price-value' }, d.estimateCoverage === 'complete' ? `≈ ${rub(d.totalEstimateKop, { cents: false })}` : d.estimateCoverage === 'partial' ? `от ${rub(d.totalEstimateKop, { cents: false })}` : 'Нет оценки'),
+              d.unpricedCount > 0 && h('p', { class: 'caption text-secondary' }, `Не учтено позиций: ${d.unpricedCount}. Уточните количество или цену перед покупкой.`),
               perServing !== null && h('p', { class: 'caption text-secondary' }, `≈ ${rub(perServing, { cents: false })} за порцию · ${toBuy} ${plural(toBuy, 'товар', 'товара', 'товаров')}`),
               (d.savingsKop > 0 || d.ownBrandCount > 0) && h('div', { class: 'badge-row' },
                 d.savingsKop > 0 && h('span', { class: 'badge badge-promo' }, `Выгода по акциям ${rub(d.savingsKop, { cents: false })}`),
@@ -1218,8 +1225,8 @@ function recipeDetailScreen(id) {
         ),
       ),
       h('p', { class: 'text-muted' }, 'Рецепт и фото блюда созданы ИИ — время и температуру проверяйте по своему опыту.'),
-      toBuy > 0 && h('div', { class: 'sticky-cta' },
-        h('span', { class: 'sticky-cta-sum' }, `≈ ${rub(d.totalEstimateKop, { cents: false })}`),
+      buyable > 0 && h('div', { class: 'sticky-cta' },
+        h('span', { class: 'sticky-cta-sum' }, `${d.estimateCoverage === 'complete' ? '≈' : 'от'} ${rub(d.totalEstimateKop, { cents: false })}`),
         h('button', { class: 'btn btn-primary', type: 'button', icon: 'basket', onclick: () => addBtn.click() }, 'В корзину')),
     );
   });
@@ -1265,18 +1272,22 @@ function planScreen() {
               productBadges(i),
             ),
             h('span', { class: 'line-sum' }, i.lineEstimateKop === null ? '—' : rub(i.lineEstimateKop))))),
-        h('div', { class: 'line-total kv-row' }, h('span', {}, 'Итого'), h('span', {}, `≈ ${rub(plan.totalEstimateKop)}`)),
+        h('div', { class: 'line-total kv-row' }, h('span', {}, 'Итого'), h('span', {}, plan.estimateCoverage === 'complete' ? `≈ ${rub(plan.totalEstimateKop)}` : plan.estimateCoverage === 'partial' ? `от ${rub(plan.totalEstimateKop)}` : 'Нет оценки')),
         (plan.savingsKop > 0 || plan.ownBrandCount > 0) && h('div', { class: 'badge-row' },
           plan.savingsKop > 0 && h('span', { class: 'badge badge-promo' }, `Выгода по акциям ${rub(plan.savingsKop, { cents: false })}`),
           plan.ownBrandCount > 0 && h('span', { class: 'badge badge-brand' }, `Марка Ленты: ${plan.ownBrandCount}`)),
-        remaining !== null && h('p', { class: `caption ${remaining - plan.totalEstimateKop < 0 ? 'text-danger' : 'text-secondary'}` },
-          remaining - plan.totalEstimateKop < 0
-            ? `Превысит остаток бюджета на ${rub(plan.totalEstimateKop - remaining, { cents: false })}`
-            : `После покупки останется ${rub(remaining - plan.totalEstimateKop, { cents: false })} из бюджета`),
+        remaining !== null && (plan.estimateCoverage === 'complete'
+          ? h('p', { class: `caption ${remaining - plan.totalEstimateKop < 0 ? 'text-danger' : 'text-secondary'}` },
+            remaining - plan.totalEstimateKop < 0
+              ? `Превысит остаток бюджета на ${rub(plan.totalEstimateKop - remaining, { cents: false })}`
+              : `После покупки останется ${rub(remaining - plan.totalEstimateKop, { cents: false })} из бюджета`)
+          : h('p', { class: 'caption text-secondary' }, 'Сравнение с бюджетом неполное: есть позиции без цены или количества.')),
         plan.atHome.length > 0 && h('p', { class: 'caption text-secondary' }, `Проверьте дома: ${plan.atHome.join(', ').toLowerCase()}.`),
         plan.pendingCount > 0 && h('p', { class: 'text-muted' }, `Ещё подбираем товары: ${plan.pendingCount}. Обновите экран.`),
+        plan.notFoundCount > 0 && h('p', { class: 'text-muted' }, `Не нашли подходящий товар в каталоге: ${plan.notFoundCount}. Эти позиции нужно подобрать вручную.`),
+        plan.unpricedCount > 0 && h('p', { class: 'text-muted' }, `Нет достоверной цены или количества для ${plan.unpricedCount} позиций. Они не включены в оценку.`),
         plan.quantityUnknownCount > 0 && h('p', { class: 'text-muted' }, `Для ${plan.quantityUnknownCount} позиций найден товар, но не хватает данных для безопасного расчёта количества. Они не попадут в корзину автоматически.`),
-        plan.items.length > 0 && addBtn,
+        plan.items.some((i) => i.quantityMilli !== null) && addBtn,
       ),
     );
   });

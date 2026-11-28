@@ -303,14 +303,18 @@ async function recipeDetail(c: AppContext, userId: number, row: RecipeRow) {
       inBasketPlan: !!product && !ing.optional && needsProduct(ing),
     };
   });
-  const toBuy = lines.filter((l) => l.inBasketPlan && l.lineEstimateKop !== null);
+  const toBuy = lines.filter((l) => l.inBasketPlan);
+  const pricedToBuy = toBuy.filter((l) => l.lineEstimateKop !== null);
+  const unpricedCount = toBuy.length - pricedToBuy.length;
   return {
     recipe: { ...cardOf(row), steps: JSON.parse(row.steps_json) as string[] },
     ingredients: lines,
-    totalEstimateKop: sum(toBuy.map((l) => kopecks(l.lineEstimateKop as number))),
-    savingsKop: sum(toBuy.map((l) => kopecks(l.lineSavingsKop))),
-    ownBrandCount: toBuy.filter((l) => l.product?.isOwnBrand).length,
-    promoCount: toBuy.filter((l) => (l.product?.discountPercent ?? 0) > 0).length,
+    totalEstimateKop: sum(pricedToBuy.map((l) => kopecks(l.lineEstimateKop as number))),
+    estimateCoverage: toBuy.length === 0 ? 'none' : unpricedCount === 0 ? 'complete' : pricedToBuy.length === 0 ? 'none' : 'partial',
+    unpricedCount,
+    savingsKop: sum(pricedToBuy.map((l) => kopecks(l.lineSavingsKop))),
+    ownBrandCount: pricedToBuy.filter((l) => l.product?.isOwnBrand).length,
+    promoCount: pricedToBuy.filter((l) => (l.product?.discountPercent ?? 0) > 0).length,
     pendingCount: lines.filter((l) => l.matchState === 'pending').length,
     priceSource: 'Цены из каталога Ленты для вашего магазина; количество — ближайшая упаковка, округлённая вверх',
   };
@@ -380,14 +384,20 @@ async function planView(c: AppContext, userId: number) {
     };
   });
   const atHome = [...new Set(plan.flatMap((r) => ingsOf.get(r.id)!.filter((i) => !needsProduct(i)).map((i) => i.name)))];
+  const pricedItems = items.filter((i) => i.lineEstimateKop !== null);
+  const unpricedCount = items.length - pricedItems.length;
+  const notFoundCount = matches.filter((m) => !m.product_id).length;
   return {
     recipes: plan.map(cardOf),
     items,
-    totalEstimateKop: sum(items.filter((i) => i.lineEstimateKop !== null).map((i) => kopecks(i.lineEstimateKop as number))),
-    savingsKop: sum(items.map((i) => kopecks(i.lineSavingsKop))),
-    ownBrandCount: items.filter((i) => i.isOwnBrand).length,
-    promoCount: items.filter((i) => (i.discountPercent ?? 0) > 0).length,
+    totalEstimateKop: sum(pricedItems.map((i) => kopecks(i.lineEstimateKop as number))),
+    estimateCoverage: items.length === 0 ? 'none' : unpricedCount === 0 ? 'complete' : pricedItems.length === 0 ? 'none' : 'partial',
+    unpricedCount,
+    savingsKop: sum(pricedItems.map((i) => kopecks(i.lineSavingsKop))),
+    ownBrandCount: pricedItems.filter((i) => i.isOwnBrand).length,
+    promoCount: pricedItems.filter((i) => (i.discountPercent ?? 0) > 0).length,
     pendingCount: pending,
+    notFoundCount,
     quantityUnknownCount: items.filter((i) => i.quantityUnknown).length,
     atHome,
   };
@@ -1004,6 +1014,6 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
         savingsKop: p.savingsKop,
       });
     }
-    return c.json({ added, pendingCount: p.pendingCount, quantityUnknownCount: p.quantityUnknownCount, totalEstimateKop: p.totalEstimateKop, savingsKop: p.savingsKop });
+    return c.json({ added, pendingCount: p.pendingCount, notFoundCount: p.notFoundCount, quantityUnknownCount: p.quantityUnknownCount, unpricedCount: p.unpricedCount, totalEstimateKop: p.totalEstimateKop, savingsKop: p.savingsKop });
   });
 }

@@ -433,6 +433,9 @@ describe('AI recipes, plan and basket', () => {
       recipes: { id: number; title: string; status: string; inPlan: boolean }[];
       items: { productId: string; quantityMilli: number | null; quantityUnknown: boolean; lineEstimateKop: number | null; forRecipes: number[] }[];
       quantityUnknownCount: number;
+      estimateCoverage: string;
+      unpricedCount: number;
+      notFoundCount: number;
       atHome: string[];
     };
     expect(plan.recipes.every((x) => x.status === 'liked' && x.inPlan)).toBe(true);
@@ -443,6 +446,7 @@ describe('AI recipes, plan and basket', () => {
     const onion = plan.items.find((i) => i.productId === '1004');
     expect(onion).toMatchObject({ quantityMilli: null, quantityUnknown: true, lineEstimateKop: null });
     expect(plan.quantityUnknownCount).toBe(1);
+    expect(plan).toMatchObject({ estimateCoverage: 'partial', unpricedCount: 1, notFoundCount: 0 });
     const recipeB = plan.recipes.find((r) => r.title === RECIPE_B.title)!;
     const unknownPiece = await owner(cookie, `/api/v1/recipes/${recipeB.id}/ingredients/2/to-basket`, 'POST', {});
     expect(unknownPiece.status).toBe(409);
