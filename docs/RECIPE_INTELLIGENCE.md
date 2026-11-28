@@ -1,6 +1,6 @@
 # Recipe intelligence — curated recipes and deterministic personalization
 
-**Status:** architecture proposal for next implementation cycle. No code/data migration in this document.  
+**Status:** architecture proposal; initial taste-aware deterministic picker implemented in `apps/worker/src/dishes.ts` (likes influence selection, promos receive a bounded boost, recent/disliked titles are excluded). Full static recipe library and AI-free recipe details remain future work.  
 **Constraint:** no mandatory AI, no pay-per-token dependency, no paid fallback, accessible in Russia without VPN.
 
 ## Product premise
