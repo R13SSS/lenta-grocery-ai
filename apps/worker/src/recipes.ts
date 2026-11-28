@@ -27,6 +27,7 @@ import { productStatements } from './catalog.js';
 import { CatalogError, fetchItem, fetchItems, type CatalogProduct } from './lenta-catalog.js';
 import { STRONG_DISCOUNT_PERCENT, currentPromos, isOwnBrand } from './promo.js';
 import { pickDishes, sameDish, type Dish, type PickInput } from './dishes.js';
+import { parseMealIntent } from './meal-intent.js';
 
 /** Free-tier guard: at most this many model calls per UTC day (Workers AI free allocation is a hard ceiling). */
 /** ≈ 500–700 Neurons per call with llama-3.3-70b-fast → stays inside the 10 000/day free allocation. */
@@ -606,6 +607,16 @@ async function feed(c: AppContext, userId: number) {
 }
 
 export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middleware): void {
+  /** Model-free preview parser; never calls an AI provider and is not yet a full meal planner. */
+  app.post('/api/v1/meal-intent/parse', requireSession, async (c) => {
+    const parsed = await readJsonBody(c);
+    if (!parsed.ok) return parsed.res;
+    if (!isRecord(parsed.body) || typeof parsed.body.text !== 'string') return c.json({ error: 'invalid_request' }, 400);
+    const text = parsed.body.text.trim();
+    if (!text || text.length > 600) return c.json({ error: 'invalid_text', maxLength: 600 }, 400);
+    return c.json({ intent: parseMealIntent(text) });
+  });
+
   app.get('/api/v1/recipes/feed', requireSession, async (c) => c.json(await feed(c, c.get('session').userId)));
 
   /** «Обновить подборку»: drops undecided recipes (never liked, rated or planned) so the next batch starts clean. */
