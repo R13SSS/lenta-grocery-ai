@@ -190,14 +190,13 @@ async function resolveIngredients(
   limit = MAX_RESOLVE,
 ): Promise<number> {
   const db = c.env.DB;
+  const storeId = await storeOf(c, userId);
+  // Product resolution is store-specific; re-resolve when the selected store changes.
   const done = new Set(
-    (await db.prepare('SELECT ingredient_idx FROM recipe_products WHERE recipe_id = ?1').bind(recipeId).all<{ ingredient_idx: number }>()).results.map(
-      (r) => r.ingredient_idx,
-    ),
+    (await db.prepare('SELECT ingredient_idx FROM recipe_products WHERE recipe_id = ?1 AND resolved_store_id = ?2').bind(recipeId, storeId).all<{ ingredient_idx: number }>()).results.map((r) => r.ingredient_idx),
   );
   const todo = ingredients.map((ing, idx) => ({ ing, idx })).filter(({ ing, idx }) => needsProduct(ing) && !ing.optional && !done.has(idx)).slice(0, Math.max(0, limit));
   if (todo.length === 0) return 0;
-  const storeId = await storeOf(c, userId);
   const results = await Promise.allSettled(todo.map(({ ing }) => fetchItems(storeId, { query: ing.searchQuery, offset: 0, limit: 8 })));
   const now = nowIso();
   const stmts: D1PreparedStatement[] = [];
@@ -209,11 +208,11 @@ async function resolveIngredients(
     stmts.push(
       db
         .prepare(
-          `INSERT INTO recipe_products (recipe_id, ingredient_idx, product_id, quantity_milli, resolved_at) VALUES (?1, ?2, ?3, ?4, ?5)
+          `INSERT INTO recipe_products (recipe_id, ingredient_idx, product_id, quantity_milli, resolved_at, resolved_store_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
            ON CONFLICT(recipe_id, ingredient_idx) DO UPDATE SET product_id = excluded.product_id,
-             quantity_milli = excluded.quantity_milli, resolved_at = excluded.resolved_at`,
+             quantity_milli = excluded.quantity_milli, resolved_at = excluded.resolved_at, resolved_store_id = excluded.resolved_store_id`,
         )
-        .bind(recipeId, idx, p?.id ?? null, p ? (purchaseQuantityMilli(ing, p) || null) : null, now),
+        .bind(recipeId, idx, p?.id ?? null, p ? (purchaseQuantityMilli(ing, p) || null) : null, now, storeId),
     );
   });
   if (stmts.length > 0) await db.batch(stmts);
