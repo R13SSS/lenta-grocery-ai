@@ -12,7 +12,11 @@ describe('conservative ingredient normalization', () => {
     expect(normalizeRecipeIngredient('1/2 шт. лимона')).toMatchObject({ name:'лимона',quantity:0.5,unit:'piece',status:'parsed' });
     expect(normalizeRecipeIngredient('2 штуки яйца')).toMatchObject({ name:'яйца',quantity:2,unit:'piece',status:'parsed' });
     expect(normalizeRecipeIngredient('3 зубчика чеснока')).toMatchObject({ name:'чеснока',quantity:3,unit:'piece',status:'parsed' });
-    expect(normalizeRecipeIngredient('1 яйцо')).toMatchObject({ name:'яйцо',quantity:null,unit:null,status:'quantity_unknown' });
+    expect(normalizeRecipeIngredient('1 яйцо')).toMatchObject({ name:'яйцо',canonicalName:'яйцо',quantity:1,unit:'piece',status:'parsed' });
+    expect(normalizeRecipeIngredient('2 яйца')).toMatchObject({ name:'яйцо',canonicalName:'яйцо',quantity:2,unit:'piece',status:'parsed' });
+    expect(normalizeRecipeIngredient('3 яиц')).toMatchObject({ name:'яйцо',canonicalName:'яйцо',quantity:3,unit:'piece',status:'parsed' });
+    expect(normalizeRecipeIngredient('2 яйца куриные')).toMatchObject({ name:'яйцо',canonicalName:'яйцо',quantity:2,unit:'piece',status:'parsed' });
+    expect(normalizeRecipeIngredient('1/2 яйца')).toMatchObject({ name:'яйцо',canonicalName:'яйцо',quantity:0.5,unit:'piece',status:'parsed' });
   });
   it('recognizes taste suffixes rather than treating them as missing quantity', () => {
     expect(normalizeRecipeIngredient('соль по вкусу')).toMatchObject({ name:'соль',quantity:null,unit:'to_taste',status:'to_taste' });
