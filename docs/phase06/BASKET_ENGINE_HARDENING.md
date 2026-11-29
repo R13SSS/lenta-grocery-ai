@@ -50,3 +50,7 @@ The changes are committed to an isolated branch only. CI must be checked on the 
 - The alternatives endpoint uses the same constraint guard so it does not display incompatible variants as viable alternatives.
 - Multipack wording such as count + «по» + package size is rejected by the parser; an API total gross weight may still be used by the existing explicit fallback.
 - No database schema, deployment, or main-branch change is made by this hardening.
+
+## Ingredient-key whitespace regression
+
+The Phase 06 ingredient-key normalizer had an over-escaped whitespace regex (`\\s`), so repeated spaces/tabs were not collapsed before alias lookup. It is now corrected to match whitespace; tests cover both repeated spaces and tab/newline input. This affects merge keys only and does not add stemming or new semantic aliases.

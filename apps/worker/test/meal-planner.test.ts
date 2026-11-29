@@ -68,6 +68,13 @@ describe('ingredient name normalization', () => {
     expect(normalizeIngredientKey('Томаты')).toBe('томат');
   });
 });
+describe('ingredient key whitespace', () => {
+  it('collapses repeated spaces and tabs before alias lookup', () => {
+    expect(normalizeIngredientKey('Куриное   филе')).toBe('куриное-филе');
+    expect(normalizeIngredientKey('Картошка \t\n')).toBe('картофель');
+  });
+});
+
 describe('shared ingredient list', () => {
   it('scales quantities per recipe to requested servings and merges canonical keys', () => {
     const first = makeRecipe('one', { title: 'Soup', servings: 2, ingredients: [{ name: 'Картофель', normalizedKey: 'potato', quantity: 300, unit: 'g', category: 'vegetables' }] });

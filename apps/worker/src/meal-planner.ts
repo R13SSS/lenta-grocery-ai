@@ -84,7 +84,7 @@ const INGREDIENT_ALIASES: Record<string, string> = {
 };
 
 export function normalizeIngredientKey(nameOrKey: string): string {
-  const clean = normalize(nameOrKey).replace(/\\s+/g, ' ');
+  const clean = normalize(nameOrKey).replace(/\s+/g, ' ');
   const alias = INGREDIENT_ALIASES[clean] ?? clean;
   return alias.replace(/[^a-zа-я0-9]+/g, '-').replace(/^-|-$/g, '');
 }
@@ -177,7 +177,7 @@ export interface SharedShoppingList {
 
 const canonicalUnit = (unit: RecipeIngredientUnit): RecipeIngredientUnit => unit;
 
-/** Merge ingredients across recipes; scale to requested servings and convert kg/l to base g/ml. */
+/** Merge ingredients across recipes; scale servings. Units must already be normalized to g/ml/piece; no cross-dimension conversion occurs here. */
 export function mergeRecipeIngredients(recipes: StructuredRecipe[], targetServings: number): SharedShoppingList {
   const groups = new Map<string, ShoppingListLine>();
   const warnings: string[] = [];
