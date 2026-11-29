@@ -243,7 +243,7 @@ export function registerCatalogRoutes(app: Hono<AppEnv>, requireSession: Middlew
       db
         .prepare(
           `INSERT INTO basket_items (user_id, product_id, quantity_milli, added_at, updated_at, store_id) VALUES (?1, ?2, ?3, ?4, ?4, ?5)
-           ON CONFLICT(user_id, product_id) DO UPDATE SET quantity_milli = excluded.quantity_milli, updated_at = excluded.updated_at, store_id = excluded.store_id`,
+           ON CONFLICT(user_id, product_id, store_id) DO UPDATE SET quantity_milli = excluded.quantity_milli, updated_at = excluded.updated_at`,
         )
         .bind(userId, id, quantity, now, storeId),
     );
@@ -252,7 +252,9 @@ export function registerCatalogRoutes(app: Hono<AppEnv>, requireSession: Middlew
   });
 
   app.post('/api/v1/basket/clear', requireSession, async (c) => {
-    await c.env.DB.prepare('DELETE FROM basket_items WHERE user_id = ?1').bind(c.get('session').userId).run();
+    const userId = c.get('session').userId;
+    const storeId = await storeOf(c, userId);
+    await c.env.DB.prepare('DELETE FROM basket_items WHERE user_id = ?1 AND store_id = ?2').bind(userId, storeId).run();
     return c.json(basketView([]));
   });
 }
