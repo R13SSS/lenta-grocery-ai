@@ -6,7 +6,7 @@ Work branch: `phase-06/basket-engine-hardening`
 
 ## Scope
 
-The current Phase 04 feature branch already contains a deterministic recipe/product matcher and a shopping-plan calculation. Do not duplicate it with a second engine. This branch hardens two edge cases while keeping the main branch and deployed Worker untouched.
+The current Phase 04 feature branch already contains a deterministic recipe/product matcher and a shopping-plan calculation. Do not duplicate it with a second engine. This branch hardens several edge cases while keeping the main branch and deployed Worker untouched.
 
 ## Existing deterministic behavior reviewed
 
