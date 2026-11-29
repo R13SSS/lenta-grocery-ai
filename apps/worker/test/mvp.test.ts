@@ -282,6 +282,10 @@ describe('pure helpers', () => {
   it('package parsing and package-quantity rules', () => {
     expect(parsePackage('Рис, 900г')).toEqual({ grams: 900 });
     expect(parsePackage('1,5 л')).toEqual({ ml: 1500 });
+    expect(parsePackage('2 × 500г')).toEqual({}); // don't mistake inner size for total pack weight
+    expect(parsePackage('500г + 10шт')).toEqual({}); // multiple unit quantities are ambiguous
+    expect(purchaseQuantityMilli({ amount: 1000, unit: 'г' }, { isWeight: false, packageLabel: '2 × 500г', grossGrams: 1000 })).toBe(1000); // API total weight fallback
+    expect(purchaseQuantityMilli({ amount: 1000, unit: 'г' }, { isWeight: false, packageLabel: '2 × 500г', grossGrams: null })).toBe(0); // no total weight → unresolved
     expect(purchaseQuantityMilli({ amount: 150, unit: 'г' }, product(RICE))).toBe(1000); // one 900 g pack
     expect(purchaseQuantityMilli({ amount: 1000, unit: 'г' }, product(RICE))).toBe(2000);
     expect(purchaseQuantityMilli({ amount: 250, unit: 'мл' }, product(CREAM))).toBe(2000); // 2 × 200 ml
@@ -364,6 +368,13 @@ describe('pure helpers', () => {
     expect(productNameRelevance('куриное филе', 'Куриная грудка охлажденная')).toBe(2);
     expect(productNameRelevance('помидор', 'Томаты красные')).toBeGreaterThan(0);
     expect(productNameRelevance('лук репчатый', 'Лук репчатый')).toBe(2);
+  });
+  it('single-word chicken matching rejects pet food and recognizes common chicken cuts', () => {
+    const petFood = product(SEARCH['куриное филе']![0]!);
+    expect(productNameRelevance('курица', petFood.name)).toBe(0);
+    expect(productNameRelevance('курица', CHICKEN.name)).toBe(2);
+    expect(pickProduct('курица', [petFood, product(CHICKEN)])?.id).toBe('1001');
+    expect(pickProduct('курица', [petFood])).toBeNull();
   });
   it('pickProduct: among equally relevant hits Lenta own brand wins', () => {
     expect(pickProduct('сметана', SEARCH['сметана']!.map(product))?.id).toBe('3002');
