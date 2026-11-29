@@ -32,6 +32,13 @@ export function normalizeRecipeIngredient(raw:string):IngredientCandidate {
   const taste=TASTE_SUFFIX.exec(text);
   if(taste) return make(raw,text.slice(0,taste.index)||text,'to_taste',null,'to_taste');
   if(/\d\s*[-–]\s*\d/.test(text)) return make(raw,text,'ambiguous');
+  // A standalone egg is an explicit count, not a bare ingredient with an unknown unit.
+  const standaloneEgg=/^(\d+(?:[.,]\d+)?|\d+\s*\/\s*\d+)\s*(яйцо|яйца|яиц)$/i.exec(text);
+  if(standaloneEgg) {
+    const amount=parseNumber(standaloneEgg[1]!);
+    if(!amount||amount<=0||amount>100_000) return make(raw,'яйцо','ambiguous');
+    return make(raw,'яйцо','parsed',amount,'piece');
+  }
   const metric=/^(\d+(?:[.,]\d+)?|\d+\s*\/\s*\d+)\s*(кг|килограмм(?:а|ов)?|г|грамм(?:а|ов)?|л|литр(?:а|ов)?|мл|миллилитр(?:а|ов)?)\s+(.+)$/i.exec(text);
   if(metric) {
     const amount=parseNumber(metric[1]!); const unitText=metric[2]!; const name=metric[3]!.trim();
@@ -41,10 +48,11 @@ export function normalizeRecipeIngredient(raw:string):IngredientCandidate {
     if(!Number.isFinite(scaled)||scaled>100_000) return make(raw,name,'ambiguous');
     return make(raw,name,'parsed',scaled,unit);
   }
-  const count=/^(\d+(?:[.,]\d+)?|\d+\s*\/\s*\d+)\s*(шт\.?|штук(?:а|и)?|pcs|зубчик(?:а|ов)?|яйц(?:о|а)?|головк(?:а|и)?|лист(?:а|ьев)?)\s+(.+)$/i.exec(text);
+  const count=/^(\d+(?:[.,]\d+)?|\d+\s*\/\s*\d+)\s*(шт\.?|штук(?:а|и)?|pcs|зубчик(?:а|ов)?|яйц(?:о|а)?|яиц|головк(?:а|и)?|лист(?:а|ьев)?)\s+(.+)$/i.exec(text);
   if(count) {
-    const amount=parseNumber(count[1]!); const unitText=count[2]!.replace(/\.$/,''); const name=count[3]!.trim();
+    const amount=parseNumber(count[1]!); const unitText=count[2]!.replace(/\.$/,''); const rawName=count[3]!.trim();
     const unit=UNIT_MAP[unitText]??UNIT_MAP[unitText.replace(/а$/,'')];
+    const name=/^(?:яйцо|яйца|яиц)$/i.test(unitText) ? 'яйцо' : rawName;
     if(!amount||amount<=0||amount>100_000||!unit) return make(raw,name,'ambiguous');
     return make(raw,name,'parsed',amount,unit);
   }
