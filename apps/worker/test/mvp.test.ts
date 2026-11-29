@@ -284,6 +284,7 @@ describe('pure helpers', () => {
     expect(parsePackage('1,5 л')).toEqual({ ml: 1500 });
     expect(parsePackage('2 × 500г')).toEqual({}); // don't mistake inner size for total pack weight
     expect(parsePackage('2 упаковки по 500г')).toEqual({}); // count + "по" is not a total package size
+    expect(purchaseQuantityMilli({ amount: 1000, unit: 'г' }, { isWeight: false, packageLabel: '2 упаковки по 500г', grossGrams: null })).toBe(0);
     expect(parsePackage('2 пачки 500 г')).toEqual({}); // ambiguous multipack wording
     expect(parsePackage('2 пакеты по 500г')).toEqual({}); // plural multipack
     expect(parsePackage('500г + 10шт')).toEqual({}); // multiple unit quantities are ambiguous
