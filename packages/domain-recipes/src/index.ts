@@ -82,7 +82,10 @@ export function scoreRecipe(
       raw += 6;
       reasons.push(`Подходит по тегу «${tag}»`);
     }
-    if (avoided.has(tag)) raw -= 12;
+    if (avoided.has(tag)) {
+      raw -= 12;
+      reasons.push(`Не соответствует предпочтению «${tag}»`);
+    }
     const learnedWeight = learned.tagWeights[tag] ?? 0;
     raw += Math.max(-MAX_TAG_WEIGHT, Math.min(MAX_TAG_WEIGHT, learnedWeight));
     if (learnedWeight >= 2) reasons.push(`Нравится по вашим оценкам: «${tag}»`);
@@ -106,6 +109,7 @@ export function scoreRecipe(
       reasons.push('Вписывается во время приготовления');
     } else {
       raw -= Math.min(15, Math.ceil((recipe.prepMinutes - preferences.maxPrepMinutes) / 10) * 3);
+      reasons.push('Дольше выбранного времени приготовления');
     }
   }
   return { recipeId: recipe.id, score: Math.max(0, Math.min(100, raw)), reasons: [...new Set(reasons)] };
