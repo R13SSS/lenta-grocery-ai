@@ -14,3 +14,7 @@ export interface Env {
   /** Build/version label injected at deploy time. */
   APP_VERSION?: string;
 }
+
+export function isAiEnabled(env: Pick<Env, 'AI_ENABLED'>): boolean {
+  return env.AI_ENABLED === 'true';
+}
