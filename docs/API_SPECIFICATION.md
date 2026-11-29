@@ -33,7 +33,7 @@ Request: `{ clientVersion, windowStart, windowEnd, sessionTokenPresent: boolean,
 
 Response: `200 { runId, reauthRequired, need: [<Lenta Id>], detailsBatchSize }` or `{ runId, reauthRequired: true, reason: "NO_SESSION_TOKEN" | "EMPTY_LIST_WITH_KNOWN_RECEIPTS", need: [] }`.
 
-`need` = ids not stored yet, ids whose amount or time differs from the stored receipt, and ids that previously failed parsing. Invalid list items are recorded as parse failures (when the id is readable) and counted in the run.
+`need` = ids not stored yet, ids whose amount or time differs from the stored receipt, and ids that previously failed parsing. Invalid list items are recorded as parse failures (when the id is readable) and counted in the run. The server stores `requested = need.length` for completion checks.
 
 ### `POST /ingest/details`
 Request: `{ runId, receipts: [{ listItem, details: <full details response, verbatim> }] }` — 1…10 pairs.
@@ -43,7 +43,7 @@ Response: `200 { runId, results: [{ id, result: "imported" | "unchanged" | "conf
 Idempotent: re-sending a stored receipt → `unchanged`; concurrent duplicates import once.
 
 ### `POST /ingest/finish`
-Request: `{ runId?, status: "ok" | "error" | "reauth_required", errorCode?: /[A-Z0-9_]{1,40}/, message?, clientVersion? }`. Without `runId` a run is created and closed (failure before `list`). Updates `sync_state`.
+Request: `{ runId?, status: "ok" | "error" | "reauth_required", errorCode?: /[A-Z0-9_]{1,40}/, message?, clientVersion? }`. Without `runId`, only `error`/`reauth_required` may create a run for failures before `list`; `status: "ok"` requires a server-created `runId`. Before accepting `ok`, the server verifies that every requested receipt has an `imported` or `unchanged` outcome and that the run has no parse failures or conflicts. Incomplete runs return `409 { error: "run_incomplete", requested, imported, unchanged, conflicts, failed, remaining }`; the client must not display success. Updates `sync_state` only after this check. A full-history sync is marked complete only after this server-side validation.
 
 Client error codes used by `lga-sync.js` (1.1.0 retries Lenta 5xx on details up to 3 times and updates itself from `/lga-sync.js` when a newer `VERSION` is published): `LENTA_UNREACHABLE`, `LENTA_LOAD_TIMEOUT`, `LENTA_PAGE_ERROR`, `LENTA_HTTP_<n>`, `LENTA_DETAILS_HTTP_<n>`, `APP_HTTP_<n>`, `SCRIPT_ERROR`.
 
@@ -67,14 +67,14 @@ Client error codes used by `lga-sync.js` (1.1.0 retries Lenta 5xx on details up 
 
 ## 4. Catalog and basket (owner session)
 
-Source: Lenta Integration API (`integration.api.lenta.com`, store from `users.lenta_store_id` = 10 (owner's hypermarket ТК10, migration 0006), channel `lo`, no auth). Catalog prices are **online-delivery estimates**, never receipt prices.
+Source: Lenta Integration API (`integration.api.lenta.com`, selected store from `users.lenta_store_id`; default/test store ID 10 from migration 0006, channel `lo`, no auth). Catalog prices are **online-delivery estimates**, never receipt prices. Basket rows are scoped by `(user, store)`: switching stores shows that store's separate basket, and switching back restores the previous one.
 
 | Method & path | Response |
 |---|---|
 | `GET /catalog/categories[?parentId=N]` | `{ categories: [{ id, name, imageUrl, hasChildren }] }` — top level without `parentId`; adult categories hidden |
 | `GET /catalog/items?q=…|categoryId=N&offset=K` | `{ total, offset, pageSize: 24, items: [CatalogProduct] }`; `502 catalog_unavailable` / `504 catalog_timeout` when Lenta fails |
 | `GET /catalog/items/:id` | `{ item }` + records a price observation |
-| `GET /basket[?refresh=0]` | `{ items: [{ productId, name, imageUrl, isWeight, quantityMilli, unitPriceKop, unitRegularPriceKop, inStock, priceObservedAt, lineEstimateKop }], itemCount, totalEstimateKop, unpricedCount, pricesObservedSince, priceSource }` — prices older than 6 h re-checked (≤ 15 per call); last known price kept if Lenta is down |
+| `GET /basket[?refresh=0]` | `{ items: [{ productId, name, imageUrl, isWeight, quantityMilli, unitPriceKop, unitRegularPriceKop, inStock, priceObservedAt, lineEstimateKop }], itemCount, totalEstimateKop, unpricedCount, pricesObservedSince, priceSource }` — only the selected store's basket and price observations — prices older than 6 h re-checked (≤ 15 per call); last known price kept if Lenta is down |
 | `PUT /basket/items/:productId` `{ quantityMilli }` | basket view; 0 removes; pieces in multiples of 1000, weighed goods in 10 g steps (≤ 1000 kg); name, image and price always come from Lenta, never from the client |
 | `POST /basket/clear` | empty basket view |
 
