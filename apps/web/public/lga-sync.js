@@ -14,7 +14,7 @@
 // Обновления: при каждом запуске скрипт сверяет версию с приложением и при необходимости
 // заменяет сам себя новой версией (код берётся только с адреса вашего приложения).
 
-const VERSION = "1.3.0";
+const VERSION = "1.3.1";
 const SETUP_KEY = "lga.sync.setup";
 const NOTIFY_KEY = "lga.sync.lastNotify";
 const LOG_NAME = "lga-sync-log.jsonl";
