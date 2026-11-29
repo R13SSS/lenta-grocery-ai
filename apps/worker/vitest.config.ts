@@ -22,6 +22,7 @@ export default defineConfig(async () => {
             TEST_MIGRATIONS: migrations,
             OWNER_PASSWORD_SHA256: verifier,
             APP_VERSION: 'test',
+            AI_ENABLED: 'false',
             STATIC_HEADERS_FILE: staticHeadersFile,
           },
         },
