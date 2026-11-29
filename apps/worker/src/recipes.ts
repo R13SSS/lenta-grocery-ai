@@ -7,10 +7,12 @@
 import type { Hono } from 'hono';
 import { kopecks, mulMilliHalfUp, sum } from '@lga/money';
 import { nowIso } from './auth.js';
+import { isAiEnabled } from './env.js';
 import { isRecord, readJsonBody, type AppContext, type AppEnv, type Middleware } from './app-env.js';
 import {
   DEFAULT_AI_MODEL,
   FALLBACK_AI_MODEL,
+  isAllowedAiTextModel,
   base64Bytes,
   describeDishInEnglish,
   generateDishImage,
@@ -71,6 +73,7 @@ export function alignToDishes<T extends { title: string }>(recipes: T[], dishes:
 /** Indirection so tests can supply a fake model; production uses the Workers AI binding. */
 export const aiProvider = {
   get(c: AppContext): AiBinding | undefined {
+    if (!isAiEnabled(c.env)) return undefined;
     return c.env.AI as AiBinding | undefined;
   },
 };
@@ -678,7 +681,7 @@ async function ensureImage(
 ): Promise<true | string> {
   const db = c.env.DB;
   const ai = aiProvider.get(c);
-  if (!ai) return 'ai_not_configured';
+  if (!ai) return isAiEnabled(c.env) ? 'ai_not_configured' : 'ai_disabled';
   const have = await db.prepare('SELECT 1 AS x FROM recipe_images WHERE recipe_id = ?1 AND style_version = ?2').bind(row.id, IMAGE_STYLE_VERSION).first();
   if (have) return true;
   const day = nowIso().slice(0, 10);
@@ -764,8 +767,10 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
 
   app.post('/api/v1/recipes/generate', requireSession, async (c) => {
     const userId = c.get('session').userId;
+    const primary = c.env.AI_MODEL || DEFAULT_AI_MODEL;
+    if (!isAllowedAiTextModel(primary)) return c.json({ error: 'ai_model_not_allowed' }, 503);
     const ai = aiProvider.get(c);
-    if (!ai) return c.json({ error: 'ai_not_configured' }, 503);
+    if (!ai) return c.json({ error: isAiEnabled(c.env) ? 'ai_not_configured' : 'ai_disabled' }, 503);
     const db = c.env.DB;
     const pending = await db.prepare(`SELECT COUNT(*) AS n FROM recipes WHERE user_id = ?1 AND status = 'new'`).bind(userId).first<{ n: number }>();
     if ((pending?.n ?? 0) >= MAX_PENDING) return c.json({ error: 'feed_full', ...(await feed(c, userId)) }, 409);
@@ -776,7 +781,6 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     if (!(await reserveAiCalls(db, day, primaryCalls))) {
       return c.json({ error: 'ai_daily_limit', aiDailyLimit: AI_DAILY_CALL_LIMIT }, 429);
     }
-    const primary = c.env.AI_MODEL || DEFAULT_AI_MODEL;
     const models = primary === FALLBACK_AI_MODEL ? [primary] : [primary, FALLBACK_AI_MODEL];
     let model = primary;
     let out: { recipes: GeneratedRecipe[]; rejected: number; reasons: string[] } | null = null;
