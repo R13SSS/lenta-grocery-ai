@@ -696,7 +696,7 @@ function basketScreen() {
     const refreshTotals = () => {
       const s = basketState.summary;
       if (remaining !== null) {
-        if (s.unpricedCount > 0) {
+        if (s.unpricedCount > 0 || s.stalePriceCount > 0) {
           budgetLine.className = 'caption text-secondary';
           budgetLine.textContent = `Сравнение с бюджетом ${s.stalePriceCount ? 'ориентировочное' : 'неполное'}: ${[s.unpricedCount ? `без цены ${s.unpricedCount}` : '', s.stalePriceCount ? `устаревшие цены ${s.stalePriceCount}` : ''].filter(Boolean).join(' · ')}`;
         } else {
