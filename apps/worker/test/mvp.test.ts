@@ -476,6 +476,34 @@ describe('AI recipes, plan and basket', () => {
     expect(basket.totalEstimateKop).toBe(18400 + 9999 + 23998);
   });
 
+  it('re-resolves recipe matches and basket additions after switching the selected store', async () => {
+    const cookie = await ownerCookie();
+    const gen = (await (await owner(cookie, '/api/v1/recipes/generate', 'POST', {})).json()) as { recipes: { id: number; title: string }[] };
+    const a = gen.recipes.find((x) => x.title === RECIPE_A.title)!;
+
+    // A deliberately newer, implausibly low observation from the old store must never win.
+    await env.DB.prepare(
+      `INSERT INTO price_observations (product_id, store_id, channel, observed_at, unit_price_kop, unit_regular_kop, pack_price_kop, is_promo, is_loyalty_price, in_stock)
+       VALUES ('1001', 10, 'lo', '2099-01-01T00:00:00.000Z', 1, 1, 1, 0, 0, 1)`,
+    ).run();
+    await env.DB.prepare('UPDATE users SET lenta_store_id = 46 WHERE id = 1').run();
+
+    const detail = (await (await owner(cookie, `/api/v1/recipes/${a.id}`)).json()) as {
+      ingredients: { name: string; matchState: string; product: { unitPriceKop: number } | null }[];
+    };
+    expect(detail.ingredients.find((i) => i.name === 'Куриное филе')).toMatchObject({
+      matchState: 'matched', product: { unitPriceKop: 45999 },
+    });
+    const resolved = await env.DB.prepare('SELECT DISTINCT resolved_store_id FROM recipe_products WHERE recipe_id = ?1').bind(a.id).all<{ resolved_store_id: number }>();
+    expect(resolved.results).toEqual([{ resolved_store_id: 46 }]);
+
+    await owner(cookie, `/api/v1/recipes/${a.id}/to-basket`, 'POST', {});
+    const basketRows = await env.DB.prepare('SELECT DISTINCT store_id FROM basket_items WHERE user_id = 1').all<{ store_id: number }>();
+    expect(basketRows.results).toEqual([{ store_id: 46 }]);
+    const basket = (await (await owner(cookie, '/api/v1/basket?refresh=0')).json()) as { itemCount: number };
+    expect(basket.itemCount).toBe(3);
+  });
+
   it('a staple («обычно есть дома») is added to the basket only on request and stays out of totals and the plan', async () => {
     const cookie = await ownerCookie();
     const gen = (await (await owner(cookie, '/api/v1/recipes/generate', 'POST', {})).json()) as { recipes: { id: number; title: string }[] };
