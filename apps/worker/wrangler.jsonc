@@ -29,6 +29,7 @@
     "head_sampling_rate": 1
   },
   "vars": {
-    "APP_VERSION": "dev"
+    "APP_VERSION": "dev",
+    "AI_ENABLED": "false"
   }
 }
