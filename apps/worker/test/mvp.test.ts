@@ -535,7 +535,7 @@ describe('AI recipes, plan and basket', () => {
 
   it('refreshes stale recipe and plan prices, while failed refreshes keep a stale label', async () => {
     const cookie = await ownerCookie();
-    const generated = (await (await owner(cookie, '/api/v1/recipes/generate', 'POST')).json()) as { recipes: { id: number; ingredientNames: string[] }[] };
+    const generated = (await (await owner(cookie, '/api/v1/recipes/generate', 'POST')).json()) as { recipes: { id: number; title: string; ingredientNames: string[] }[] };
     const recipe = generated.recipes.find((r) => r.title === RECIPE_A.title);
     expect(recipe).toBeDefined();
     const riceSearch = SEARCH['рис']!;
