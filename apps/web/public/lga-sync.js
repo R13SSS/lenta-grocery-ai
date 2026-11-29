@@ -138,7 +138,9 @@ function listScript(windowStart, windowEnd, pageSize) {
   return pageScript(`
     out.items = [];
     if (out.session) {
-      for (let page = 0; page < 60; page++) {
+      // The ingest API accepts at most 1000 list items. Read one extra page to detect
+      // truncation explicitly instead of silently treating a partial history as complete.
+      for (let page = 0; page <= 50; page++) {
         const url = "/api-gateway/v1/purchases?startDate=${windowStart}&endDate=${windowEnd}&operationType=all&limit=${pageSize}&offset=" + page * ${pageSize};
         const r = await fetch(url, { credentials: "include", headers: H });
         out.status = r.status;
@@ -146,6 +148,7 @@ function listScript(windowStart, windowEnd, pageSize) {
         const j = await r.json();
         const L = Array.isArray(j.OrderList) ? j.OrderList : null;
         if (!L) { out.status = -1; break; }
+        if (page === 50 && L.length > 0) { out.truncated = true; break; }
         out.items.push(...L);
         if (L.length < ${pageSize}) break;
       }
@@ -165,7 +168,7 @@ function detailsScript(ids) {
           status = r.status;
           if (r.status === 200) { try { body = await r.json(); } catch (e) { status = -1; } }
         } catch (e) { status = 0; }
-        if (body || (status >= 400 && status < 500)) break;
+        if (body || (status >= 400 && status < 500 && ![408, 425, 429].includes(status))) break;
       }
       out.details.push({ id: id, status: status, body: body });
       await new Promise((res) => setTimeout(res, 150));
@@ -198,6 +201,7 @@ async function sync(setup) {
     const listed = await runInPage(wv, listScript(cfg.windowStart, cfg.windowEnd, cfg.listPageSize || 20), 90000);
     res.session = listed.session;
     res.diag = listed.diag;
+    if (listed.truncated) throw new SyncError("LENTA_LIST_LIMIT_EXCEEDED", "В истории больше 1000 чеков за период; список не был импортирован частично.");
     if (listed.session && listed.status !== 200) throw new SyncError("LENTA_HTTP_" + listed.status);
     res.listed = listed.items.length;
 
