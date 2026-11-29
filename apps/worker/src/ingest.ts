@@ -448,9 +448,11 @@ export function registerIngestRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     const db = c.env.DB;
     const now = nowIso();
 
-    // A run can also fail before `list` (Lenta unreachable): then there is no run yet.
+    // A client may report a failure before `list` (e.g. Lenta is unreachable).
+    // An `ok` result, however, must always refer to a real run whose server-side work is complete.
     let runId: number;
     if (b['runId'] === undefined || b['runId'] === null) {
+      if (status === 'ok') return c.json({ error: 'run_required' }, 409);
       const clientVersion = typeof b['clientVersion'] === 'string' && CLIENT_VERSION_RE.test(b['clientVersion']) ? b['clientVersion'] : 'unknown';
       const created = await db
         .prepare(
@@ -464,6 +466,26 @@ export function registerIngestRoutes(app: Hono<AppEnv>, requireSession: Middlewa
       if (!run) return c.json({ error: 'unknown_run' }, 404);
       if (run.status !== 'running') return c.json({ ok: true, runId: run.id, alreadyFinished: true });
       runId = run.id;
+    }
+
+    if (status === 'ok') {
+      const progress = await db
+        .prepare('SELECT requested, imported, unchanged, conflicts, failed FROM ingest_runs WHERE id = ?1 AND user_id = ?2 AND token_id = ?3')
+        .bind(runId, p.userId, p.tokenId)
+        .first<{ requested: number; imported: number; unchanged: number; conflicts: number; failed: number }>();
+      if (!progress) return c.json({ error: 'unknown_run' }, 404);
+      const completed = progress.imported + progress.unchanged;
+      if (progress.failed > 0 || progress.conflicts > 0 || completed !== progress.requested) {
+        return c.json({
+          error: 'run_incomplete',
+          requested: progress.requested,
+          imported: progress.imported,
+          unchanged: progress.unchanged,
+          conflicts: progress.conflicts,
+          failed: progress.failed,
+          remaining: Math.max(0, progress.requested - completed),
+        }, 409);
+      }
     }
 
     const stmts = [
