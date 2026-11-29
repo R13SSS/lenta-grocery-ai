@@ -12,6 +12,11 @@
  */
 export const DEFAULT_AI_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 export const FALLBACK_AI_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
+/** Restrict overrides to the two text models reviewed for the Free-plan path. */
+const ALLOWED_AI_TEXT_MODELS = new Set([DEFAULT_AI_MODEL, FALLBACK_AI_MODEL]);
+export function isAllowedAiTextModel(model: string): boolean {
+  return ALLOWED_AI_TEXT_MODELS.has(model);
+}
 /** Models documented to support response_format json_schema. */
 const JSON_MODE_MODELS = new Set(['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct']);
 
