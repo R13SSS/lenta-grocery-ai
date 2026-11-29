@@ -43,3 +43,10 @@ The current Phase 04 feature branch already contains a deterministic recipe/prod
 ## Validation
 
 The changes are committed to an isolated branch only. CI must be checked on the branch after these commits; no merge or deployment is performed by this work.
+
+## Follow-up hardening added in the latest commit
+
+- Product matches must preserve explicitly specified percentages and dietary/form qualifiers. The query can be broad, but the ingredient name is passed as an attribute constraint to candidate scoring.
+- The alternatives endpoint uses the same constraint guard so it does not display incompatible variants as viable alternatives.
+- Multipack wording such as count + «по» + package size is rejected by the parser; an API total gross weight may still be used by the existing explicit fallback.
+- No database schema, deployment, or main-branch change is made by this hardening.

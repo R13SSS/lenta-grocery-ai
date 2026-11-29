@@ -343,6 +343,7 @@ export function parsePackage(label: string | null): { grams?: number; ml?: numbe
   if (!label) return {};
   // Multipacks and labels with several quantity/unit pairs are ambiguous: don't take the first number.
   if (/\d+(?:[.,]\d+)?\s*[xх×*]\s*\d+(?:[.,]\d+)?/i.test(label)) return {};
+  if (/\d+\s*(?:упаков(?:ка|ки|ок)|пакет(?:а|ов|ы|и|ик|ика|ики|иков)?|пачк(?:а|и|ек))\s*(?:по|из)?\s*\d+(?:[.,]\d+)?\s*(?:кг|г|гр|мл|л|шт)\b/i.test(label)) return {};
   const matches = [...label.matchAll(/(\d+(?:[.,]\d+)?)\s*(кг|г|гр|мл|л|шт)/gi)];
   if (matches.length !== 1) return {};
   const m = matches[0]!;
@@ -372,7 +373,7 @@ const ceilDiv = (a: number, b: number) => Math.trunc((a + b - 1) / b);
 
 /**
  * How much of a catalog product to buy for one ingredient: weighed goods in grams (10 g steps),
- * piece goods in whole packs. Assumption for "шт" of a weighed product: ≈ 200 g per piece.
+ * piece goods in whole packs. Counted ingredients are never converted to grams for weighed goods.
  */
 export function purchaseQuantityMilli(
   ing: Pick<RecipeIngredient, 'amount' | 'unit'>,

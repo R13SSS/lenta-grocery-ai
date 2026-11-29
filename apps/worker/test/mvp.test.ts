@@ -283,6 +283,9 @@ describe('pure helpers', () => {
     expect(parsePackage('Рис, 900г')).toEqual({ grams: 900 });
     expect(parsePackage('1,5 л')).toEqual({ ml: 1500 });
     expect(parsePackage('2 × 500г')).toEqual({}); // don't mistake inner size for total pack weight
+    expect(parsePackage('2 упаковки по 500г')).toEqual({}); // count + "по" is not a total package size
+    expect(parsePackage('2 пачки 500 г')).toEqual({}); // ambiguous multipack wording
+    expect(parsePackage('2 пакеты по 500г')).toEqual({}); // plural multipack
     expect(parsePackage('500г + 10шт')).toEqual({}); // multiple unit quantities are ambiguous
     expect(purchaseQuantityMilli({ amount: 1000, unit: 'г' }, { isWeight: false, packageLabel: '2 × 500г', grossGrams: 1000 })).toBe(1000); // API total weight fallback
     expect(purchaseQuantityMilli({ amount: 1000, unit: 'г' }, { isWeight: false, packageLabel: '2 × 500г', grossGrams: null })).toBe(0); // no total weight → unresolved
@@ -369,6 +372,24 @@ describe('pure helpers', () => {
     expect(productNameRelevance('помидор', 'Томаты красные')).toBeGreaterThan(0);
     expect(productNameRelevance('лук репчатый', 'Лук репчатый')).toBe(2);
   });
+  it('ingredient matching respects explicit percentage and dietary qualifiers', () => {
+    const cream10 = product(rawItem({ id: 4101, name: 'Сливки 10%, 200мл', price: 10999, pkg: '200мл' }));
+    const cream20 = product(rawItem({ id: 4102, name: 'Сливки 20%, 200мл', price: 11999, pkg: '200мл' }));
+    expect(productNameRelevance('сливки 20%', cream10.name)).toBe(0);
+    expect(productNameRelevance('сливки 20%', cream20.name)).toBeGreaterThan(0);
+    expect(productNameRelevance('сливки', cream10.name, 'Сливки 20%')).toBe(0);
+    expect(pickProduct('сливки', [cream10, cream20], 'Сливки 20%')?.id).toBe('4102');
+
+    const milkRegular = rawItem({ id: 4201, name: 'Молоко 2,5%, 950мл', price: 9999, pkg: '950мл' });
+    const milkLactoseFree = rawItem({ id: 4202, name: 'Молоко без лактозы 2,5%, 950мл', price: 10999, pkg: '950мл' });
+    expect(productNameRelevance('молоко', milkRegular.name, 'Молоко без лактозы')).toBe(0);
+    expect(productNameRelevance('молоко', milkLactoseFree.name, 'Молоко без лактозы')).toBeGreaterThan(0);
+
+    expect(productNameRelevance('молоко', 'Молоко обычное', 'Растительное молоко')).toBe(0);
+    expect(productNameRelevance('молоко', 'Молоко растительное', 'Растительное молоко')).toBeGreaterThan(0);
+    expect(productNameRelevance('масло растительное', 'Масло растительное')).toBeGreaterThan(0);
+  });
+
   it('single-word chicken matching rejects pet food and recognizes common chicken cuts', () => {
     const petFood = product(SEARCH['куриное филе']![0]!);
     expect(productNameRelevance('курица', petFood.name)).toBe(0);

@@ -165,6 +165,40 @@ const INGREDIENT_QUERY_ALIASES: Record<string, string[]> = {
 /** Guard against lexical matches from non-food catalog categories, notably pet food. */
 const NON_FOOD_CONTEXT_PREFIXES = ['корм', 'кош', 'собак', 'собач', 'зоотовар', 'питом', 'наполн', 'животн'];
 
+
+const explicitPercent = (text: string): number | null => {
+  const match = /(\d+(?:[.,]\d+)?)\s*%/.exec(text);
+  return match ? Number(match[1]!.replace(',', '.')) : null;
+};
+
+/** Required modifiers are checked against the product name; a broad search query cannot erase them. */
+function ingredientAttributesCompatible(query: string, ingredientName: string, productName: string): boolean {
+  const qPercent = explicitPercent(query);
+  const iPercent = explicitPercent(ingredientName);
+  if (qPercent !== null && iPercent !== null && qPercent !== iPercent) return false;
+  const requiredPercent = iPercent ?? qPercent;
+  if (requiredPercent !== null && explicitPercent(productName) !== requiredPercent) return false;
+
+  const requiredText = (query + ' ' + ingredientName).toLowerCase().replace(/ё/g, 'е');
+  const productText = productName.toLowerCase().replace(/ё/g, 'е');
+  const productTokens = productText.split(/[^a-zа-я0-9%]+/).filter(Boolean);
+  const hasPrefix = (prefix: string) => productTokens.some((token) => token.startsWith(prefix));
+  const hasPhrase = (phrase: string) => productText.includes(phrase);
+  const rules: { pattern: RegExp; matches: () => boolean }[] = [
+    { pattern: /(?:^|\s)без\s+лактоз/, matches: () => hasPhrase('без лактоз') || hasPrefix('безлактоз') },
+    { pattern: /(?:^|\s)безлактоз/, matches: () => hasPrefix('безлактоз') },
+    { pattern: /(?:^|\s)без\s+глютен/, matches: () => hasPhrase('без глютен') || hasPrefix('безглютен') },
+    { pattern: /(?:^|\s)безглютен/, matches: () => hasPrefix('безглютен') },
+    { pattern: /(?:^|\s)без\s+сахар/, matches: () => hasPhrase('без сахар') || hasPrefix('безсахар') },
+    { pattern: /(?:^|\s)безсахар/, matches: () => hasPrefix('безсахар') },
+    { pattern: /(?:^|\s)без\s+сол/, matches: () => hasPhrase('без сол') || hasPrefix('бессол') || hasPrefix('безсол') },
+    { pattern: /(?:^|\s)растительн(?:ое|ый|ая)\s+(?:молок|сливк)/, matches: () => hasPrefix('раститель') },
+    { pattern: /(?:^|\s)обезжир/, matches: () => hasPrefix('обезжир') },
+    { pattern: /(?:^|\s)веган/, matches: () => hasPrefix('веган') },
+  ];
+  return rules.every((rule) => !rule.pattern.test(requiredText) || rule.matches());
+}
+
 function relevanceForPhrase(query: string, productName: string): number {
   const queryStems = [...new Set(words(query).map(stem))];
   if (!queryStems.length) return 0;
@@ -173,19 +207,19 @@ function relevanceForPhrase(query: string, productName: string): number {
   return queryStems.length > 1 && hits < 2 ? 0 : hits;
 }
 
-export function productNameRelevance(query: string, productName: string): number {
+export function productNameRelevance(query: string, productName: string, ingredientName = query): number {
   if (tokens(productName).some((token) => NON_FOOD_CONTEXT_PREFIXES.some((prefix) => token.startsWith(prefix)))) return 0;
+  if (!ingredientAttributesCompatible(query, ingredientName, productName)) return 0;
   const normalized = query.toLowerCase().replace(/ё/g, 'е').trim().split(' ').filter(Boolean).join(' ');
   const variants = [normalized, ...(INGREDIENT_QUERY_ALIASES[normalized] ?? [])];
   return Math.max(...variants.map((q) => relevanceForPhrase(q, productName)));
 }
-
-export function pickProduct(query: string, items: CatalogProduct[]): CatalogProduct | null {
+export function pickProduct(query: string, items: CatalogProduct[], ingredientName = query): CatalogProduct | null {
   let best: CatalogProduct | null = null;
   let bestScore = 0;
   for (const p of items) {
     if (!p.inStock) continue;
-    const relevance = productNameRelevance(query, p.name);
+    const relevance = productNameRelevance(query, p.name, ingredientName);
     if (relevance === 0) continue;
     const score = relevance * 100 + (isOwnBrand(p.name) ? 10 : 0) + Math.trunc(Math.min(p.discountPercent ?? 0, 50) / 10);
     if (score > bestScore) { best = p; bestScore = score; }
@@ -216,7 +250,7 @@ async function resolveIngredients(
   results.forEach((r, k) => {
     if (r.status !== 'fulfilled') return; // transient upstream error: retried on the next view
     const { ing, idx } = todo[k]!;
-    const p = pickProduct(ing.searchQuery, r.value.items) ?? pickProduct(ing.name, r.value.items);
+    const p = pickProduct(ing.searchQuery, r.value.items, ing.name) ?? pickProduct(ing.name, r.value.items, ing.name);
     if (p) stmts.push(...productStatements(c, p, storeId, now));
     stmts.push(
       db
@@ -959,7 +993,7 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     }
     const stems = words(ing.searchQuery).map(stem);
     const options = items
-      .filter((p) => p.inStock && stems.some((s) => p.name.toLowerCase().replace(/ё/g, 'е').includes(s)))
+      .filter((p) => p.inStock && stems.some((s) => p.name.toLowerCase().replace(/ё/g, 'е').includes(s)) && productNameRelevance(ing.searchQuery, p.name, ing.name) > 0)
       .map((p) => {
         const quantityMilli = purchaseQuantityMilli(ing, p);
         return {
