@@ -140,9 +140,18 @@ async function storeOf(c: AppContext, userId: number): Promise<number> {
 const stem = (w: string) => w.toLowerCase().replace(/ё/g, 'е').slice(0, Math.max(3, Math.min(5, w.length - 1)));
 const words = (s: string) => s.toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/).filter((w) => w.length >= 3);
 const tokens = (s: string) => words(s);
+const CHICKEN_QUERY_VARIANTS = ['куриное филе', 'куриная грудка', 'грудка куриная', 'куриное', 'куриная', 'куриный'];
 const INGREDIENT_QUERY_ALIASES: Record<string, string[]> = {
   'куриное филе': ['куриная грудка', 'грудка куриная'],
   'грудка куриная': ['куриное филе', 'филе куриное'],
+  'курица': CHICKEN_QUERY_VARIANTS,
+  'курицы': CHICKEN_QUERY_VARIANTS,
+  'курицу': CHICKEN_QUERY_VARIANTS,
+  'куриный': CHICKEN_QUERY_VARIANTS,
+  'куриная': CHICKEN_QUERY_VARIANTS,
+  'куриное': CHICKEN_QUERY_VARIANTS,
+  'куриным': CHICKEN_QUERY_VARIANTS,
+  'куриных': CHICKEN_QUERY_VARIANTS,
   'фарш говяжий': ['говяжий фарш'],
   'говяжий фарш': ['фарш говяжий'],
   'помидор': ['томат', 'помидоры', 'томаты'],
@@ -153,6 +162,9 @@ const INGREDIENT_QUERY_ALIASES: Record<string, string[]> = {
   'картофель': ['картошка'],
 };
 
+/** Guard against lexical matches from non-food catalog categories, notably pet food. */
+const NON_FOOD_CONTEXT_PREFIXES = ['корм', 'кош', 'собак', 'собач', 'зоотовар', 'питом', 'наполн', 'животн'];
+
 function relevanceForPhrase(query: string, productName: string): number {
   const queryStems = [...new Set(words(query).map(stem))];
   if (!queryStems.length) return 0;
@@ -162,6 +174,7 @@ function relevanceForPhrase(query: string, productName: string): number {
 }
 
 export function productNameRelevance(query: string, productName: string): number {
+  if (tokens(productName).some((token) => NON_FOOD_CONTEXT_PREFIXES.some((prefix) => token.startsWith(prefix)))) return 0;
   const normalized = query.toLowerCase().replace(/ё/g, 'е').trim().split(' ').filter(Boolean).join(' ');
   const variants = [normalized, ...(INGREDIENT_QUERY_ALIASES[normalized] ?? [])];
   return Math.max(...variants.map((q) => relevanceForPhrase(q, productName)));
