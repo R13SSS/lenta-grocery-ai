@@ -492,7 +492,7 @@ async function addToBasket(c: AppContext, userId: number, items: { productId: st
       db
         .prepare(
           `INSERT INTO basket_items (user_id, product_id, quantity_milli, added_at, updated_at, store_id) VALUES (?1, ?2, ?3, ?4, ?4, ?5)
-           ON CONFLICT(user_id, product_id) DO UPDATE SET quantity_milli = MAX(basket_items.quantity_milli, excluded.quantity_milli),
+           ON CONFLICT(user_id, product_id, store_id) DO UPDATE SET quantity_milli = MAX(basket_items.quantity_milli, excluded.quantity_milli),
              updated_at = excluded.updated_at, store_id = excluded.store_id`,
         )
         .bind(userId, i.productId, Math.min(i.quantityMilli, 1_000_000), now, storeId),
