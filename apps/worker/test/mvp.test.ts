@@ -533,6 +533,66 @@ describe('AI recipes, plan and basket', () => {
     expect(rows.find((r) => r.ingredient_idx === 1)?.resolved_at).toBe(recentAt);
   });
 
+  it('refreshes stale recipe and plan prices, while failed refreshes keep a stale label', async () => {
+    const cookie = await ownerCookie();
+    const generated = (await owner(cookie, '/api/v1/recipes/generate', 'POST')).body as { recipes: { id: number; ingredientNames: string[] }[] };
+    const recipe = generated.recipes.find((r) => r.ingredientNames.some((n) => n.toLowerCase().includes('рис')) && r.ingredientNames.some((n) => n.toLowerCase().includes('кури')));
+    expect(recipe).toBeDefined();
+    const riceSearch = SEARCH['рис'];
+    const chickenSearch = SEARCH['куриное филе'];
+    const fetchMock = vi.mocked(globalThis.fetch);
+    const originalFetch = fetchMock.getMockImplementation();
+    if (!originalFetch) throw new Error('test fetch mock is missing');
+    try {
+      await owner(cookie, "/api/v1/recipes/" + recipe!.id);
+      const staleAt = nowIso(Date.now() - 8 * 3600000);
+      SEARCH['рис'] = [rawItem({ id: 1002, name: 'Рис длиннозерный Лента, 900г', price: 12999, pkg: '900г' })];
+      await env.DB.prepare('UPDATE price_observations SET observed_at = ?1 WHERE product_id = ?2 AND store_id = 10').bind(staleAt, '1002').run();
+      const refreshedDetail = await owner(cookie, "/api/v1/recipes/" + recipe!.id);
+      expect(refreshedDetail.status).toBe(200);
+      const detail = refreshedDetail.body as { ingredients: { product: { productId: string; unitPriceKop: number | null; priceIsStale: boolean } | null; lineEstimateKop: number | null }[]; stalePriceCount: number };
+      const riceLine = detail.ingredients.find((l) => l.product?.productId === '1002');
+      expect(riceLine?.product?.unitPriceKop).toBe(12999);
+      expect(riceLine?.product?.priceIsStale).toBe(false);
+      expect(riceLine?.lineEstimateKop).toBe(12999);
+      expect(detail.stalePriceCount).toBe(0);
+
+      SEARCH['куриное филе'] = [rawItem({ id: 1001, name: 'Филе куриное охлажденное, весовое', price: 69999, weight: true, gross: 700 })];
+      await env.DB.prepare('UPDATE price_observations SET observed_at = ?1 WHERE product_id = ?2 AND store_id = 10').bind(staleAt, '1001').run();
+      fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+        const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (new URL(rawUrl).pathname === '/catalog/v1/items/1001') return new Response('temporarily unavailable', { status: 503 });
+        return originalFetch(input);
+      });
+      const failedDetail = await owner(cookie, "/api/v1/recipes/" + recipe!.id);
+      const staleDetail = failedDetail.body as { ingredients: { product: { productId: string; unitPriceKop: number | null; priceIsStale: boolean } | null; lineEstimateKop: number | null }[]; stalePriceCount: number };
+      const chickenLine = staleDetail.ingredients.find((l) => l.product?.productId === '1001');
+      expect(chickenLine?.product?.priceIsStale).toBe(true);
+      expect(chickenLine?.lineEstimateKop).toBe(18400); // keep last known estimate, but mark it stale
+      expect(staleDetail.stalePriceCount).toBe(1);
+
+      expect((await owner(cookie, "/api/v1/recipes/" + recipe!.id + "/to-basket", 'POST')).status).toBe(200);
+      const basket = (await owner(cookie, '/api/v1/basket?refresh=0')).body as { items: { productId: string; priceIsStale: boolean; lineEstimateKop: number | null }[]; stalePriceCount: number };
+      const staleBasketChicken = basket.items.find((i) => i.productId === '1001');
+      expect(staleBasketChicken?.priceIsStale).toBe(true);
+      expect(staleBasketChicken?.lineEstimateKop).toBe(18400);
+      expect(basket.stalePriceCount).toBe(1);
+
+      fetchMock.mockImplementation(originalFetch);
+      expect((await owner(cookie, "/api/v1/recipes/" + recipe!.id + "/plan", 'PUT', { inPlan: true })).status).toBe(200);
+      const plan = (await owner(cookie, '/api/v1/plan')).body as { items: { productId: string; unitPriceKop: number | null; priceIsStale: boolean; lineEstimateKop: number | null }[]; stalePriceCount: number };
+      const planChicken = plan.items.find((i) => i.productId === '1001');
+      expect(planChicken?.unitPriceKop).toBe(69999);
+      expect(planChicken?.priceIsStale).toBe(false);
+      expect(planChicken?.lineEstimateKop).not.toBeNull();
+      expect(plan.stalePriceCount).toBe(0);
+    } finally {
+      SEARCH['рис'] = riceSearch;
+      SEARCH['куриное филе'] = chickenSearch;
+      fetchMock.mockImplementation(originalFetch);
+    }
+  });
+
   it('re-resolves recipe matches and basket additions after switching the selected store', async () => {
     const cookie = await ownerCookie();
     const gen = (await (await owner(cookie, '/api/v1/recipes/generate', 'POST', {})).json()) as { recipes: { id: number; title: string }[] };

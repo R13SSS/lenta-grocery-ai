@@ -698,7 +698,7 @@ function basketScreen() {
       if (remaining !== null) {
         if (s.unpricedCount > 0) {
           budgetLine.className = 'caption text-secondary';
-          budgetLine.textContent = `Сравнение с бюджетом неполное: без цены ${s.unpricedCount} ${plural(s.unpricedCount, 'товар', 'товара', 'товаров')}`;
+          budgetLine.textContent = `Сравнение с бюджетом ${s.stalePriceCount ? 'ориентировочное' : 'неполное'}: ${[s.unpricedCount ? `без цены ${s.unpricedCount}` : '', s.stalePriceCount ? `устаревшие цены ${s.stalePriceCount}` : ''].filter(Boolean).join(' · ')}`;
         } else {
           const after = remaining - s.totalEstimateKop;
           budgetLine.className = `caption ${after < 0 ? 'text-danger' : 'text-secondary'}`;
@@ -707,9 +707,10 @@ function basketScreen() {
             : `После покупки останется ${rub(after, { cents: false })} из бюджета месяца`;
         }
       }
-      total.textContent = s.unpricedCount === 0 ? `≈ ${rub(s.totalEstimateKop)}` : s.totalEstimateKop > 0 ? `Оценено: ${rub(s.totalEstimateKop)} · без цены ${s.unpricedCount}` : `Нет полной оценки · без цены ${s.unpricedCount}`;
+      total.textContent = s.unpricedCount === 0 && s.stalePriceCount === 0 ? `≈ ${rub(s.totalEstimateKop)}` : s.totalEstimateKop > 0 ? `Оценено: ${rub(s.totalEstimateKop)}${s.unpricedCount ? ` · без цены ${s.unpricedCount}` : ''}${s.stalePriceCount ? ` · устаревшие ${s.stalePriceCount}` : ''}` : `Нет полной оценки · без цены ${s.unpricedCount}${s.stalePriceCount ? ` · устаревшие ${s.stalePriceCount}` : ''}`;
       meta.textContent = `${s.itemCount} ${plural(s.itemCount, 'товар', 'товара', 'товаров')}` +
         (s.unpricedCount ? ` · без цены: ${s.unpricedCount}` : '') +
+        (s.stalePriceCount ? ` · устаревшие цены: ${s.stalePriceCount}` : '') +
         (s.pricesObservedSince ? ` · цены от ${fmtDateTime(s.pricesObservedSince)}` : '');
     };
     refreshTotals();
@@ -721,7 +722,7 @@ function basketScreen() {
           lentaLink(i.productId, i.name, productImage(i.imageUrl, '', 'thumb')),
           h('span', { class: 'line-main' },
             lentaLink(i.productId, i.name, h('span', { class: 'line-name' }, i.name)),
-            h('span', { class: 'text-secondary caption' }, i.unitPriceKop === null ? 'Нет цены' : `${rub(i.unitPriceKop)}${i.isWeight ? '/кг' : ''}${i.inStock === false ? ' · нет в наличии' : ''}`),
+            h('span', { class: 'text-secondary caption' }, i.priceIsStale ? (i.unitPriceKop === null ? 'Нет актуальной цены' : `${rub(i.unitPriceKop)}${i.isWeight ? '/кг' : ''} · цена устарела${i.inStock === false ? ' · нет в наличии' : ''}`) : i.unitPriceKop === null ? 'Нет цены' : `${rub(i.unitPriceKop)}${i.isWeight ? '/кг' : ''}${i.inStock === false ? ' · нет в наличии' : ''}`),
             ctl,
           ),
           line,
@@ -1063,6 +1064,7 @@ function productBadges(p) {
   const b = [
     p.discountPercent ? h('span', { class: 'badge badge-promo' }, `−${p.discountPercent}%`) : null,
     p.isOwnBrand ? h('span', { class: 'badge badge-brand' }, 'Марка Ленты') : null,
+    p.priceIsStale ? h('span', { class: 'badge badge-warning' }, 'Цена устарела') : null,
   ].filter(Boolean);
   return b.length ? h('span', { class: 'badge-row' }, b) : null;
 }
@@ -1200,6 +1202,7 @@ function recipeDetailScreen(id) {
               h('p', { class: 'caption text-secondary' }, d.estimateCoverage === 'complete' ? `Продукты на ${servingsText} в Ленте` : `Частичная оценка · ${servingsText}`),
               h('p', { class: 'recipe-price-value' }, d.estimateCoverage === 'complete' ? `≈ ${rub(d.totalEstimateKop, { cents: false })}` : d.estimateCoverage === 'partial' ? `от ${rub(d.totalEstimateKop, { cents: false })}` : 'Нет оценки'),
               d.unpricedCount > 0 && h('p', { class: 'caption text-secondary' }, `Не учтено позиций: ${d.unpricedCount}. Уточните количество или цену перед покупкой.`),
+              d.stalePriceCount > 0 && h('p', { class: 'caption text-secondary' }, `Не удалось обновить цены ${d.stalePriceCount} ${plural(d.stalePriceCount, 'товара', 'товаров', 'товаров')}; использованы последние известные цены.`),
               perServing !== null && h('p', { class: 'caption text-secondary' }, `≈ ${rub(perServing, { cents: false })} за порцию · ${toBuy} ${plural(toBuy, 'товар', 'товара', 'товаров')}`),
               (d.savingsKop > 0 || d.ownBrandCount > 0) && h('div', { class: 'badge-row' },
                 d.savingsKop > 0 && h('span', { class: 'badge badge-promo' }, `Выгода по акциям ${rub(d.savingsKop, { cents: false })}`),
@@ -1286,6 +1289,7 @@ function planScreen() {
         plan.pendingCount > 0 && h('p', { class: 'text-muted' }, `Ещё подбираем товары: ${plan.pendingCount}. Обновите экран.`),
         plan.notFoundCount > 0 && h('p', { class: 'text-muted' }, `Не нашли подходящий товар в каталоге: ${plan.notFoundCount}. Эти позиции нужно подобрать вручную.`),
         plan.unpricedCount > 0 && h('p', { class: 'text-muted' }, `Нет достоверной цены или количества для ${plan.unpricedCount} позиций. Они не включены в оценку.`),
+        plan.stalePriceCount > 0 && h('p', { class: 'text-muted' }, `Не удалось обновить цены ${plan.stalePriceCount} ${plural(plan.stalePriceCount, 'товара', 'товаров', 'товаров')}; использованы последние известные цены.`),
         plan.quantityUnknownCount > 0 && h('p', { class: 'text-muted' }, `Для ${plan.quantityUnknownCount} позиций найден товар, но не хватает данных для безопасного расчёта количества. Они не попадут в корзину автоматически.`),
         plan.items.some((i) => i.quantityMilli !== null) && addBtn,
       ),

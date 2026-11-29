@@ -23,7 +23,7 @@ import {
   type GeneratedRecipe,
   type RecipeIngredient,
 } from './ai-recipes.js';
-import { productStatements } from './catalog.js';
+import { productStatements, PRICE_MAX_AGE_HOURS } from './catalog.js';
 import { CatalogError, fetchItem, fetchItems, type CatalogProduct } from './lenta-catalog.js';
 import { STRONG_DISCOUNT_PERCENT, currentPromos, isOwnBrand } from './promo.js';
 import { pickDishes, sameDish, type Dish, type PickInput } from './dishes.js';
@@ -41,6 +41,8 @@ export const IMAGE_STYLE_VERSION = 2;
 const MAX_PENDING = 9;
 /** Catalog searches per request (subrequest budget on Workers Free is 50). */
 const MAX_RESOLVE = 12;
+/** Price revalidation is bounded separately so recipe endpoints stay within Worker Free subrequest limits. */
+const MAX_RECIPE_PRICE_REFRESH = 8;
 /** A no-match result is retried once the catalog may have changed (but not on every page view). */
 const NEGATIVE_MATCH_RETRY_HOURS = 24;
 
@@ -268,6 +270,32 @@ async function resolveIngredients(
   return todo.length;
 }
 
+
+/** Refresh stale price observations for already-resolved recipe SKUs; failures leave the last price visible but stale. */
+async function refreshRecipeProductPrices(c: AppContext, userId: number, recipeId?: number): Promise<number> {
+  const db = c.env.DB;
+  const storeId = await storeOf(c, userId);
+  const staleBefore = nowIso(Date.now() - PRICE_MAX_AGE_HOURS * 3600000);
+  const detailSql = \`SELECT DISTINCT rp.product_id FROM recipe_products rp JOIN recipes r ON r.id = rp.recipe_id
+    WHERE r.user_id = ?1 AND r.id = ?2 AND rp.resolved_store_id = ?3 AND rp.product_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM price_observations o WHERE o.product_id = rp.product_id AND o.store_id = ?3 AND o.observed_at >= ?4)
+    ORDER BY rp.product_id LIMIT ?5\`;
+  const planSql = \`SELECT DISTINCT rp.product_id FROM recipe_products rp JOIN recipes r ON r.id = rp.recipe_id
+    WHERE r.user_id = ?1 AND r.in_plan = 1 AND rp.resolved_store_id = ?2 AND rp.product_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM price_observations o WHERE o.product_id = rp.product_id AND o.store_id = ?2 AND o.observed_at >= ?3)
+    ORDER BY rp.product_id LIMIT ?4\`;
+  const rows = recipeId === undefined
+    ? (await db.prepare(planSql).bind(userId, storeId, staleBefore, MAX_RECIPE_PRICE_REFRESH).all<{ product_id: string }>()).results
+    : (await db.prepare(detailSql).bind(userId, recipeId, storeId, staleBefore, MAX_RECIPE_PRICE_REFRESH).all<{ product_id: string }>()).results;
+  const ids = rows.map((r) => r.product_id);
+  if (ids.length === 0) return 0;
+  const fetched = await Promise.allSettled(ids.map((id) => fetchItem(storeId, id)));
+  const now = nowIso();
+  const statements = fetched.flatMap((r) => r.status === 'fulfilled' && r.value ? productStatements(c, r.value, storeId, now) : []);
+  if (statements.length > 0) await db.batch(statements);
+  return fetched.filter((r) => r.status === 'fulfilled' && r.value !== null).length;
+}
+
 interface MatchRow {
   recipe_id: number;
   ingredient_idx: number;
@@ -314,6 +342,7 @@ export function lineSavingsKop(unit: number | null, regular: number | null, quan
 
 function productOf(m: MatchRow) {
   if (!m.product_id || m.name === null) return null;
+  const priceIsStale = m.observed_at === null || m.observed_at < nowIso(Date.now() - PRICE_MAX_AGE_HOURS * 3600000);
   return {
     productId: m.product_id,
     name: m.name,
@@ -324,15 +353,17 @@ function productOf(m: MatchRow) {
     unitPriceKop: m.unit_price_kop,
     unitRegularPriceKop: m.unit_regular_kop,
     isOwnBrand: isOwnBrand(m.name),
-    discountPercent: discountOf(m.unit_price_kop, m.unit_regular_kop),
+    discountPercent: priceIsStale ? null : discountOf(m.unit_price_kop, m.unit_regular_kop),
     inStock: m.in_stock === null ? null : m.in_stock === 1,
     priceObservedAt: m.observed_at,
+    priceIsStale,
   };
 }
 
 async function recipeDetail(c: AppContext, userId: number, row: RecipeRow) {
   const ingredients = JSON.parse(row.ingredients_json) as RecipeIngredient[];
   await resolveIngredients(c, userId, row.id, ingredients);
+  await refreshRecipeProductPrices(c, userId, row.id);
   const matches = (await c.env.DB.prepare(MATCH_SQL('rp.recipe_id = ?1')).bind(row.id).all<MatchRow>()).results;
   const byIdx = new Map(matches.map((m) => [m.ingredient_idx, m]));
   const lines = ingredients.map((ing, idx) => {
@@ -348,7 +379,7 @@ async function recipeDetail(c: AppContext, userId: number, row: RecipeRow) {
       product,
       quantityMilli,
       lineEstimateKop: lineKop,
-      lineSavingsKop: product ? lineSavingsKop(product.unitPriceKop, product.unitRegularPriceKop, quantityMilli) : 0,
+      lineSavingsKop: product && !product.priceIsStale ? lineSavingsKop(product.unitPriceKop, product.unitRegularPriceKop, quantityMilli) : 0,
       // Staples («обычно есть дома») are bought only on explicit request (POST …/ingredients/:idx/to-basket).
       inBasketPlan: !!product && !ing.optional && needsProduct(ing),
     };
@@ -356,12 +387,14 @@ async function recipeDetail(c: AppContext, userId: number, row: RecipeRow) {
   const estimateLines = lines.filter((l) => !l.optional && needsProduct(l));
   const pricedToBuy = estimateLines.filter((l) => l.lineEstimateKop !== null);
   const unpricedCount = estimateLines.length - pricedToBuy.length;
+  const stalePriceCount = estimateLines.filter((l) => l.product?.priceIsStale && l.product.unitPriceKop !== null).length;
   return {
     recipe: { ...cardOf(row), steps: JSON.parse(row.steps_json) as string[] },
     ingredients: lines,
     totalEstimateKop: sum(pricedToBuy.map((l) => kopecks(l.lineEstimateKop as number))),
     estimateCoverage: estimateLines.length === 0 ? 'none' : unpricedCount === 0 ? 'complete' : pricedToBuy.length === 0 ? 'none' : 'partial',
     unpricedCount,
+    stalePriceCount,
     savingsKop: sum(pricedToBuy.map((l) => kopecks(l.lineSavingsKop))),
     ownBrandCount: pricedToBuy.filter((l) => l.product?.isOwnBrand).length,
     promoCount: pricedToBuy.filter((l) => (l.product?.discountPercent ?? 0) > 0).length,
@@ -398,6 +431,7 @@ async function planView(c: AppContext, userId: number) {
     if (budget <= 0) break;
     budget -= await resolveIngredients(c, userId, r.id, JSON.parse(r.ingredients_json) as RecipeIngredient[], budget);
   }
+  await refreshRecipeProductPrices(c, userId);
   const matches = plan.length
     ? (await db.prepare(MATCH_SQL('r.user_id = ?1 AND r.in_plan = 1')).bind(userId).all<MatchRow>()).results
     : [];
@@ -429,7 +463,7 @@ async function planView(c: AppContext, userId: number) {
       quantityMilli,
       quantityUnknown: quantityMilli === null,
       lineEstimateKop: unit === null || quantityMilli === null ? null : mulMilliHalfUp(kopecks(unit), quantityMilli),
-      lineSavingsKop: quantityMilli === null ? 0 : lineSavingsKop(unit, n.product.unitRegularPriceKop, quantityMilli),
+      lineSavingsKop: quantityMilli === null || n.product.priceIsStale ? 0 : lineSavingsKop(unit, n.product.unitRegularPriceKop, quantityMilli),
       forRecipes: [...n.recipes],
       ingredientNames: [...new Set(n.ings.map((i) => i.name))],
     };
@@ -441,12 +475,14 @@ async function planView(c: AppContext, userId: number) {
     return !!ing && !ing.optional && needsProduct(ing) && !m.product_id;
   }).length;
   const unpricedCount = items.length - pricedItems.length + notFoundCount + pending;
+  const stalePriceCount = items.filter((i) => i.priceIsStale && i.unitPriceKop !== null).length;
   return {
     recipes: plan.map(cardOf),
     items,
     totalEstimateKop: sum(pricedItems.map((i) => kopecks(i.lineEstimateKop as number))),
     estimateCoverage: items.length === 0 ? 'none' : unpricedCount === 0 ? 'complete' : pricedItems.length === 0 ? 'none' : 'partial',
     unpricedCount,
+    stalePriceCount,
     savingsKop: sum(pricedItems.map((i) => kopecks(i.lineSavingsKop))),
     ownBrandCount: pricedItems.filter((i) => i.isOwnBrand).length,
     promoCount: pricedItems.filter((i) => (i.discountPercent ?? 0) > 0).length,

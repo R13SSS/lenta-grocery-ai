@@ -58,3 +58,7 @@ The Phase 06 ingredient-key normalizer had an over-escaped whitespace regex (`\\
 ## Negative-match retry cooldown
 
 Catalog no-match rows are no longer treated as permanent. A null product match is retried after 24 hours, while a recent negative result is kept in cooldown to avoid repeated catalog calls on every recipe view. Positive product matches remain store-scoped and are not re-searched by this rule.
+
+## Stale-price refresh and transparency
+
+Recipe detail and weekly plan now attempt to refresh up to 8 stale SKU observations per request (6-hour age threshold), separately from the 12-item resolution cap. If Lenta is unavailable, the last known price remains in the estimate, but it is flagged as stale; stale promo savings are not counted. Basket/recipe/plan responses expose stale-price counts and the UI warns users. This preserves the established last-known-price fallback while avoiding a silent claim of freshness.

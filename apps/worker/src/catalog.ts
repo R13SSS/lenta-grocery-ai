@@ -91,6 +91,8 @@ function basketView(rows: BasketRow[]) {
   const items = rows.map((r) => {
     const isWeight = r.is_weight === 1;
     const unit = r.unit_price_kop;
+    const staleBefore = nowIso(Date.now() - PRICE_MAX_AGE_HOURS * 3600000);
+    const priceIsStale = r.observed_at === null || r.observed_at < staleBefore;
     // Unit price is per piece or per kg; quantity is in thousandths of that unit → one exact rule.
     const line = unit === null ? null : mulMilliHalfUp(kopecks(unit), r.quantity_milli);
     return {
@@ -105,6 +107,7 @@ function basketView(rows: BasketRow[]) {
       unitRegularPriceKop: r.unit_regular_kop,
       inStock: r.in_stock === null ? null : r.in_stock === 1,
       priceObservedAt: r.observed_at,
+      priceIsStale,
       lineEstimateKop: line,
     };
   });
@@ -115,6 +118,7 @@ function basketView(rows: BasketRow[]) {
     itemCount: items.length,
     totalEstimateKop: sum(priced.map((i) => kopecks(i.lineEstimateKop as number))),
     unpricedCount: items.length - priced.length,
+    stalePriceCount: items.filter((i) => i.priceIsStale && i.unitPriceKop !== null).length,
     pricesObservedSince: oldest,
     priceSource: 'Каталог Ленты для вашего магазина (как на lenta.com); цены по Карте №1 с лимитом могут быть ниже',
   };
