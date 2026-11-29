@@ -14,7 +14,7 @@
 // Обновления: при каждом запуске скрипт сверяет версию с приложением и при необходимости
 // заменяет сам себя новой версией (код берётся только с адреса вашего приложения).
 
-const VERSION = "1.3.1";
+const VERSION = "1.3.2";
 const SETUP_KEY = "lga.sync.setup";
 const NOTIFY_KEY = "lga.sync.lastNotify";
 const LOG_NAME = "lga-sync-log.jsonl";
@@ -138,19 +138,20 @@ function listScript(windowStart, windowEnd, pageSize) {
   return pageScript(`
     out.items = [];
     if (out.session) {
-      // The ingest API accepts at most 1000 list items. Read one extra page to detect
-      // truncation explicitly instead of silently treating a partial history as complete.
-      for (let page = 0; page <= 50; page++) {
-        const url = "/api-gateway/v1/purchases?startDate=${windowStart}&endDate=${windowEnd}&operationType=all&limit=${pageSize}&offset=" + page * ${pageSize};
+      // The ingest API accepts at most 1000 list items. Detect overflow based on the
+      // actual page size returned by the app, not an assumed 20-item page.
+      const size = Math.max(1, Math.min(100, Number(${pageSize}) || 20));
+      for (let page = 0; page <= Math.ceil(1000 / size); page++) {
+        const url = "/api-gateway/v1/purchases?startDate=${windowStart}&endDate=${windowEnd}&operationType=all&limit=" + size + "&offset=" + page * size;
         const r = await fetch(url, { credentials: "include", headers: H });
         out.status = r.status;
         if (r.status !== 200) break;
         const j = await r.json();
         const L = Array.isArray(j.OrderList) ? j.OrderList : null;
         if (!L) { out.status = -1; break; }
-        if (page === 50 && L.length > 0) { out.truncated = true; break; }
+        if (out.items.length + L.length > 1000) { out.truncated = true; break; }
         out.items.push(...L);
-        if (L.length < ${pageSize}) break;
+        if (L.length < size) break;
       }
     }`);
 }
