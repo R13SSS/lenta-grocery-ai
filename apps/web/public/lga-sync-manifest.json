@@ -1,0 +1,32 @@
+{
+  "product": "Lenta Sync",
+  "version": "1.3.2",
+  "entrypoint": "/lga-sync.js",
+  "archivedSource": "/releases/lga-sync-1.3.2.js",
+  "sourceRepository": "https://github.com/R13SSS/lenta-grocery-ai",
+  "sourceBranch": "phase-04/fix-ingredient-normalizer-ci",
+  "compatibleApplication": {
+    "project": "Lenta Grocery AI",
+    "apiContract": "docs/API_SPECIFICATION.md",
+    "ingestProtocol": "ADR-021",
+    "databaseSchemaVersionAtRelease": 13,
+    "requiredBehavior": [
+      "GET /api/v1/ingest/config returns windowStart, windowEnd, listPageSize and detailsBatchSize",
+      "POST /api/v1/ingest/list returns runId, need and reauthRequired",
+      "POST /api/v1/ingest/details accepts receipt batches associated with runId",
+      "POST /api/v1/ingest/finish verifies that every requested receipt has an imported or unchanged outcome before accepting status=ok",
+      "POST /api/v1/ingest/summary returns widget-safe monthly aggregates"
+    ]
+  },
+  "limits": {
+    "maximumReceiptListItems": 1000,
+    "maximumDetailBatchSize": 10
+  },
+  "security": {
+    "lentaCredentialsLeaveDevice": false,
+    "lentaCookieValuesUploaded": false,
+    "ingestTokenScope": "receipt ingestion and widget aggregate only",
+    "secretsIncluded": false
+  },
+  "releaseNotes": "docs/releases/LENTA_SYNC_1.3.2.md"
+}
