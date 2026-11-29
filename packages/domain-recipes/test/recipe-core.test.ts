@@ -34,6 +34,10 @@ describe('recipe preference engine', () => {
     expect(ranked[0]?.reasons.some((reason) => reason.includes('оценкам'))).toBe(true);
     expect(ranked.some((result) => result.recipeId === 'b')).toBe(true);
   });
+  it('shows a reason when explicit tags are avoided', () => {
+    const result = scoreRecipe(recipes[0]!, { avoidedTags: ['pasta'] });
+    expect(result?.reasons).toContain('Не соответствует предпочтению «pasta»');
+  });
   it('is deterministic on equal scores using recipe id', () => {
     const equal: Recipe[] = [
       { id: 'z', tags: [], ingredientIds: [] },
