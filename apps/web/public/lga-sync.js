@@ -395,9 +395,12 @@ function hhmm(iso) {
 async function widgetSyncIfDue(setup) {
   const last = Keychain.contains(WIDGET_SYNC_KEY) ? Number(Keychain.get(WIDGET_SYNC_KEY)) : 0;
   if (Date.now() - last < WIDGET_SYNC_EVERY_MS) return null;
-  Keychain.set(WIDGET_SYNC_KEY, String(Date.now()));
   try {
-    return await withTimeout(sync(setup), WIDGET_SYNC_BUDGET_MS, "widget-sync");
+    // Record the attempt only after sync has actually settled. A widget timeout must remain
+    // retryable on the next iOS refresh instead of suppressing attempts for another 20 minutes.
+    const result = await withTimeout(sync(setup), WIDGET_SYNC_BUDGET_MS, "widget-sync");
+    Keychain.set(WIDGET_SYNC_KEY, String(Date.now()));
+    return result;
   } catch (e) {
     appendLog({ t: new Date().toISOString(), v: VERSION, ctx: runContext(), status: "widget_sync_timeout", msg: String(e).slice(0, 120) });
     return null;
