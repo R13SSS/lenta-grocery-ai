@@ -283,6 +283,57 @@ describe('ingest flow', () => {
 });
 
 describe('sync health (R36, watchdog)', () => {
+  it('refuses success until every requested receipt has a successful outcome', async () => {
+    const cookie = await ownerCookie();
+    const { token } = await newToken(cookie);
+    const run = await list(token, [PIECES, WEIGHED]);
+    expect(run.need).toHaveLength(2);
+
+    await send(token, run.runId, [PIECES]);
+    const incomplete = await phone(token, '/api/v1/ingest/finish', { runId: run.runId, status: 'ok' });
+    expect(incomplete.status).toBe(409);
+    expect(await incomplete.json()).toMatchObject({
+      error: 'run_incomplete',
+      requested: 2,
+      imported: 1,
+      unchanged: 0,
+      conflicts: 0,
+      failed: 0,
+      remaining: 1,
+    });
+    expect(await syncState(cookie)).toMatchObject({ lastStatus: 'running', lastSuccessAt: null });
+
+    await send(token, run.runId, [WEIGHED]);
+    await finish(token, { runId: run.runId, status: 'ok' });
+    expect(await syncState(cookie)).toMatchObject({ lastStatus: 'ok', receipts: 2 });
+  });
+
+  it('does not accept a success signal without a server-created run', async () => {
+    const cookie = await ownerCookie();
+    const { token } = await newToken(cookie);
+    const res = await phone(token, '/api/v1/ingest/finish', { status: 'ok' });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'run_required' });
+    expect(await syncState(cookie)).toMatchObject({ lastSuccessAt: null, receipts: 0 });
+  });
+
+  it('failed receipt parsing blocks success and remains retryable', async () => {
+    const cookie = await ownerCookie();
+    const { token } = await newToken(cookie);
+    const broken = clone(PIECES);
+    broken.lines[0]!.positionValue = 1;
+    const run = await list(token, [broken]);
+    expect((await send(token, run.runId, [broken]))[0]).toMatchObject({ result: 'failed', code: 'SUM_MISMATCH' });
+
+    const rejected = await phone(token, '/api/v1/ingest/finish', { runId: run.runId, status: 'ok' });
+    expect(rejected.status).toBe(409);
+    expect(await rejected.json()).toMatchObject({ error: 'run_incomplete', failed: 1 });
+
+    const retry = await list(token, [PIECES]);
+    await send(token, retry.runId, [PIECES]);
+    await finish(token, { runId: retry.runId, status: 'ok' });
+    expect(await syncState(cookie)).toMatchObject({ lastStatus: 'ok', parseFailures: 0, receipts: 1 });
+  });
   it('missing Lenta session token → reauth required, cleared by the next successful run', async () => {
     const cookie = await ownerCookie();
     const { token } = await newToken(cookie);
