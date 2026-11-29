@@ -54,3 +54,7 @@ The changes are committed to an isolated branch only. CI must be checked on the 
 ## Ingredient-key whitespace regression
 
 The Phase 06 ingredient-key normalizer had an over-escaped whitespace regex (`\\s`), so repeated spaces/tabs were not collapsed before alias lookup. It is now corrected to match whitespace; tests cover both repeated spaces and tab/newline input. This affects merge keys only and does not add stemming or new semantic aliases.
+
+## Negative-match retry cooldown
+
+Catalog no-match rows are no longer treated as permanent. A null product match is retried after 24 hours, while a recent negative result is kept in cooldown to avoid repeated catalog calls on every recipe view. Positive product matches remain store-scoped and are not re-searched by this rule.

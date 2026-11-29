@@ -1,4 +1,5 @@
 import { env, exports } from 'cloudflare:workers';
+import { nowIso } from '../src/auth.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { extractJson, parsePackage, parseRecipes, purchaseQuantityMilli, validateRecipe } from '../src/ai-recipes.js';
 import { mulDivHalfUp } from '../src/budget.js';
@@ -507,6 +508,29 @@ describe('AI recipes, plan and basket', () => {
     const basket = (await (await owner(cookie, '/api/v1/basket?refresh=0')).json()) as { items: { productId: string; quantityMilli: number }[]; totalEstimateKop: number };
     expect(Object.fromEntries(basket.items.map((i) => [i.productId, i.quantityMilli]))).toEqual({ '1001': 400, '1002': 1000, '1003': 2000 });
     expect(basket.totalEstimateKop).toBe(18400 + 9999 + 23998);
+  });
+
+  it('retries a negative catalog match after 24 hours but keeps recent misses in cooldown', async () => {
+    const cookie = await ownerCookie();
+    const generated = (await owner(cookie, '/api/v1/recipes/generate', 'POST')).body as { recipes: { id: number }[] };
+    const recipe = generated.recipes[0]!;
+    const ingredients = [
+      { name: 'Unknown ingredient alpha', amount: 100, unit: 'г', searchQuery: 'unknown ingredient alpha', optional: false },
+      { name: 'Unknown ingredient beta', amount: 100, unit: 'г', searchQuery: 'unknown ingredient beta', optional: false },
+    ];
+    const oldAt = nowIso(Date.now() - 25 * 3600000);
+    const recentAt = nowIso(Date.now() - 3600000);
+    await env.DB.batch([
+      env.DB.prepare('UPDATE recipes SET ingredients_json = ?1 WHERE id = ?2').bind(JSON.stringify(ingredients), recipe.id),
+      env.DB.prepare('DELETE FROM recipe_products WHERE recipe_id = ?1').bind(recipe.id),
+      env.DB.prepare('INSERT INTO recipe_products (recipe_id, ingredient_idx, product_id, quantity_milli, resolved_at, resolved_store_id) VALUES (?1, ?2, NULL, NULL, ?3, ?4)').bind(recipe.id, 0, oldAt, 10),
+      env.DB.prepare('INSERT INTO recipe_products (recipe_id, ingredient_idx, product_id, quantity_milli, resolved_at, resolved_store_id) VALUES (?1, ?2, NULL, NULL, ?3, ?4)').bind(recipe.id, 1, recentAt, 10),
+    ]);
+    const detail = await owner(cookie, '/api/v1/recipes/' + recipe.id);
+    expect(detail.status).toBe(200);
+    const rows = (await env.DB.prepare('SELECT ingredient_idx, resolved_at FROM recipe_products WHERE recipe_id = ?1 ORDER BY ingredient_idx').bind(recipe.id).all<{ ingredient_idx: number; resolved_at: string }>()).results;
+    expect(rows.find((r) => r.ingredient_idx === 0)?.resolved_at).not.toBe(oldAt);
+    expect(rows.find((r) => r.ingredient_idx === 1)?.resolved_at).toBe(recentAt);
   });
 
   it('re-resolves recipe matches and basket additions after switching the selected store', async () => {

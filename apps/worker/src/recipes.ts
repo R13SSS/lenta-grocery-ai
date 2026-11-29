@@ -41,6 +41,8 @@ export const IMAGE_STYLE_VERSION = 2;
 const MAX_PENDING = 9;
 /** Catalog searches per request (subrequest budget on Workers Free is 50). */
 const MAX_RESOLVE = 12;
+/** A no-match result is retried once the catalog may have changed (but not on every page view). */
+const NEGATIVE_MATCH_RETRY_HOURS = 24;
 
 /** Dish choice (curated real dishes); indirection so tests can pin the dishes. */
 export const dishProvider = {
@@ -240,7 +242,7 @@ async function resolveIngredients(
   const storeId = await storeOf(c, userId);
   // Product resolution is store-specific; re-resolve when the selected store changes.
   const done = new Set(
-    (await db.prepare('SELECT ingredient_idx FROM recipe_products WHERE recipe_id = ?1 AND resolved_store_id = ?2').bind(recipeId, storeId).all<{ ingredient_idx: number }>()).results.map((r) => r.ingredient_idx),
+    (await db.prepare('SELECT ingredient_idx FROM recipe_products WHERE recipe_id = ?1 AND resolved_store_id = ?2 AND (product_id IS NOT NULL OR resolved_at >= ?3)').bind(recipeId, storeId, nowIso(Date.now() - NEGATIVE_MATCH_RETRY_HOURS * 3600000)).all<{ ingredient_idx: number }>()).results.map((r) => r.ingredient_idx),
   );
   const todo = ingredients.map((ing, idx) => ({ ing, idx })).filter(({ ing, idx }) => needsProduct(ing) && !ing.optional && !done.has(idx)).slice(0, Math.max(0, limit));
   if (todo.length === 0) return 0;
