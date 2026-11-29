@@ -45,7 +45,7 @@ Idempotent: re-sending a stored receipt → `unchanged`; concurrent duplicates i
 ### `POST /ingest/finish`
 Request: `{ runId?, status: "ok" | "error" | "reauth_required", errorCode?: /[A-Z0-9_]{1,40}/, message?, clientVersion? }`. Without `runId`, only `error`/`reauth_required` may create a run for failures before `list`; `status: "ok"` requires a server-created `runId`. Before accepting `ok`, the server verifies that every requested receipt has an `imported` or `unchanged` outcome and that the run has no parse failures or conflicts. Incomplete runs return `409 { error: "run_incomplete", requested, imported, unchanged, conflicts, failed, remaining }`; the client must not display success. Updates `sync_state` only after this check. A full-history sync is marked complete only after this server-side validation.
 
-Client error codes used by `lga-sync.js` (1.1.0 retries Lenta 5xx on details up to 3 times and updates itself from `/lga-sync.js` when a newer `VERSION` is published): `LENTA_UNREACHABLE`, `LENTA_LOAD_TIMEOUT`, `LENTA_PAGE_ERROR`, `LENTA_HTTP_<n>`, `LENTA_DETAILS_HTTP_<n>`, `APP_HTTP_<n>`, `SCRIPT_ERROR`.
+Client error codes used by `lga-sync.js` (1.3.0 retries Lenta 5xx on details up to 3 times, updates itself from `/lga-sync.js` when a newer `VERSION` is published, and does not suppress the next widget sync after a timeout): `LENTA_UNREACHABLE`, `LENTA_LOAD_TIMEOUT`, `LENTA_PAGE_ERROR`, `LENTA_HTTP_<n>`, `LENTA_DETAILS_HTTP_<n>`, `APP_HTTP_<n>`, `SCRIPT_ERROR`.
 
 ### Parse failure codes (`@lga/lenta-receipts`)
 `SHAPE`, `ID`, `MONEY`, `QUANTITY`, `TIME`, `NEGATIVE` (refunds — not modelled yet), `EMPTY`, `SUM_MISMATCH` (Σ lines ≠ PaySum), `LIST_DETAIL_MISMATCH`, `FLAG`, `LIMIT`.
