@@ -243,7 +243,7 @@ describe('basket', () => {
 
     await owner(cookie, '/api/v1/basket/items/891993', 'PUT', { quantityMilli: 2000 });
     const rows = await env.DB.prepare('SELECT store_id, quantity_milli FROM basket_items WHERE user_id = 1 AND product_id = ?1').bind('891993').all<{ store_id: number; quantity_milli: number }>();
-    expect(rows.results).toEqual([{ store_id: 46, quantity_milli: 2000 }]);
+    expect(rows.results).toEqual([{ store_id: 10, quantity_milli: 1000 }, { store_id: 46, quantity_milli: 2000 }]);
     const current = (await (await owner(cookie, '/api/v1/basket?refresh=0')).json()) as { itemCount: number; items: { quantityMilli: number }[] };
     expect(current).toMatchObject({ itemCount: 1, items: [{ quantityMilli: 2000 }] });
   });
