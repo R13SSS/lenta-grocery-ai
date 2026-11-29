@@ -2,9 +2,17 @@
 
 | Field | Value |
 |---|---|
-| Updated | 2026-11-28 (MSK) |
+| Updated | 2026-11-29 (MSK) |
 | Current phase | **Phase 04 — Receipt ingestion: implemented on `phase-04/receipt-ingestion`, deployed; waiting for the owner's iPhone setup and the first real sync** |
 | Budget | 0 RUB — GitHub Free ($0 budgets, no payment method), Cloudflare Workers Free (no payment method) |
+
+## Current engineering snapshot — 2026-11-29
+
+- Active isolated branch: `phase-04/fix-ingredient-normalizer-ci` (current head is recorded in GitHub); `main` remains unchanged and no deployment was performed during this work.
+- D1 schema is version 13. Basket rows are now keyed by user, product, and store; recipe-product matches carry the store against which they were resolved.
+- Receipt sync completion is server-verified: `status: ok` requires a real run, every requested receipt must have an `imported` or `unchanged` outcome, and parse failures/conflicts prevent success and full-history completion.
+- CI passed on the code commit that added the completion guard and conflict tests: lint, typecheck, unit tests, Worker/local-D1 tests, bundle check, forbidden-pattern check, and secret scan. Subsequent commits in this session only updated documentation.
+- Known gap: the data model supports store-scoped baskets, but a user-facing store-selection flow is not yet confirmed as implemented. API fallback remains store ID 10; do not treat that fallback as a completed store picker.
 
 ## Phases
 
