@@ -341,16 +341,31 @@ export const isStaple = (name: string): boolean => STAPLES.test(name.trim());
 /** "950г" → 950 (g), "1 кг" → 1000, "930мл" → 930 (ml), "1,5 л" → 1500, "10шт" → pieces 10. */
 export function parsePackage(label: string | null): { grams?: number; ml?: number; pieces?: number } {
   if (!label) return {};
-  const m = /(\d+(?:[.,]\d+)?)\s*(кг|г|гр|мл|л|шт)/i.exec(label);
-  if (!m) return {};
+  // Multipacks and labels with several quantity/unit pairs are ambiguous: don't take the first number.
+  if (/\d+(?:[.,]\d+)?\s*[xх×*]\s*\d+(?:[.,]\d+)?/i.test(label)) return {};
+  const matches = [...label.matchAll(/(\d+(?:[.,]\d+)?)\s*(кг|г|гр|мл|л|шт)/gi)];
+  if (matches.length !== 1) return {};
+  const m = matches[0]!;
   const n = Number(m[1]!.replace(',', '.'));
   const u = m[2]!.toLowerCase();
   if (!Number.isFinite(n) || n <= 0) return {};
-  if (u === 'кг') return { grams: Math.ceil(n * 1000) };
-  if (u === 'г' || u === 'гр') return { grams: Math.ceil(n) };
-  if (u === 'л') return { ml: Math.ceil(n * 1000) };
-  if (u === 'мл') return { ml: Math.ceil(n) };
-  return { pieces: Math.ceil(n) };
+  if (u === 'кг') {
+    const grams = Math.ceil(n * 1000);
+    return Number.isSafeInteger(grams) && grams > 0 ? { grams } : {};
+  }
+  if (u === 'г' || u === 'гр') {
+    const grams = Math.ceil(n);
+    return Number.isSafeInteger(grams) && grams > 0 ? { grams } : {};
+  }
+  if (u === 'л') {
+    const ml = Math.ceil(n * 1000);
+    return Number.isSafeInteger(ml) && ml > 0 ? { ml } : {};
+  }
+  if (u === 'мл') {
+    const ml = Math.ceil(n);
+    return Number.isSafeInteger(ml) && ml > 0 ? { ml } : {};
+  }
+  return Number.isSafeInteger(n) ? { pieces: n } : {};
 }
 
 const ceilDiv = (a: number, b: number) => Math.trunc((a + b - 1) / b);
