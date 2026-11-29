@@ -233,6 +233,9 @@ describe('ingest flow', () => {
     expect(b.need).toEqual([]); // same amount and time: list cannot tell
     const r = await send(token, b.runId, [changed]);
     expect(r[0]).toMatchObject({ id: PIECES.id, result: 'conflict' });
+    const conflictFinish = await phone(token, '/api/v1/ingest/finish', { runId: b.runId, status: 'ok' });
+    expect(conflictFinish.status).toBe(409);
+    expect(await conflictFinish.json()).toMatchObject({ error: 'run_incomplete', conflicts: 1 });
     const name = await env.DB.prepare('SELECT name FROM receipt_lines WHERE line_no = 2').first<{ name: string }>();
     expect(name?.name).toBe('Хлеб пшеничный');
     expect(await syncState(cookie)).toMatchObject({ conflicts: 1 });
