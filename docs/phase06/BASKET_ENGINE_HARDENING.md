@@ -21,12 +21,14 @@ The current Phase 04 feature branch already contains a deterministic recipe/prod
 
 1. **Pet-food false-positive guard.** One-word ingredient queries could match pet food by a shared token (e.g. `курица` against `Корм для кошек с курицей`). Matching now rejects catalog names containing known pet/animal-food context tokens before scoring.
 2. **Chicken query aliases.** Common chicken forms (e.g. `курица`, `курицы`, `курицу`) now expand to explicit fillet/breast variants, so `Филе куриное` can match without relying on an inflection that the stemmer misses.
-3. **Ambiguous package labels.** `parsePackage` no longer treats the first quantity in multipack notation (such as `2 × 500г`) as the entire package size, and rejects labels with multiple quantity/unit pairs. If a valid API total gross weight is available, the existing conservative fallback may use it; otherwise mass purchase quantity remains unresolved.
+3. **Standalone egg counts.** The source-draft normalizer now parses explicit `1 яйцо`, `2 яйца`, `3 яиц`, and `2 яйца куриные` as count quantities, preserving the canonical ingredient as `яйцо`; fractional egg counts are covered too.
+4. **Ambiguous package labels.** `parsePackage` no longer treats the first quantity in multipack notation (such as `2 × 500г`) as the entire package size, and rejects labels with multiple quantity/unit pairs. If a valid API total gross weight is available, the existing conservative fallback may use it; otherwise mass purchase quantity remains unresolved.
 
 ## Regression coverage added
 
 - One-word chicken query cannot select pet food; common chicken cuts still match.
 - Multipack and multi-quantity labels are rejected as ambiguous.
+- Standalone egg amounts (including common plural forms and fractions) are parsed as pieces.
 - A multipack may be calculated only from the API total gross weight; without it the amount stays unknown.
 - Existing package parsing, unit separation, and weekly-plan aggregation tests remain in place.
 
