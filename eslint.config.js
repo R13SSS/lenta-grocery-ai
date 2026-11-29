@@ -36,7 +36,7 @@ export default tseslint.config(
   },
   {
     // iPhone sync script runs in Scriptable (https://docs.scriptable.app), not in the browser.
-    files: ['apps/web/public/lga-sync.js'],
+    files: ['apps/web/public/lga-sync.js', 'apps/web/public/releases/lga-sync-*.js'],
     languageOptions: {
       globals: {
         Alert: 'readonly', Data: 'readonly', Device: 'readonly', FileManager: 'readonly', Keychain: 'readonly',
