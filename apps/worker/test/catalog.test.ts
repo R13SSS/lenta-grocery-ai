@@ -246,6 +246,13 @@ describe('basket', () => {
     expect(rows.results).toEqual([{ store_id: 10, quantity_milli: 1000 }, { store_id: 46, quantity_milli: 2000 }]);
     const current = (await (await owner(cookie, '/api/v1/basket?refresh=0')).json()) as { itemCount: number; items: { quantityMilli: number }[] };
     expect(current).toMatchObject({ itemCount: 1, items: [{ quantityMilli: 2000 }] });
+
+    // Clearing the active store must not erase the other store's saved basket.
+    await owner(cookie, '/api/v1/basket/clear', 'POST', {});
+    expect(await (await owner(cookie, '/api/v1/basket?refresh=0')).json()).toMatchObject({ itemCount: 0 });
+    await env.DB.prepare('UPDATE users SET lenta_store_id = 10 WHERE id = 1').run();
+    const restored = (await (await owner(cookie, '/api/v1/basket?refresh=0')).json()) as { itemCount: number; items: { quantityMilli: number }[] };
+    expect(restored).toMatchObject({ itemCount: 1, items: [{ quantityMilli: 1000 }] });
   });
 
   it('keeps working with the last known price when Lenta is down', async () => {
