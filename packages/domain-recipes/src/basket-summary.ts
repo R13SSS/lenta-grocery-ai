@@ -42,7 +42,7 @@ export function summarizeBasketQuantities(draft: BasketDraft): BasketSummary {
         canonicalName: ingredient.canonicalName,
         status: 'separate',
         lines: ingredient.sourceLines,
-        reason: sameUnit ? 'unparsed-lines' : 'mixed-units',
+        reason: parsed.some(item => item.parsed.status !== 'parsed') ? 'unparsed-lines' : 'mixed-units',
       });
     }
   }
