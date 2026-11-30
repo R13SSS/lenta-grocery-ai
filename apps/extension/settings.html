@@ -18,10 +18,19 @@
         <p>Технические параметры алгоритма и тестовые коэффициенты. Обычные пользовательские предпочтения настраиваются отдельно в оверлее на сайте Ленты.</p>
       </div>
       <section class="panel dev-note"><h2>Режим разработчика</h2><p>Эти параметры предназначены для экспериментов с логикой рекомендаций. Они не показываются покупателю и не заменяют пользовательские настройки на lenta.com.</p></section>
+      <section class="panel">
+        <h2>Взаимодействие с нейросетью</h2>
+        <p class="note">Выберите, как AI-функции будут представлены пользователю после подключения провайдера. Это настройка интерфейса, а не обязательное условие работы локального ядра.</p>
+        <div class="setting-row">
+          <label for="ai-interaction-mode">Режим взаимодействия</label>
+          <select id="ai-interaction-mode">
+            <option value="conversational">Диалоговый — полноценный чат с обсуждением меню</option>
+            <option value="background">Фоновый — только готовые подборки и рекомендации</option>
+          </select>
+        </div>
+        <p class="note" id="ai-mode-description">Пользователь сможет описывать желания и привычки, просить изменить меню и обсуждать варианты. Сам чат появится после подключения AI-интерфейса.</p>
+      </section>
       <section class="panel"><h2>Алгоритмические коэффициенты</h2><p class="note">Меняйте значения для проверки поведения рекомендаций. Параметры пользователей — порции, время, исключения, запасы и расходы — задаются в интерфейсе на сайте Ленты.</p><div class="slider-row"><label for="variety">Сила разнообразия <span id="variety-value"></span></label><input id="variety" type="range" min="0" max="10" step="1"></div><div class="slider-row"><label for="learning">Сила обучения по отзывам <span id="learning-value"></span></label><input id="learning" type="range" min="0" max="10" step="1"></div><div class="feedback-grid"><div class="setting-row"><label for="like-weight">Влияние лайка</label><input id="like-weight" type="number" min="0" max="10"></div><div class="setting-row"><label for="dislike-weight">Влияние дизлайка</label><input id="dislike-weight" type="number" min="0" max="15"></div><div class="setting-row"><label for="save-weight">Сохранение рецепта</label><input id="save-weight" type="number" min="0" max="10"></div><div class="setting-row"><label for="cooked-weight">Приготовлено</label><input id="cooked-weight" type="number" min="0" max="10"></div><div class="setting-row"><label for="skip-weight">Пропуск</label><input id="skip-weight" type="number" min="0" max="5"></div></div></section>
-      
-      
-      
       <section class="panel"><h2>Диагностика</h2><p class="note">Локальный журнал ошибок и событий расширения. Хранится в браузере, последние 200 записей.</p><div class="backup-actions"><button id="refresh-log" class="secondary" type="button">Обновить журнал</button><button id="clear-log" class="secondary" type="button">Очистить журнал</button></div><p id="log-summary" class="note" role="status">Загрузка журнала…</p><pre id="diagnostic-log" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;background:#17191c;color:#e8eaed;border-radius:10px;padding:14px;font-size:11px;line-height:1.5">Журнал пока не загружен</pre></section>
       <footer class="actions"><div class="backup-actions"><button id="export" class="secondary">Экспорт JSON</button><button id="import" class="secondary">Импорт JSON</button><input id="import-file" type="file" accept=".json,application/json" hidden><button id="reset" class="secondary">Сбросить</button></div><button id="save" class="primary">Сохранить</button></footer>
     </main>
