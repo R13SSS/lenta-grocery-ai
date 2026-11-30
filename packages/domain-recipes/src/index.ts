@@ -207,4 +207,4 @@ export { suggestNutritionalRecipes, NutritionalSuggestionError } from './nutriti
 export type { NutrientCode, NutrientSignal, NutritionalRecipeCandidate, NutritionalRecipeSuggestion, NutritionalSuggestionConfig } from './nutritional-suggestions.js';
 
 export { validateHouseholdProfile, participantsForMeal, hardExcludedIngredientsForMeal, constraintsForMeal, HouseholdProfileError } from './household-profile.js';
-export type { DietPattern, FoodConstraintKind, FoodConstraint, MealOccasion, KitchenEquipment, HouseholdMemberProfile, HouseholdMealSchedule, HouseholdFoodProfile, HouseholdProfileValidation } from './household-profile.js';
+export type { DietPattern, FoodConstraintKind, FoodConstraint, MealOccasion, KitchenEquipment, HouseholdMemberProfile, HouseholdMealSchedule, HouseholdFoodProfile, HouseholdProfileValidation, MealConstraintSet } from './household-profile.js';
