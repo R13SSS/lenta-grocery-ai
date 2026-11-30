@@ -23,6 +23,7 @@
         "diagnostics.js",
         "runtime.js",
         "ai-orchestrator.js",
+        "domain-recipes.bundle.js",
         "user-overlay.js"
       ],
       "run_at": "document_idle"
