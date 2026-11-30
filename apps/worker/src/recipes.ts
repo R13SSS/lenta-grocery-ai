@@ -885,10 +885,10 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     const row = await loadRecipe(c, userId, c.req.param('id') ?? '');
     if (!row) return c.json({ error: 'not_found' }, 404);
     const ingredients = JSON.parse(row.ingredients_json) as RecipeIngredient[];
-    const start = Number(c.req.query('start') ?? '0');
-    if (!Number.isSafeInteger(start) || start < 0 || start > ingredients.length) return c.json({ error: 'invalid_request' }, 400);
     const eligible = ingredients.map((ing, idx) => ({ ing, idx }))
       .filter(({ ing }) => needsProduct(ing) && !isStaple(ing.name));
+    const start = Number(c.req.query('start') ?? '0');
+    if (!Number.isSafeInteger(start) || start < 0 || start > eligible.length) return c.json({ error: 'invalid_request' }, 400);
     const page = eligible.slice(start, start + 3);
     const storeId = await storeOf(c, userId);
     const now = nowIso();
