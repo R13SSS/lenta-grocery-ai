@@ -1,23 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import { buildBasketDraft } from '../src/basket.js';
 import { normalizeRecipe } from '../src/normalize.js';
+import { applyReviewedIngredientMappings } from '../src/mapping.js';
 import type { CanonicalIngredient } from '../src/ingredients.js';
 
-const recipes = [
-  normalizeRecipe({ id: 'a', title: 'Meal A', ingredientLines: ['200 г томатов', 'соль'] }),
-  normalizeRecipe({ id: 'b', title: 'Meal B', ingredientLines: ['100 г томатов', 'масло'] }),
+const dictionary: CanonicalIngredient[] = [
+  { id: 'tomato', displayName: 'Томат', aliases: ['томаты'] },
+  { id: 'salt', displayName: 'Соль', aliases: [] },
 ];
-const dictionary: CanonicalIngredient[] = [{ id: 'tomato', displayName: 'Томат', aliases: ['томаты'] }];
+const mapped = [
+  applyReviewedIngredientMappings(normalizeRecipe({ id: 'a', title: 'Meal A', ingredientLines: ['200 г томатов', 'соль'] }), [
+    { sourceLineKey: '200-г-томатов', ingredientId: 'tomato', status: 'approved', evidence: 'Test fixture review' },
+    { sourceLineKey: 'соль', ingredientId: 'salt', status: 'approved', evidence: 'Test fixture review' },
+  ], dictionary),
+  applyReviewedIngredientMappings(normalizeRecipe({ id: 'b', title: 'Meal B', ingredientLines: ['100 г томатов', 'масло'] }), [
+    { sourceLineKey: '100-г-томатов', ingredientId: 'tomato', status: 'approved', evidence: 'Test fixture review' },
+  ], dictionary),
+];
 
 describe('basket draft', () => {
-  it('keeps recipe source lines separate, avoids unsafe quantity merges, deduplicates selected recipes', () => {
-    const draft = buildBasketDraft({ id: 'today', recipes: [{ recipeId: 'a' }, { recipeId: 'a' }, { recipeId: 'b' }] }, recipes, dictionary);
-    expect(draft.unresolved).toHaveLength(4);
-    expect(draft.unresolved.map((line) => line.text)).toEqual(['200 г томатов', 'соль', '100 г томатов', 'масло']);
-    expect(draft.ingredients).toEqual([]);
+  it('groups mapped ingredients across recipes while preserving each quantity line', () => {
+    const draft = buildBasketDraft({ id: 'today', recipes: [{ recipeId: 'a' }, { recipeId: 'a' }, { recipeId: 'b' }] }, mapped, dictionary);
+    expect(draft.ingredients).toHaveLength(2);
+    const tomato = draft.ingredients.find((i) => i.ingredientId === 'tomato');
+    expect(tomato?.recipeIds).toEqual(['a', 'b']);
+    expect(tomato?.sourceLines.map((l) => l.text)).toEqual(['200 г томатов', '100 г томатов']);
+    expect(draft.unresolved.map((line) => line.text)).toEqual(['масло']);
   });
   it('reports missing recipes and rejects invalid servings', () => {
-    expect(buildBasketDraft({ id: 'x', recipes: [{ recipeId: 'gone' }] }, recipes, dictionary).missingRecipeIds).toEqual(['gone']);
-    expect(() => buildBasketDraft({ id: 'x', recipes: [{ recipeId: 'a', servings: 0 }] }, recipes, dictionary)).toThrow();
+    expect(buildBasketDraft({ id: 'x', recipes: [{ recipeId: 'gone' }] }, mapped, dictionary).missingRecipeIds).toEqual(['gone']);
+    expect(() => buildBasketDraft({ id: 'x', recipes: [{ recipeId: 'a', servings: 0 }] }, mapped, dictionary)).toThrow();
   });
 });
