@@ -682,7 +682,7 @@ describe('AI recipes, plan and basket', () => {
     expect(optimizedChicken?.lines.some((line) => line.isWeight && line.boughtAmount === 900)).toBe(true);
     const r = await owner(cookie, '/api/v1/plan/to-basket', 'POST', {});
     expect(await r.json()).toMatchObject({ added: 3 });
-    const optimizedBasket = await (await owner(cookie, '/api/v1/basket?refresh=0')).json();
+    const optimizedBasket = await (await owner(cookie, '/api/v1/basket?refresh=0')).json() as any;
     expect(Object.fromEntries(optimizedBasket.items.map((i) => [i.productId, i.quantityMilli]))).toMatchObject({ '1001': 900, '1002': 2000, '1003': 3000 });
   });
 
