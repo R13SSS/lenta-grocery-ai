@@ -4,6 +4,7 @@ Personal grocery, receipts and budget platform around Lenta — zero-cost (GitHu
 
 - Status: [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md)
 - Architecture: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- Browser extension demo plan: [`docs/EXTENSION_DEMO_PLAN.md`](docs/EXTENSION_DEMO_PLAN.md)
 - Deployment: [`docs/DEPLOYMENT_GUIDE.md`](docs/DEPLOYMENT_GUIDE.md)
 - Evidence: [`docs/discovery/`](docs/discovery/), [`docs/phase02/`](docs/phase02/)
 
