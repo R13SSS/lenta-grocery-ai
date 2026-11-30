@@ -20,6 +20,7 @@ export interface SkuOptimizationCandidate {
 export interface SkuOptimizationOption {
   productId: string;
   productName: string;
+  imageUrl: string | null;
   quantityMilli: number;
   /** Weighed goods use milli-kilograms; packaged products use thousandths of a pack. */
   quantityKind: 'weight' | 'packs';
@@ -27,6 +28,9 @@ export interface SkuOptimizationOption {
   relevance: number;
   freshPrice: boolean;
   lineEstimateKop: number | null;
+  lineSavingsKop: number;
+  discountPercent: number | null;
+  isOwnBrand: boolean;
   reasons: string[];
 }
 
@@ -109,11 +113,18 @@ export function optimizeIngredientSku(
         lineEstimateKop = null;
       }
     }
+    const regularPrice = p.unitRegularPriceKop;
+    const discountPercent = lineEstimateKop !== null && regularPrice > p.unitPriceKop && regularPrice > 0
+      ? Math.trunc(((regularPrice - p.unitPriceKop) * 100) / regularPrice)
+      : null;
+    const lineSavingsKop = lineEstimateKop !== null && regularPrice > p.unitPriceKop
+      ? mulMilliHalfUp(kopecks(regularPrice - p.unitPriceKop), quantityMilli)
+      : 0;
     eligible.push({
-      productId: p.id, productName: p.name, quantityMilli,
+      productId: p.id, productName: p.name, imageUrl: p.imageUrl, quantityMilli,
       quantityKind: p.isWeight ? 'weight' : 'packs',
       packCount: p.isWeight ? null : quantityMilli / 1000,
-      relevance, freshPrice: lineEstimateKop !== null, lineEstimateKop,
+      relevance, freshPrice: lineEstimateKop !== null, lineEstimateKop, lineSavingsKop, discountPercent, isOwnBrand: isOwnBrand(p.name),
       reasons: [
         'Совпадение ингредиента и обязательных характеристик подтверждено текущим matcher',
         p.isWeight ? 'Весовой товар: количество рассчитывается в килограммах, типовая упаковка не ограничивает вес покупки' : 'Фасованный товар: используется существующий расчёт количества упаковок',
