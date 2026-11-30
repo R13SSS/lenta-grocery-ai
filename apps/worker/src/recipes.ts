@@ -1134,7 +1134,18 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
   app.post('/api/v1/plan/to-basket', requireSession, async (c) => {
     const userId = c.get('session').userId;
     const p = await planView(c, userId);
-    const basketItems = p.items.filter((i) => i.quantityMilli !== null).map((i) => ({ productId: i.productId, quantityMilli: i.quantityMilli! }));
+    const optimizedByProduct = new Map<string, number>();
+    const optimizedIds = new Set<string>();
+    for (const line of p.globalOptimization.lines) {
+      const quantityMilli = line.isWeight ? line.boughtAmount : line.packs * 1000;
+      if (!Number.isSafeInteger(quantityMilli) || quantityMilli <= 0) continue;
+      optimizedIds.add(line.productId);
+      optimizedByProduct.set(line.productId, (optimizedByProduct.get(line.productId) ?? 0) + quantityMilli);
+    }
+    const basketItems = [
+      ...[...optimizedByProduct].map(([productId, quantityMilli]) => ({ productId, quantityMilli })),
+      ...p.items.filter((i) => !optimizedIds.has(i.productId) && i.quantityMilli !== null).map((i) => ({ productId: i.productId, quantityMilli: i.quantityMilli! })),
+    ];
     const added = await addToBasket(c, userId, basketItems);
     if (added > 0) {
       await logEvent(c, userId, 'plan_to_basket', null, {
