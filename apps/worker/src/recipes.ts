@@ -899,7 +899,7 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
       const items = result.status === 'fulfilled' ? result.value.items : [];
       for (const product of items) if (product.id) productMap.set(product.id, product);
       const candidates: SkuOptimizationCandidate[] = items.map(product => ({ product, observedAt: now, priceIsStale: false }));
-      const optimized = optimizeIngredientSku(ing, ing.searchQuery, candidates, { now });
+      const optimized = optimizeIngredientSku(ing, ing.searchQuery, candidates, { now, relevance: productNameRelevance });
       return {
         ingredientIndex: idx,
         ingredient: ing.name,
