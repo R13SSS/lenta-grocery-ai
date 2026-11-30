@@ -174,8 +174,8 @@ export type { CanonicalIngredient, IngredientAliasIndex, IngredientLookup } from
 export { applyReviewedIngredientMappings, IngredientMappingError } from './mapping.js';
 export type { IngredientLineMapping, MappedIngredientLine, RecipeMappingResult, IngredientMappingStatus } from './mapping.js';
 
-export { buildBasketDraft } from './basket.js';
-export type { MealPlanDraft, PlannedRecipe, BasketDraft, BasketIngredientEntry, BasketUnresolvedEntry } from './basket.js';
+export { buildBasketDraft, BasketDraftError } from './basket.js';
+export type { MealPlanDraft, PlannedRecipe, BasketDraft, BasketIngredientEntry, BasketSourceLine, BasketUnresolvedEntry, BasketScalingWarning } from './basket.js';
 
 export { recommendMealPlan } from './plan.js';
 export type { MealPlanRecommendation } from './plan.js';
