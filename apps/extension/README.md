@@ -15,7 +15,7 @@ The extension page and settings mini-site are local packaged files. Settings use
 - Offline settings mini-site with a small responsive layout.
 - Settings model with bounded numeric values and safe defaults.
 - Save/reset controls and local storage persistence.
-- Settings validation unit tests.
+- Settings validation unit tests and adapter mapping into the recipe-core configuration contract.\n- JSON settings import/export.
 
 ## Important status
 The settings controls are currently a **configuration prototype**. They persist settings locally, but are not yet wired into recommendation weights, meal-plan selection, scaling, pantry logic, or the Lenta page overlay. Those integrations will be done incrementally after the domain settings contract is established.
