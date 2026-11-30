@@ -34,6 +34,7 @@ describe('recipe compatibility evaluator', () => {
     expect(result.status).toBe('compatible');
     expect(result.reasons.some(reason => reason.includes('soft preference'))).toBe(true);
     expect(result.missingEquipment).toEqual([]);
+    expect(result.softPreferencePenalty).toBe(6);
   });
   it('excludes missing required equipment when no alternate method is listed', () => {
     const recipe = { ...rice, requiredEquipment: ['oven' as const] };
