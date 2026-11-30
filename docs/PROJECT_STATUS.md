@@ -1,5 +1,7 @@
 # PROJECT_STATUS — Lenta Grocery AI
 
+> AI continuation brief: [`docs/AI_HANDOFF.md`](./AI_HANDOFF.md) — current goal, constraints, implemented work, roadmap, session log. Read this first when continuing AI coding.
+
 | Field | Value |
 |---|---|
 | Updated | 2026-11-26 (MSK) |
