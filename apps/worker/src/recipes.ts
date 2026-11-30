@@ -895,7 +895,7 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     const results = await Promise.allSettled(page.map(({ ing }) => fetchItems(storeId, { query: ing.searchQuery, offset: 0, limit: 6 })));
     const productMap = new Map<string, CatalogProduct>();
     const ingredientOptions = page.map(({ ing, idx }, k) => {
-      const result = results[k];
+      const result = results[k]!;
       const items = result?.status === 'fulfilled' ? result.value.items : [];
       for (const product of items) if (product.id) productMap.set(product.id, product);
       const candidates: SkuOptimizationCandidate[] = items.map(product => ({ product, observedAt: now, priceIsStale: false }));
