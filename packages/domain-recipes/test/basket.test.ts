@@ -19,15 +19,15 @@ const mapped = [
 ];
 
 describe('basket draft', () => {
-  it('groups mapped ingredients across recipes while preserving each quantity line', () => {
+  it('groups mapped ingredients across recipes and preserves repeated meal slots', () => {
     const draft = buildBasketDraft({ id: 'today', recipes: [{ recipeId: 'a' }, { recipeId: 'a' }, { recipeId: 'b' }] }, mapped, dictionary);
     expect(draft.ingredients).toHaveLength(2);
     const tomato = draft.ingredients.find((i) => i.ingredientId === 'tomato');
     expect(tomato?.recipeIds).toEqual(['a', 'b']);
-    expect(tomato?.sourceLines.map((l) => l.text)).toEqual(['200 г томатов', '100 г томатов']);
+    expect(tomato?.sourceLines.map((l) => l.text)).toEqual(['200 г томатов', '200 г томатов', '100 г томатов']);
     expect(draft.unresolved.map((line) => line.text)).toEqual(['масло']);
   });
-  it('scales mapped and unresolved ingredient lines to the requested servings', () => {
+  it('scales mapped ingredient lines and reports quantities that cannot be scaled', () => {
     const draft = buildBasketDraft({ id: 'scaled', recipes: [{ recipeId: 'a', servings: 4 }] }, mapped, dictionary);
     const tomato = draft.ingredients.find((item) => item.ingredientId === 'tomato');
     expect(tomato?.sourceLines[0]).toMatchObject({
