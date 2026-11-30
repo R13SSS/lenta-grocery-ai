@@ -82,6 +82,10 @@ export function learnPreferences(feedback: readonly RecipeFeedback[], config: Re
       const magnitude = boundedConfig(configuredMagnitude, Math.abs(baseWeight), 0, 20);
       combinedWeight += baseWeight < 0 ? -magnitude : magnitude;
     }
+    if (actions.includes('dislike')) {
+      const dislikeMagnitude = boundedConfig(config.feedbackWeights?.dislike, 3, 0, 20);
+      combinedWeight = Math.min(combinedWeight, -dislikeMagnitude);
+    }
     for (const tag of new Set(item.tags)) tagWeights[tag] = (tagWeights[tag] ?? 0) + combinedWeight;
     if (item.cuisine) cuisineWeights[item.cuisine] = (cuisineWeights[item.cuisine] ?? 0) + combinedWeight;
   }
