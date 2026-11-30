@@ -36,6 +36,24 @@ export interface NutritionalSuggestionConfig {
   maxSuggestions?: number;
   minimumConfidence?: number;
 }
+const NUTRIENT_LABELS: Readonly<Record<NutrientCode, string>> = {
+  "omega3": "омега-3",
+  "fiber": "клетчатка",
+  "vitaminA": "витамин A",
+  "vitaminB12": "витамин B12",
+  "vitaminC": "витамин C",
+  "vitaminD": "витамин D",
+  "vitaminE": "витамин E",
+  "vitaminK": "витамин K",
+  "folate": "фолат",
+  "calcium": "кальций",
+  "iron": "железо",
+  "iodine": "йод",
+  "magnesium": "магний",
+  "potassium": "калий",
+  "zinc": "цинк",
+  "selenium": "селен"
+};
 export class NutritionalSuggestionError extends Error {
   override readonly name = 'NutritionalSuggestionError';
 }
@@ -74,14 +92,14 @@ export function suggestNutritionalRecipes(
     return { candidate, highlights, confidence, taste };
   }).filter((item) => !item.candidate.excluded && item.highlights.length > 0)
     .sort((a, b) => b.highlights.length - a.highlights.length
-      || b.confidence - a.confidence
       || b.taste - a.taste
+      || b.confidence - a.confidence
       || a.candidate.recipeId.localeCompare(b.candidate.recipeId));
   return scored.slice(0, maxSuggestions).map(({ candidate, highlights, confidence }) => ({
     recipeId: candidate.recipeId,
     title: candidate.title,
     highlightedNutrients: highlights,
     confidence,
-    reason: `В рационе мало разнообразных источников: ${highlights.join(', ')}. Это мягкая рекомендация, а не обязательное ограничение.`,
+    reason: `В рационе мало разнообразных источников: ${highlights.map((nutrient) => NUTRIENT_LABELS[nutrient]).join(', ')}. Это мягкая рекомендация, а не обязательное ограничение.`,
   }));
 }
