@@ -98,7 +98,7 @@ globalThis.LgaAIProvider = {
 
 Conversation responses must be objects with a non-empty `message` and optional `proposals`. Background responses may contain `preferenceHints` and an `explanation`. Suggestions are restricted to a small allowlist and length-limited. They are never applied directly: the caller must supply a local `validateProposal` function, and only proposals explicitly accepted by that function are returned as validated. The orchestrator does not change ingredient mappings, recipe source data, prices, quantities, hard exclusions, or shopping-cart state.
 
-The orchestrator is an integration boundary, not a finished chat UI or connected AI provider. The caller still needs to supply real product context, a deterministic local task, and a validator backed by the domain core. No remote endpoint or paid usage is configured.
+The orchestrator is an integration boundary, not a connected AI provider or finished conversational product integration. The overlay supplies demo recipe and preference context for the chat; production integrations must supply a deterministic local task and a validator backed by the domain core. No remote endpoint or paid usage is configured.
 
 
 ### Chat overlay
