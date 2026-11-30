@@ -76,3 +76,26 @@ The content scripts load:
 Open **Настройки разработчика → Взаимодействие с нейросетью** to choose conversational or background presentation. The conversational interface and provider adapter are not implemented yet; the setting is groundwork for those features. Open **Диагностика** to inspect, refresh, or clear the local journal. Important codes include `LOCAL_ENGINE_READY`, `DIAGNOSTICS_READY`, `AI_NOT_CONFIGURED`, `AI_PROVIDER_FAILED`, `LOCAL_ENGINE_MISSING`, and overlay/storage failures. Diagnostic entries stay in `chrome.storage.local`; they are not uploaded.
 
 This establishes the runtime and observability boundary. The current three-card overlay remains a curated demo; the full recipe corpus and production recommendation pipeline still need to be connected to the deterministic core.
+
+
+## AI interaction contracts
+
+`ai-orchestrator.js` is loaded after the local runtime and before the page overlay. It provides two separate entry points without making the AI provider a dependency:
+
+- `LgaAIOrchestrator.sendMessage(...)` is available only in conversational mode. It sends the current user message, bounded local conversation history (up to 40 messages), and caller-supplied product context to an injected provider adapter. Conversation history is kept in extension-local storage and can be cleared by conversation ID. If no adapter exists or it fails, the method returns an explicit status and a truthful fallback message; it does not fabricate an AI answer.
+- `LgaAIOrchestrator.runBackground(...)` is available in background mode. It runs the deterministic local task first, then optionally requests AI analysis of the input and local result. Provider absence/failure leaves the local result intact.
+
+Provider adapter contract (to be implemented when the user selects and supplies a provider):
+
+```js
+globalThis.LgaAIProvider = {
+  async complete({ task, payload }) {
+    // task: "conversation" | "background_analysis"
+    // Return a structured object matching the task contract.
+  }
+};
+```
+
+Conversation responses must be objects with a non-empty `message` and optional `proposals`. Background responses may contain `preferenceHints` and an `explanation`. Suggestions are restricted to a small allowlist and length-limited. They are never applied directly: the caller must supply a local `validateProposal` function, and only proposals explicitly accepted by that function are returned as validated. The orchestrator does not change ingredient mappings, recipe source data, prices, quantities, hard exclusions, or shopping-cart state.
+
+The orchestrator is an integration boundary, not a finished chat UI or connected AI provider. The caller still needs to supply real product context, a deterministic local task, and a validator backed by the domain core. No remote endpoint or paid usage is configured.
