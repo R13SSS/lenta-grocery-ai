@@ -1,6 +1,6 @@
 # Phase 06 — deterministic SKU selection
 
-Status: isolated foundation plus authenticated, bounded recipe-ingredient alternatives endpoint. Existing recipe matches and basket remain unchanged.
+Status: deterministic optimizer is integrated into the existing, UI-wired ingredient-alternatives endpoint. No parallel route or duplicate alternatives UI is added.
 
 ## Existing work reused
 
@@ -23,12 +23,13 @@ No new catalog, parser, database table, receipt parser, or ingredient canonicali
 5. If any fresh priced candidates exist, compares their deterministic line-cost estimates; otherwise it returns a clearly unpriced ranking and does not fabricate a total.
 6. Retains the alternatives, rejection reasons and diagnostic counts so a future UI can explain why a SKU was chosen.
 
-## Important boundaries
+## Integration into existing UI/API
 
-- The pure selection module does **not** make network requests or write to D1. The endpoint wrapper performs bounded catalog searches and persists the resulting product/price observations through existing catalog statements.
-- It does **not** alter persisted recipe matches or basket contents. The route is not yet surfaced in the UI.
+- The existing UI already opens a product-alternatives sheet from each recipe ingredient row. That flow uses `GET /api/v1/recipes/:id/ingredients/:idx/alternatives`; the optimizer now ranks the candidates in this existing route rather than creating a second route or sheet.
+- The route performs one bounded Lenta catalog search (16 items maximum), passes candidates through the existing matcher and quantity rules, ranks up to 12 candidates, and returns up to 10 usable priced options for the existing UI.
+- Live catalog product metadata and price observations are cached using the existing `productStatements` helper.
+- Selecting a replacement still uses the existing `PUT /api/v1/recipes/:id/ingredients/:idx` validation flow, which re-reads the product from Lenta before persisting a match. The optimizer itself does not mutate recipe matches or basket contents.
 - It optimizes one ingredient at a time; it does not yet solve global shared-SKU shopping across the whole plan.
-- The result is an explicit alternatives preview route: `GET /api/v1/recipes/:id/optimize-products?start=0`. The route searches up to 3 ingredients per request and 6 products per ingredient, and returns a continuation cursor.
 - The Phase 03 bounded pack-combination optimizer remains on a separate branch. It was not copied into Phase 06 because its generic pack model does not express the current Worker distinction between weighed goods priced per kilogram and packaged products bought by whole packs. Reconciliation is still required; do not silently substitute one model for the other.
 
 ## Test-only data
@@ -46,10 +47,9 @@ These fixtures are not real store inventory.
 
 ## Endpoint behavior
 
-- Authenticated recipe ownership is checked before catalog calls.
-- Uses the selected store and existing Lenta Integration API channel.
-- Caches product metadata and live price observations with the established catalog persistence helper.
-- Failed ingredient searches are isolated; the other ingredients in the page can still return options.
-- Cursor pages contain at most 3 eligible ingredient searches; candidates are capped at 6 per search. Cursor must be in the range 0..eligibleIngredientCount (inclusive), where the end cursor returns an empty page.
-- Selection cost is an estimate based on a just-observed catalog price; receipt data remains the source of actual paid price.
-- Route tests cover authentication, ownership, cursor validation, search limits, matcher reuse, failure isolation and cache persistence.
+- Existing route is authenticated and checks recipe ownership.
+- Uses selected store and existing Lenta Integration API channel.
+- Search result cap is 16; optimizer considers up to 12 and UI receives at most 10 priced options.
+- Catalog products and fresh price observations are cached through existing catalog persistence.
+- The UI substitution flow re-reads and validates the selected SKU before changing the recipe match.
+- Estimate is from live catalog price, not receipt-paid price.
