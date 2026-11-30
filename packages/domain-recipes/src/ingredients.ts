@@ -1,8 +1,14 @@
 /** Canonical ingredient dictionary lookup. This is NOT a quantity parser or a recipe-line parser. */
+export type IngredientDietClass = 'animal' | 'fish' | 'dairy' | 'egg' | 'plant' | 'unknown';
 export interface CanonicalIngredient {
   id: string;
   displayName: string;
   aliases: readonly string[];
+  /** Optional reviewed classification used by recipe compatibility checks. Defaults to unknown. */
+  dietClass?: IngredientDietClass;
+  /** Non-unknown classifications require an explicit review marker and evidence note. */
+  dietClassReviewed?: boolean;
+  dietClassEvidence?: string;
 }
 export type IngredientLookup =
   | { status: 'resolved'; ingredientId: string; displayName: string }
@@ -25,6 +31,11 @@ export function buildIngredientAliasIndex(records: readonly CanonicalIngredient[
   for (const record of records) {
     if (!record.id.trim() || !record.displayName.trim()) throw new IngredientDictionaryError('Ingredient ID and displayName are required');
     if (ids.has(record.id)) throw new IngredientDictionaryError(`Duplicate ingredient ID: ${record.id}`);
+    const dietClass = record.dietClass ?? 'unknown';
+    if (!['animal', 'fish', 'dairy', 'egg', 'plant', 'unknown'].includes(dietClass))
+      throw new IngredientDictionaryError(`Invalid diet class for ingredient: ${record.id}`);
+    if (dietClass !== 'unknown' && (!record.dietClassReviewed || !record.dietClassEvidence?.trim()))
+      throw new IngredientDictionaryError(`Reviewed diet class requires evidence: ${record.id}`);
     ids.add(record.id);
     for (const alias of [record.displayName, ...record.aliases]) {
       const key = canonicalizeIngredientAlias(alias);
@@ -35,6 +46,12 @@ export function buildIngredientAliasIndex(records: readonly CanonicalIngredient[
     }
   }
   return { aliases };
+}
+/** Build the ingredient ID -> diet class map for compatibility checks.
+ * Missing classifications are explicitly represented as 'unknown'.
+ */
+export function ingredientClassesForCompatibility(records: readonly CanonicalIngredient[]): Readonly<Record<string, IngredientDietClass>> {
+  return Object.fromEntries(records.map(record => [record.id, record.dietClass ?? 'unknown']));
 }
 /** Lookup only a verified ingredient-name fragment. Callers must not pass full quantity-bearing recipe lines. */
 export function resolveIngredientName(name: string, index: IngredientAliasIndex): IngredientLookup {
