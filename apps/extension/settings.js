@@ -36,7 +36,7 @@ function writeForm(settings) {
   updateRangeLabels();
 }
 function readForm() {
-  return validate({
+  return validateSettings({
     servings: el('servings').value,
     mealSlots: el('meal-slots').value,
     maxPrepMinutes: el('max-prep').value,
