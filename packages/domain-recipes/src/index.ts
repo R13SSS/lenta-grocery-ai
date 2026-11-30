@@ -208,3 +208,6 @@ export type { NutrientCode, NutrientSignal, NutritionalRecipeCandidate, Nutritio
 
 export { validateHouseholdProfile, participantsForMeal, hardExcludedIngredientsForMeal, constraintsForMeal, HouseholdProfileError } from './household-profile.js';
 export type { DietPattern, FoodConstraintKind, FoodConstraint, MealOccasion, KitchenEquipment, HouseholdMemberProfile, HouseholdMealSchedule, HouseholdFoodProfile, HouseholdProfileValidation, MealConstraintSet } from './household-profile.js';
+
+export { evaluateRecipeCompatibility } from './compatibility.js';
+export type { IngredientDietClass, IntolerancePolicy, RecipeCompatibilityCandidate, CompatibilityConfig, CompatibilityStatus, RecipeCompatibilityResult } from './compatibility.js';
