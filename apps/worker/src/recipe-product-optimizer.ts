@@ -80,7 +80,7 @@ export function optimizeIngredientSku(
   ingredient: RecipeIngredient,
   query: string,
   candidates: readonly SkuOptimizationCandidate[],
-  options: { now: string; maxPriceAgeHours?: number; relevance: (query: string, productName: string, ingredientName: string) => number },
+  options: { now: string; maxPriceAgeHours?: number; maxCandidates?: number; relevance: (query: string, productName: string, ingredientName: string) => number },
 ): SkuOptimizationResult {
   const empty = (status: SkuOptimizationResult['status'], rejected: SkuOptimizationResult['rejected'] = []) => ({
     status, selected: null, options: [], rejected,
@@ -91,10 +91,12 @@ export function optimizeIngredientSku(
   if (nowMs === undefined) return empty('quantity-unknown', candidates.map(c => ({ productId: c.product.id, reason: 'invalid-now-timestamp' })));
   const maxAgeHours = Math.max(0, Math.min(72, options.maxPriceAgeHours ?? 6));
   const maxAgeMs = maxAgeHours * 3_600_000;
+  const maxCandidates = Math.max(1, Math.min(12, Math.floor(options.maxCandidates ?? 12)));
+  const limitedCandidates = candidates.slice(0, maxCandidates);
   const seen = new Set<string>();
-  const rejected: { productId: string; reason: string }[] = [];
+  const rejected: { productId: string; reason: string }[] = candidates.slice(maxCandidates).map(c => ({ productId: c.product.id, reason: 'candidate-limit' }));
   const eligible: SkuOptimizationOption[] = [];
-  for (const candidate of candidates) {
+  for (const candidate of limitedCandidates) {
     const p = candidate.product;
     if (!p.id || seen.has(p.id)) { rejected.push({ productId: p.id, reason: 'duplicate-or-empty-id' }); continue; }
     seen.add(p.id);
