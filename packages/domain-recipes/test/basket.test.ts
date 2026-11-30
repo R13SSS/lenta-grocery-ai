@@ -34,10 +34,8 @@ describe('basket draft', () => {
       text: '200 г томатов',
       requiredText: '400 г томатов',
     });
-    expect(draft.unresolved[0]).toMatchObject({
-      text: 'соль',
-      requiredText: undefined,
-    });
+    const salt = draft.ingredients.find((item) => item.ingredientId === 'salt');
+    expect(salt?.sourceLines[0]).toMatchObject({ text: 'соль' });
     expect(draft.scalingWarnings).toContainEqual({
       recipeId: 'a',
       sourceLineKey: 'соль',
