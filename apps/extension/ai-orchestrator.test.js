@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 const source = await readFile(new URL('./ai-orchestrator.js', import.meta.url), 'utf8');
 
@@ -105,9 +105,9 @@ describe('AI interaction orchestrator', () => {
     const result = await api.runBackground({
       input: {},
       localTask: async () => ({ ok: true }),
-      provider: { async complete() { return { preferenceHints: 'not-an-array' }; } }
+      provider: { async complete() { return null; } }
     });
-    expect(result.status).toBe('ok');
+    expect(result.status).toBe('AI_UNAVAILABLE');
     expect(result.localResult.ok).toBe(true);
     expect(result.validatedHints).toEqual([]);
   });
