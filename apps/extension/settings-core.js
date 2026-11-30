@@ -33,3 +33,13 @@ export function validateSettings(input) {
     stalePriceDays: boundedInteger(data.stalePriceDays, LIMITS.stalePriceDays, DEFAULTS.stalePriceDays)
   };
 }
+
+/** Convert validated extension preferences into the core algorithm's configuration shape. */
+export function toAlgorithmConfig(input) {
+  const settings = validateSettings(input);
+  return {
+    feedbackWeights: { ...settings.feedbackWeights },
+    learningInfluence: settings.learningInfluence,
+    diversityStrength: settings.variety
+  };
+}
