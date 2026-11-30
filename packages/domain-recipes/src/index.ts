@@ -168,8 +168,8 @@ export function rankRecipes(
 export { normalizeRecipe, RECIPE_SCHEMA_VERSION, RecipeNormalizationError } from './normalize.js';
 export type { RawRecipeRecord, NormalizedRecipe, NormalizedIngredientLine } from './normalize.js';
 
-export { buildIngredientAliasIndex, resolveIngredientName, canonicalizeIngredientAlias, IngredientDictionaryError } from './ingredients.js';
-export type { CanonicalIngredient, IngredientAliasIndex, IngredientLookup } from './ingredients.js';
+export { buildIngredientAliasIndex, resolveIngredientName, canonicalizeIngredientAlias, ingredientClassesForCompatibility, IngredientDictionaryError } from './ingredients.js';
+export type { CanonicalIngredient, IngredientDietClass, IngredientAliasIndex, IngredientLookup } from './ingredients.js';
 
 export { applyReviewedIngredientMappings, IngredientMappingError } from './mapping.js';
 export type { IngredientLineMapping, MappedIngredientLine, RecipeMappingResult, IngredientMappingStatus } from './mapping.js';
