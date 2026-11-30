@@ -20,7 +20,7 @@ describe('recipe preference engine', () => {
     expect(learned.cuisineWeights.italian).toBe(5);
     expect(learned.feedbackCount).toBe(3);
   });
-  it('deduplicates duplicate tags within one feedback event', () => {
+  it('accepts custom feedback weights and can disable learned influence', () => {\n    const custom = learnPreferences([{ recipeId: 'x', action: 'like', tags: ['quick'] }], { feedbackWeights: { like: 7 } });\n    expect(custom.tagWeights.quick).toBe(7);\n    const baseline = scoreRecipe(recipes[0]!, {}, { tagWeights: { pasta: 8 }, cuisineWeights: {}, feedbackCount: 1 });\n    const disabled = scoreRecipe(recipes[0]!, {}, { tagWeights: { pasta: 8 }, cuisineWeights: {}, feedbackCount: 1 }, { learningInfluence: 0 });\n    expect(disabled?.score).toBeLessThan(baseline?.score ?? 0);\n  });\n  it('deduplicates duplicate tags within one feedback event', () => {
     expect(learnPreferences([{ recipeId: '1', action: 'like', tags: ['quick', 'quick'] }]).tagWeights.quick).toBe(2);
   });
   it('hard-excludes recipes with explicitly excluded ingredients', () => {
