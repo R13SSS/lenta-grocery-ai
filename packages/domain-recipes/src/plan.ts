@@ -18,7 +18,6 @@ export function recommendMealPlan(
   if (!Number.isInteger(slots) || slots < 0) throw new Error('slots must be a non-negative integer');
   const ranked = rankRecipes(candidates, preferences, learned);
   const scoreById = new Map(ranked.map((score) => [score.recipeId, score]));
-  const recipeById = new Map(candidates.map((recipe) => [recipe.id, recipe]));
   const selected: RecipeScore[] = [];
   const selectedIds = new Set<string>();
   const cuisines = new Set<string>();
