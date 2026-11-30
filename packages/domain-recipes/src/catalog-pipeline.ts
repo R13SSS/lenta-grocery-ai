@@ -1,0 +1,70 @@
+import type { CanonicalIngredient } from './ingredients.js';
+import { validateProductCatalog, type GroceryProduct } from './catalog.js';
+import { matchProductsToBasket, matchesAfterPantry, type ProductMatch } from './product-matching.js';
+import { planPacks, type PackPlan } from './pack-planner.js';
+import type { BasketQuantityGroup } from './basket-summary.js';
+import type { PantryAdjustment } from './pantry.js';
+
+export interface CatalogSnapshot {
+  products: readonly GroceryProduct[];
+  fetchedAt: string;
+  storeId?: string;
+  sourceId: string;
+}
+export interface CatalogPipelineOptions {
+  now?: string;
+  maxAgeDays?: number;
+  usePantry?: boolean;
+  pantry?: readonly PantryAdjustment[];
+  maxCandidatesPerIngredient?: number;
+}
+export interface CatalogPipelineResult {
+  sourceId: string;
+  fetchedAt: string;
+  freshness: 'fresh' | 'stale' | 'invalid-timestamp';
+  ageDays?: number;
+  validation: ReturnType<typeof validateProductCatalog>;
+  matches: readonly ProductMatch[];
+  plans: readonly PackPlan[];
+  estimatedTotalKopecks?: number;
+  pricedLineCount: number;
+  warnings: readonly string[];
+}
+const DAY_MS=86_400_000;
+
+/** Runs the full deterministic catalog -> candidates -> pack planning pipeline. No network or price inference. */
+export function runCatalogPipeline(
+  groups: readonly BasketQuantityGroup[],
+  snapshot: CatalogSnapshot,
+  ingredients: readonly CanonicalIngredient[],
+  options: CatalogPipelineOptions = {},
+): CatalogPipelineResult {
+  const nowMs=Date.parse(options.now ?? new Date().toISOString());
+  const fetchedMs=Date.parse(snapshot.fetchedAt);
+  const maxAge=options.maxAgeDays ?? 14;
+  if (!Number.isFinite(nowMs) || !Number.isFinite(fetchedMs) || !Number.isFinite(maxAge) || maxAge < 0) {
+    const validation=validateProductCatalog(snapshot.products,ingredients);
+    return {sourceId:snapshot.sourceId,fetchedAt:snapshot.fetchedAt,freshness:'invalid-timestamp',validation,matches:[],plans:[],pricedLineCount:0,warnings:['Некорректная дата каталога или параметр свежести']};
+  }
+  const ageDays=Math.max(0,(nowMs-fetchedMs)/DAY_MS);
+  const freshness=ageDays<=maxAge?'fresh':'stale';
+  const validation=validateProductCatalog(snapshot.products,ingredients);
+  const warnings:string[]=[];
+  if(!snapshot.sourceId.trim()) warnings.push('Не указан идентификатор источника каталога');
+  if(freshness==='stale') warnings.push('Каталог устарел: цены и наличие не гарантированы');
+  if(validation.rejected.length) warnings.push(`Отброшено записей каталога: ${validation.rejected.length}`);
+  const products=validation.products.filter(p=>!snapshot.storeId||!p.storeId||p.storeId===snapshot.storeId);
+  const matches=options.usePantry&&options.pantry
+    ? matchesAfterPantry(groups,options.pantry,products)
+    : matchProductsToBasket(groups,products);
+  const plans=matches.map(m=>planPacks(m,options.maxCandidatesPerIngredient??3));
+  const priced=plans.filter(p=>p.totalKopecks!==undefined);
+  const total=priced.reduce((sum,p)=>sum+(p.totalKopecks??0),0);
+  if(plans.some(p=>p.status==='price-missing')) warnings.push('Часть товаров не имеет проверенной цены');
+  if(plans.some(p=>p.status==='no-candidate')) warnings.push('Часть ингредиентов не сопоставлена с товарами каталога');
+  return {
+    sourceId:snapshot.sourceId,fetchedAt:snapshot.fetchedAt,freshness,ageDays,validation,matches,plans,
+    ...(freshness==='fresh'&&priced.length===plans.length&&plans.length>0?{estimatedTotalKopecks:total}:{}),
+    pricedLineCount:priced.length,warnings,
+  };
+}
