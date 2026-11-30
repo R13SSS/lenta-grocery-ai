@@ -13,5 +13,16 @@
     "default_popup": "popup.html",
     "default_title": "Lenta Grocery AI"
   },
-  "options_page": "settings.html"
+  "options_page": "settings.html",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.lenta.com/*"
+      ],
+      "js": [
+        "user-overlay.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
 }
