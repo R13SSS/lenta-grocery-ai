@@ -30,8 +30,8 @@ Stored under `lgaDevSettings`. Legacy `lgaSettings` data is migrated on load. Th
 
 The demo settings page is meant to illustrate the breadth of configuration and connection points. In the future Lenta integration, supported providers/connectors and settings should be wired into Lenta's existing infrastructure and internal tools—not depend on a separate page or settings website.
 
-## Load in Chromium-based browsers
-1. Open `chrome://extensions` (or equivalent).
+## Build and load in Chromium-based browsers
+1. From the repository root, run `npm ci --no-audit --no-fund` and `npm run build:extension-domain` to generate the shared recipe-core bundle (the build has no runtime/network dependency).\n2. Open `chrome://extensions` (or equivalent).
 2. Enable Developer mode.
 3. Choose **Load unpacked** and select `apps/extension`.
 4. Visit `https://www.lenta.com/`; use the floating **«Подбор рецептов»** button.
@@ -50,7 +50,7 @@ The demo settings page is meant to illustrate the breadth of configuration and c
 - Ingredient exclusion settings filter the demo recipe cards by matching text.
 - Recipe detail modal and mobile swipe navigation.
 
-**Recipe cards and interactions are now part of the demo shell.** The overlay shows a small curated recipe set with images, ingredient lists, step-by-step details, original Lenta links, swipe navigation, local like/dislike/save/cooked actions, and ingredient-exclusion filtering. Feedback affects the local demo card ordering and disliked items are hidden. The recipe data set is still deliberately small and curated; this is not yet the full exported corpus or the production recommendation engine. Cooking-time filtering, pantry deduction, portion scaling, price estimates, and real basket connections are not yet wired to these cards.
+**Recipe cards and interactions are now part of the demo shell.** The overlay shows a small curated recipe set with images, ingredient lists, step-by-step details, original Lenta links, swipe navigation, local like/dislike/save/cooked actions, and ingredient-exclusion filtering. Feedback affects deterministic domain ranking and disliked items are hidden. The recipe data set is still deliberately small and curated; this is not yet the full exported corpus. Cooking-time filtering, pantry deduction, portion scaling, price estimates, and real basket connections are not yet wired to these cards.
 
 ## Integration-friendly boundaries
 - The recipe core is independent of extension APIs and Lenta DOM.
