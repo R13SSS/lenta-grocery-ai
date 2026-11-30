@@ -15,7 +15,7 @@ const sample: HouseholdFoodProfile = {
     { occasion: 'dinner', participantIds: ['a', 'b'] },
   ],
   equipment: ['stove', 'oven'],
-  defaultServings: 2,
+  servingsOverride: 2,
 };
 
 describe('household food profile', () => {
@@ -35,7 +35,7 @@ describe('household food profile', () => {
   });
   it('validates participant references and serving count', () => {
     expect(validateHouseholdProfile(sample).valid).toBe(true);
-    expect(validateHouseholdProfile({ ...sample, defaultServings: 0 }).valid).toBe(false);
+    expect(validateHouseholdProfile({ ...sample, servingsOverride: 0 }).valid).toBe(false);
     expect(validateHouseholdProfile({ ...sample, meals: [{ occasion: 'lunch', participantIds: ['ghost'] }] }).errors)
       .toContain('Unknown participant ghost in lunch');
   });
