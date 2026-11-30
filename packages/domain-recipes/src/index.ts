@@ -120,3 +120,6 @@ export type { ParsedQuantity, QuantityUnit } from './quantity.js';
 
 export { scaleIngredientLine } from './scaling.js';
 export type { ScaledIngredientLine } from './scaling.js';
+
+export { summarizeBasketQuantities } from './basket-summary.js';
+export type { BasketQuantityGroup, BasketSummary } from './basket-summary.js';
