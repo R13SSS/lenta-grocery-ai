@@ -99,3 +99,10 @@ globalThis.LgaAIProvider = {
 Conversation responses must be objects with a non-empty `message` and optional `proposals`. Background responses may contain `preferenceHints` and an `explanation`. Suggestions are restricted to a small allowlist and length-limited. They are never applied directly: the caller must supply a local `validateProposal` function, and only proposals explicitly accepted by that function are returned as validated. The orchestrator does not change ingredient mappings, recipe source data, prices, quantities, hard exclusions, or shopping-cart state.
 
 The orchestrator is an integration boundary, not a finished chat UI or connected AI provider. The caller still needs to supply real product context, a deterministic local task, and a validator backed by the domain core. No remote endpoint or paid usage is configured.
+
+
+### Chat overlay
+
+The site overlay now includes an AI conversation tab in conversational mode. It provides a message composer, starter prompts, locally persisted conversation history, and passes the current demo recipe catalogue, shopper preferences, and feedback as context to the orchestrator. In background mode the chat tab is hidden and the user continues to see recipe selections only. The mode is read from the developer settings store.
+
+The UI does not fabricate answers when the provider is absent: it shows an explicit explanation that AI is not connected while the recipe experience remains available. A real provider adapter must still be supplied as `globalThis.LgaAIProvider.complete`. Provider-side conversation output is not treated as an applied menu edit; only locally validated proposals are surfaced, and even those require a separate user-confirmation/application flow that has not yet been implemented.
