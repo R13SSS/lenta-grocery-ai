@@ -37,7 +37,7 @@ function numericValue(token: string): number | undefined {
 }
 export function parseLeadingQuantity(text: string): ParsedQuantity {
   const originalText = text.trim();
-  const match = originalText.match(/^(\\d+\\s+\\d+\\/\\d+|\\d+\\/\\d+|\\d+(?:[.,]\\d+)?)(?:\\s*[-–—]\\s*(\\d+(?:[.,]\\d+)?|\\d+\\/\\d+))?\\s*([^\\s]+)?\\s*/);
+  const match = originalText.match(/^(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?)(?:\s*[-–—]\s*(\d+(?:[.,]\d+)?|\d+\/\d+))?\s*([^\s]+)?\s*/);
   if (!match) return { status: 'unparsed', originalText, reason: 'no-leading-quantity' };
   const amount = numericValue(match[1]!);
   if (amount === undefined || amount < 0) return { status: 'unparsed', originalText, reason: 'invalid-number' };
