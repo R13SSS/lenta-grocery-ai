@@ -512,7 +512,7 @@ describe('AI recipes, plan and basket', () => {
 
   it('retries a negative catalog match after 24 hours but keeps recent misses in cooldown', async () => {
     const cookie = await ownerCookie();
-    const generated = (await owner(cookie, '/api/v1/recipes/generate', 'POST')).body as { recipes: { id: number }[] };
+    const generated = await (await owner(cookie, '/api/v1/recipes/generate', 'POST')).json() as { recipes: { id: number }[] };
     const recipe = generated.recipes[0]!;
     const ingredients = [
       { name: 'Unknown ingredient alpha', amount: 100, unit: 'г', searchQuery: 'unknown ingredient alpha', optional: false },
@@ -535,11 +535,11 @@ describe('AI recipes, plan and basket', () => {
 
   it('refreshes stale recipe and plan prices, while failed refreshes keep a stale label', async () => {
     const cookie = await ownerCookie();
-    const generated = (await owner(cookie, '/api/v1/recipes/generate', 'POST')).body as { recipes: { id: number; ingredientNames: string[] }[] };
+    const generated = await (await owner(cookie, '/api/v1/recipes/generate', 'POST')).json() as { recipes: { id: number; ingredientNames: string[] }[] };
     const recipe = generated.recipes.find((r) => r.ingredientNames.some((n) => n.toLowerCase().includes('рис')) && r.ingredientNames.some((n) => n.toLowerCase().includes('кури')));
     expect(recipe).toBeDefined();
-    const riceSearch = SEARCH['рис'];
-    const chickenSearch = SEARCH['куриное филе'];
+    const riceSearch = SEARCH['рис']!;
+    const chickenSearch = SEARCH['куриное филе']!;
     const fetchMock = vi.mocked(globalThis.fetch);
     const originalFetch = fetchMock.getMockImplementation();
     if (!originalFetch) throw new Error('test fetch mock is missing');
@@ -550,7 +550,7 @@ describe('AI recipes, plan and basket', () => {
       await env.DB.prepare('UPDATE price_observations SET observed_at = ?1 WHERE product_id = ?2 AND store_id = 10').bind(staleAt, '1002').run();
       const refreshedDetail = await owner(cookie, "/api/v1/recipes/" + recipe!.id);
       expect(refreshedDetail.status).toBe(200);
-      const detail = refreshedDetail.body as { ingredients: { product: { productId: string; unitPriceKop: number | null; priceIsStale: boolean } | null; lineEstimateKop: number | null }[]; stalePriceCount: number };
+      const detail = await refreshedDetail.json() as { ingredients: { product: { productId: string; unitPriceKop: number | null; priceIsStale: boolean } | null; lineEstimateKop: number | null }[]; stalePriceCount: number };
       const riceLine = detail.ingredients.find((l) => l.product?.productId === '1002');
       expect(riceLine?.product?.unitPriceKop).toBe(12999);
       expect(riceLine?.product?.priceIsStale).toBe(false);
@@ -565,14 +565,14 @@ describe('AI recipes, plan and basket', () => {
         return originalFetch(input);
       });
       const failedDetail = await owner(cookie, "/api/v1/recipes/" + recipe!.id);
-      const staleDetail = failedDetail.body as { ingredients: { product: { productId: string; unitPriceKop: number | null; priceIsStale: boolean } | null; lineEstimateKop: number | null }[]; stalePriceCount: number };
+      const staleDetail = await failedDetail.json() as { ingredients: { product: { productId: string; unitPriceKop: number | null; priceIsStale: boolean } | null; lineEstimateKop: number | null }[]; stalePriceCount: number };
       const chickenLine = staleDetail.ingredients.find((l) => l.product?.productId === '1001');
       expect(chickenLine?.product?.priceIsStale).toBe(true);
       expect(chickenLine?.lineEstimateKop).toBe(18400); // keep last known estimate, but mark it stale
       expect(staleDetail.stalePriceCount).toBe(1);
 
       expect((await owner(cookie, "/api/v1/recipes/" + recipe!.id + "/to-basket", 'POST')).status).toBe(200);
-      const basket = (await owner(cookie, '/api/v1/basket?refresh=0')).body as { items: { productId: string; priceIsStale: boolean; lineEstimateKop: number | null }[]; stalePriceCount: number };
+      const basket = await (await owner(cookie, '/api/v1/basket?refresh=0')).json() as { items: { productId: string; priceIsStale: boolean; lineEstimateKop: number | null }[]; stalePriceCount: number };
       const staleBasketChicken = basket.items.find((i) => i.productId === '1001');
       expect(staleBasketChicken?.priceIsStale).toBe(true);
       expect(staleBasketChicken?.lineEstimateKop).toBe(18400);
@@ -580,7 +580,7 @@ describe('AI recipes, plan and basket', () => {
 
       fetchMock.mockImplementation(originalFetch);
       expect((await owner(cookie, "/api/v1/recipes/" + recipe!.id + "/plan", 'PUT', { inPlan: true })).status).toBe(200);
-      const plan = (await owner(cookie, '/api/v1/plan')).body as { items: { productId: string; unitPriceKop: number | null; priceIsStale: boolean; lineEstimateKop: number | null }[]; stalePriceCount: number };
+      const plan = await (await owner(cookie, '/api/v1/plan')).json() as { items: { productId: string; unitPriceKop: number | null; priceIsStale: boolean; lineEstimateKop: number | null }[]; stalePriceCount: number };
       const planChicken = plan.items.find((i) => i.productId === '1001');
       expect(planChicken?.unitPriceKop).toBe(69999);
       expect(planChicken?.priceIsStale).toBe(false);
