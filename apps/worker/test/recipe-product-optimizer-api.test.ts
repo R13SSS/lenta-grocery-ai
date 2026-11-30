@@ -53,13 +53,13 @@ beforeEach(async () => {
     return new Response('not found', { status: 404 });
   });
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM price_observations'),
+    env.DB.prepare('DELETE FROM basket_items'),
+    env.DB.prepare('DELETE FROM recipe_products'),
     env.DB.prepare('DELETE FROM receipt_lines'),
     env.DB.prepare('DELETE FROM receipts'),
+    env.DB.prepare('DELETE FROM price_observations'),
     env.DB.prepare('DELETE FROM products'),
-    env.DB.prepare('DELETE FROM recipe_products'),
     env.DB.prepare('DELETE FROM recipes'),
-    env.DB.prepare('DELETE FROM basket_items'),
     env.DB.prepare('DELETE FROM sessions'),
     env.DB.prepare('DELETE FROM auth_failures'),
     env.DB.prepare('UPDATE users SET lenta_store_id = 10 WHERE id = 1'),
