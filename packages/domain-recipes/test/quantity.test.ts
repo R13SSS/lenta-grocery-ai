@@ -13,6 +13,8 @@ describe('conservative leading quantity parser', () => {
   it('recognizes multi-word spoon units and unsupported count measures', () => {
     expect(parseLeadingQuantity('2 столовые ложки сахара')).toMatchObject({ status: 'parsed', amount: 2, unit: 'tbsp', remainder: 'сахара' });
     expect(parseLeadingQuantity('1 чайная ложка соли')).toMatchObject({ status: 'parsed', amount: 1, unit: 'tsp', remainder: 'соли' });
+    expect(parseLeadingQuantity('1 ст. ложка сахара')).toMatchObject({ status: 'parsed', amount: 1, unit: 'tbsp', remainder: 'сахара' });
+    expect(parseLeadingQuantity('1 ч. ложка соли')).toMatchObject({ status: 'parsed', amount: 1, unit: 'tsp', remainder: 'соли' });
     expect(parseLeadingQuantity('2 зубчика чеснока')).toMatchObject({ status: 'unparsed', reason: 'unsupported-unit' });
   });
   it('handles unitless count ingredients', () => {
