@@ -63,4 +63,19 @@ describe('recommendRecipes', () => {
     ];
     expect(() => recommendRecipes(recipes, { feedback })).toThrow(RecipeDomainError);
   });
+  it('ignores stale feedback for recipes outside the current catalog', () => {
+    const staleFeedback: RecipeFeedback[] = [
+      { recipeId: 'removed-recipe', action: 'like', tags: ['quick'], cuisine: 'italian' },
+    ];
+    expect(recommendRecipes(recipes, { feedback: staleFeedback }))
+      .toEqual(recommendRecipes(recipes));
+  });
+
+  it('does not validate actions from stale feedback records', () => {
+    const staleFeedback: RecipeFeedback[] = [
+      { recipeId: 'removed-recipe', action: 'not-an-action' as RecipeFeedback['action'], tags: ['quick'] },
+    ];
+    expect(() => recommendRecipes(recipes, { feedback: staleFeedback })).not.toThrow();
+  });
+
 });
