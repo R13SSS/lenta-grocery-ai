@@ -21,6 +21,21 @@ describe('buildOverlayRecommendationInput', () => {
     }]);
   });
 
+
+  it('keeps dislike dominant even when an older saved/cooked flag remains', () => {
+    const input = buildOverlayRecommendationInput(
+      recipes,
+      { one: { action: 'dislike', saved: true, cooked: true } },
+      [],
+    );
+    const result = recommendRecipes(input.recipes, {
+      preferences: input.preferences,
+      feedback: input.feedback,
+    });
+    expect(result.map((item) => item.recipe.id)).not.toContain('one');
+    expect(input.feedback[0]?.actions).toEqual(['dislike', 'save', 'cooked']);
+  });
+
   it('converts displayed ingredient exclusions into hard domain constraints', () => {
     const input = buildOverlayRecommendationInput(recipes, {}, ['чеснок']);
     const result = recommendRecipes(input.recipes, {
