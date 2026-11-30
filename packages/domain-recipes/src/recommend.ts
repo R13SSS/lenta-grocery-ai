@@ -60,7 +60,7 @@ export function recommendRecipes<T extends Recipe>(
   }
 
   const dislikedIds = new Set(
-    feedback.filter((item) => item.action === 'dislike').map((item) => item.recipeId),
+    feedback.filter((item) => item.actions?.includes('dislike') ?? item.action === 'dislike').map((item) => item.recipeId),
   );
   const learned = learnPreferences(feedback, options.config);
   const candidates = recipes.filter((recipe) => !dislikedIds.has(recipe.id));
