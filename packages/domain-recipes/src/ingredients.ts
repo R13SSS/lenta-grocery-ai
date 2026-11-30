@@ -51,6 +51,13 @@ export function buildIngredientAliasIndex(records: readonly CanonicalIngredient[
  * Missing classifications are explicitly represented as 'unknown'.
  */
 export function ingredientClassesForCompatibility(records: readonly CanonicalIngredient[]): Readonly<Record<string, IngredientDietClass>> {
+  for (const record of records) {
+    const dietClass = record.dietClass ?? 'unknown';
+    if (!['animal', 'fish', 'dairy', 'egg', 'plant', 'unknown'].includes(dietClass))
+      throw new IngredientDictionaryError(`Invalid diet class for ingredient: ${record.id}`);
+    if (dietClass !== 'unknown' && (!record.dietClassReviewed || !record.dietClassEvidence?.trim()))
+      throw new IngredientDictionaryError(`Reviewed diet class requires evidence: ${record.id}`);
+  }
   return Object.fromEntries(records.map(record => [record.id, record.dietClass ?? 'unknown']));
 }
 /** Lookup only a verified ingredient-name fragment. Callers must not pass full quantity-bearing recipe lines. */
