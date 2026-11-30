@@ -7,7 +7,7 @@ describe('conservative ingredient scaling', () => {
       originalText: '250 г помидоров', scaledText: '500 г помидоров', status: 'scaled',
     });
   });
-  it('supports unitless counts such as eggs', () {
+  it('supports unitless counts such as eggs', () => {
     expect(scaleIngredientLine('2 яйца', 2, 3).scaledText).toBe('3 яйца');
   });
   it('does not scale ranges or packaging measures', () => {
