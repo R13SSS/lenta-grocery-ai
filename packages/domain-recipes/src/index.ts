@@ -205,3 +205,6 @@ export type { MultiPackOptions, PackOptimizationDiagnostics } from './pack-combi
 
 export { suggestNutritionalRecipes, NutritionalSuggestionError } from './nutritional-suggestions.js';
 export type { NutrientCode, NutrientSignal, NutritionalRecipeCandidate, NutritionalRecipeSuggestion, NutritionalSuggestionConfig } from './nutritional-suggestions.js';
+
+export { validateHouseholdProfile, participantsForMeal, hardExcludedIngredientsForMeal, HouseholdProfileError } from './household-profile.js';
+export type { DietPattern, FoodConstraintKind, FoodConstraint, MealOccasion, KitchenEquipment, HouseholdMemberProfile, HouseholdMealSchedule, HouseholdFoodProfile, HouseholdProfileValidation } from './household-profile.js';
