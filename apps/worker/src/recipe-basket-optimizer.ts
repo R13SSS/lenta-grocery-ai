@@ -34,17 +34,18 @@ function hasFresh(c:BasketCandidate,now:number,age:number):boolean {
   const observed=c.observedAt?utc(c.observedAt):undefined;
   return !c.priceIsStale&&Number.isSafeInteger(c.product.unitPriceKop)&&c.product.unitPriceKop>=0&&observed!==undefined&&observed<=now&&now-observed<=age;
 }
+function roundedQuantity(value:number):number { return Math.floor(value + 0.5); }
 function sizeOf(p:CatalogProduct,u:BasketUnit):number|undefined {
   const label=p.packageLabel??'';
   if(u==='g'){
-    const kg=/(\d+(?:[.,]\d+)?)\s*(?:кг|kg)/i.exec(label); if(kg)return Math.round(+kg[1]!.replace(',','.')*1000);
-    const g=/(\d+(?:[.,]\d+)?)\s*(?:г|гр|g)/i.exec(label);return g?Math.round(+g[1]!.replace(',','.')):p.grossGrams??undefined;
+    const kg=/(\d+(?:[.,]\d+)?)\s*(?:кг|kg)/i.exec(label); if(kg)return roundedQuantity(+kg[1]!.replace(',','.')*1000);
+    const g=/(\d+(?:[.,]\d+)?)\s*(?:г|гр|g)/i.exec(label);return g?roundedQuantity(+g[1]!.replace(',','.')):p.grossGrams??undefined;
   }
   if(u==='ml'){
-    const l=/(\d+(?:[.,]\d+)?)\s*(?:л|l)/i.exec(label);if(l)return Math.round(+l[1]!.replace(',','.')*1000);
-    const ml=/(\d+(?:[.,]\d+)?)\s*(?:мл|ml)/i.exec(label);return ml?Math.round(+ml[1]!.replace(',','.')):undefined;
+    const l=/(\d+(?:[.,]\d+)?)\s*(?:л|l)/i.exec(label);if(l)return roundedQuantity(+l[1]!.replace(',','.')*1000);
+    const ml=/(\d+(?:[.,]\d+)?)\s*(?:мл|ml)/i.exec(label);return ml?roundedQuantity(+ml[1]!.replace(',','.')):undefined;
   }
-  const pcs=/(\d+(?:[.,]\d+)?)\s*(?:шт|штук|pcs)/i.exec(label);return pcs?Math.round(+pcs[1]!.replace(',','.')):1;
+  const pcs=/(\d+(?:[.,]\d+)?)\s*(?:шт|штук|pcs)/i.exec(label);return pcs?roundedQuantity(+pcs[1]!.replace(',','.')):1;
 }
 interface Plan { lines:BasketPackLine[]; cost:number|null; packs:number; excess:number; relevance:number }
 function compare(a:Plan,b:Plan,priced:boolean):number {
