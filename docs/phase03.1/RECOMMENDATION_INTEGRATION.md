@@ -1,7 +1,7 @@
 # E2 — Deterministic recommendation facade
 
 **Branch:** `phase-03/e2-recommendation-integration`  
-**Status:** implementation added; recommendation facade is exposed as the explicit `@lga/domain-recipes/recommend` subpath to keep the root barrel acyclic.
+**Status:** recommendation facade and extension adapter are implemented. The extension loads the shared domain through a reproducible esbuild bundle; CI packages an installable extension artifact.
 
 ## Purpose
 
@@ -15,7 +15,7 @@ This is the boundary the web/extension presentation and future Lenta host integr
 
 - `recipes`: normalized recipe-domain records with stable unique IDs;
 - `preferences`: explicit preferences and hard ingredient exclusions;
-- `feedback`: the current feedback state, at most one record per known recipe ID;
+- `feedback`: the current feedback state, at most one record per known recipe ID; one record can carry independent `like`/`dislike`, `save`, and `cooked` signals; legacy single-action records remain supported;
 - `config`: validated algorithm parameters;
 - `limit`: a non-negative integer result limit.
 
@@ -47,6 +47,6 @@ The same contract works with no AI provider configured. AI unavailability must n
 
 ## Acceptance tests
 
-The accompanying tests cover explainable results, preference learning, dislike suppression, hard exclusions, limits, deterministic output, duplicate identities, and conflicting feedback snapshots.
+The accompanying tests cover explainable results, preference learning, dislike suppression, hard exclusions, limits, deterministic output, duplicate identities, conflicting feedback snapshots, combined feedback signals, and conversion of extension storage preferences.
 
 Before treating E2 as accepted, CI must pass and the presentation adapter must consume this facade rather than maintain a second ranking implementation.
