@@ -42,6 +42,15 @@ describe('basket draft', () => {
       reason: 'unparsed-quantity',
     });
   });
+  it('fails closed when a previously approved ingredient is absent from the current dictionary', () => {
+    const draft = buildBasketDraft({ id: 'stale-map', recipes: [{ recipeId: 'a' }] }, [mapped[0]!], []);
+    expect(draft.ingredients).toEqual([]);
+    expect(draft.unresolved.map((line) => line.text)).toEqual(['200 г томатов', 'соль']);
+  });
+  it('rejects empty plan and recipe identities', () => {
+    expect(() => buildBasketDraft({ id: ' ', recipes: [] }, mapped, dictionary)).toThrow();
+    expect(() => buildBasketDraft({ id: 'x', recipes: [{ recipeId: ' ' }] }, mapped, dictionary)).toThrow();
+  });
   it('reports missing recipes and rejects invalid servings', () => {
     expect(buildBasketDraft({ id: 'x', recipes: [{ recipeId: 'gone' }] }, mapped, dictionary).missingRecipeIds).toEqual(['gone']);
     expect(() => buildBasketDraft({ id: 'x', recipes: [{ recipeId: 'a', servings: 0 }] }, mapped, dictionary)).toThrow();
