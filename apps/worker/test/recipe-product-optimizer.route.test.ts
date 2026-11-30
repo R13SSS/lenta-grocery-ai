@@ -10,6 +10,8 @@ const ingredients = [
   { name: 'бананы', amount: 300, unit: 'г', searchQuery: 'бананы', optional: false },
   { name: 'яйцо', amount: 2, unit: 'шт', searchQuery: 'яйца', optional: false },
   { name: 'соль', amount: null, unit: 'по вкусу', searchQuery: 'соль', optional: false },
+  { name: 'помидоры', amount: 2, unit: 'шт', searchQuery: 'помидоры', optional: false },
+  { name: 'макароны', amount: 200, unit: 'г', searchQuery: 'макароны', optional: false },
 ];
 
 function item(id: number, name: string, price: number, pkg: string, gross: number) {
@@ -77,7 +79,7 @@ describe('recipe product optimization route', () => {
     expect(milk.status).toBe('optimized-priced');
     expect(milk.selected).toMatchObject({ productId: '1002', lineEstimateKop: 9900 });
     expect(milk.options).toHaveLength(2);
-    expect(body.nextStart).toBeNull();
+    expect(body.nextStart).toBe(3);
     expect(calls).toHaveLength(3);
     expect(calls.every(x => x.includes('stores=10') && x.includes('channel=lo'))).toBe(true);
     const rows = await env.DB.prepare('SELECT COUNT(*) AS n FROM price_observations').first<{ n: number }>();
@@ -89,10 +91,15 @@ describe('recipe product optimization route', () => {
     const c = await cookie();
     const first = await (await owner(c, '/api/v1/recipes/1/optimize-products?start=0')).json() as { ingredients: { ingredientIndex: number }[]; nextStart: number | null; totalEligibleIngredients: number };
     expect(first.ingredients.map(x => x.ingredientIndex)).toEqual([0, 1, 2]);
-    expect(first.nextStart).toBeNull(); // only three non-staple, non-optional needs
-    expect(first.totalEligibleIngredients).toBe(3);
+    expect(first.nextStart).toBe(3); // cursor for the remaining bounded batch
+    expect(first.totalEligibleIngredients).toBe(5);
     expect(calls).toHaveLength(3);
+    const next = await (await owner(c, '/api/v1/recipes/1/optimize-products?start=3')).json() as { ingredients: { ingredientIndex: number }[]; nextStart: number | null };
+    expect(next.ingredients.map(x => x.ingredientIndex)).toEqual([4, 5]);
+    expect(next.nextStart).toBeNull();
+    expect(calls).toHaveLength(5);
   });
+
 
   it('rejects invalid pagination and isolates recipe IDs to the owner', async () => {
     const c = await cookie();
