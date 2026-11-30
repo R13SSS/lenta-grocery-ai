@@ -32,13 +32,11 @@ function canonicalize(value: string): string {
 }
 function optionalHttpUrl(value: string | undefined, field: string): string | undefined {
   if (value === undefined || value.trim() === '') return undefined;
-  let parsed: URL;
-  try { parsed = new URL(value.trim()); }
-  catch { throw new RecipeNormalizationError(`${field} must be a valid absolute URL`); }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new RecipeNormalizationError(`${field} must use http or https`);
+  const trimmed = value.trim();
+  if (!/^https?:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/i.test(trimmed)) {
+    throw new RecipeNormalizationError(`${field} must be a valid absolute HTTP(S) URL`);
   }
-  return parsed.toString();
+  return trimmed;
 }
 /** Conservative normalization: never guesses ingredient identities, quantities, units, prices or missing facts. */
 export function normalizeRecipe(raw: RawRecipeRecord): NormalizedRecipe {
