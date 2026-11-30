@@ -10,7 +10,10 @@ describe('conservative leading quantity parser', () => {
     expect(parseLeadingQuantity('1/2 ч.л. соли')).toMatchObject({ status: 'parsed', amount: 0.5, unit: 'tsp' });
     expect(parseLeadingQuantity('1 1/2 стакана молока')).toMatchObject({ status: 'parsed', amount: 1.5, unit: 'cup' });
   });
-  it('does not silently parse ranges or unknown units', () => {
+  it('handles unitless count ingredients', () => {
+    expect(parseLeadingQuantity('2 яйца')).toMatchObject({ status: 'parsed', amount: 2, remainder: 'яйца' });
+  });
+  it('does not silently parse ranges or unknown package measures', () => {
     expect(parseLeadingQuantity('2–3 шт. яйца')).toMatchObject({ status: 'unparsed', reason: 'range' });
     expect(parseLeadingQuantity('2 упаковки творога')).toMatchObject({ status: 'unparsed', reason: 'unsupported-unit' });
   });
