@@ -10,6 +10,11 @@ describe('conservative leading quantity parser', () => {
     expect(parseLeadingQuantity('1/2 ч.л. соли')).toMatchObject({ status: 'parsed', amount: 0.5, unit: 'tsp' });
     expect(parseLeadingQuantity('1 1/2 стакана молока')).toMatchObject({ status: 'parsed', amount: 1.5, unit: 'cup' });
   });
+  it('recognizes multi-word spoon units and unsupported count measures', () => {
+    expect(parseLeadingQuantity('2 столовые ложки сахара')).toMatchObject({ status: 'parsed', amount: 2, unit: 'tbsp', remainder: 'сахара' });
+    expect(parseLeadingQuantity('1 чайная ложка соли')).toMatchObject({ status: 'parsed', amount: 1, unit: 'tsp', remainder: 'соли' });
+    expect(parseLeadingQuantity('2 зубчика чеснока')).toMatchObject({ status: 'unparsed', reason: 'unsupported-unit' });
+  });
   it('handles unitless count ingredients', () => {
     expect(parseLeadingQuantity('2 яйца')).toMatchObject({ status: 'parsed', amount: 2, remainder: 'яйца' });
   });
