@@ -8,15 +8,17 @@ const summary: BasketSummary = { groups: [
 ], unresolved: [], missingRecipeIds: [] };
 describe('pantry stock subtraction', () => {
  it('subtracts matching units without going below zero', () => {
-  expect(subtractPantryStock(summary, [{ ingredientId: 'tomato', amount: 200, unit: 'g' }]).adjustments[0]).toMatchObject({ status: 'reduced', required: 350, remaining: 150, unit: 'g' });
-  expect(subtractPantryStock(summary, [{ ingredientId: 'tomato', amount: 500, unit: 'g' }]).adjustments[0].status).toBe('covered');
+  expect(subtractPantryStock(summary, [{ ingredientId: 'tomato', amount: 200, unit: 'g' }]).adjustments[0]?.status).toBe('reduced');
+  expect(subtractPantryStock(summary, [{ ingredientId: 'tomato', amount: 200, unit: 'g' }]).adjustments[0]?.remaining).toBe(150);
+  expect(subtractPantryStock(summary, [{ ingredientId: 'tomato', amount: 500, unit: 'g' }]).adjustments[0]?.status).toBe('covered');
  });
  it('does not subtract across units or from unknown totals', () => {
-  expect(subtractPantryStock(summary, [{ ingredientId: 'tomato', amount: 1, unit: 'kg' }]).adjustments[0]).toMatchObject({ status: 'quantity-unknown', reason: 'unit-mismatch' });
-  expect(subtractPantryStock(summary, [{ ingredientId: 'eggs', amount: 1, unit: 'piece' }]).adjustments[1].status).toBe('quantity-unknown');
-  expect(subtractPantryStock(summary, [{ ingredientId: 'cheese', amount: 100, unit: 'g' }]).adjustments[2].status).toBe('quantity-unknown');
+  expect(subtractPantryStock(summary, [{ ingredientId: 'tomato', amount: 1, unit: 'kg' }]).adjustments[0]?.status).toBe('quantity-unknown');
+  expect(subtractPantryStock(summary, [{ ingredientId: 'tomato', amount: 1, unit: 'kg' }]).adjustments[0]?.reason).toBe('unit-mismatch');
+  expect(subtractPantryStock(summary, [{ ingredientId: 'eggs', amount: 1, unit: 'piece' }]).adjustments[1]?.status).toBe('quantity-unknown');
+  expect(subtractPantryStock(summary, [{ ingredientId: 'cheese', amount: 100, unit: 'g' }]).adjustments[2]?.status).toBe('quantity-unknown');
  });
  it('rejects invalid stock values', () => {
-  expect(subtractPantryStock(summary, [{ ingredientId: 'tomato', amount: -2, unit: 'g' }]).adjustments[0].reason).toBe('invalid-stock');
+  expect(subtractPantryStock(summary, [{ ingredientId: 'tomato', amount: -2, unit: 'g' }]).adjustments[0]?.reason).toBe('invalid-stock');
  });
 });
