@@ -655,6 +655,7 @@ describe('AI recipes, plan and basket', () => {
       unpricedCount: number;
       notFoundCount: number;
       atHome: string[];
+      globalOptimization: { ingredients: { ingredientName: string; requiredAmount: number; status: string; lines: { productId: string; packs: number; boughtAmount: number; excessAmount: number; isWeight: boolean }[]; warnings: string[] }[]; priceCoverage: string; warnings: string[] };
     };
     expect(plan.recipes.every((x) => x.status === 'liked' && x.inPlan)).toBe(true);
     const q = Object.fromEntries(plan.items.map((i) => [i.productId, i.quantityMilli]));
@@ -670,6 +671,15 @@ describe('AI recipes, plan and basket', () => {
     expect(unknownPiece.status).toBe(409);
     expect(await unknownPiece.json()).toMatchObject({ error: 'quantity_unknown', ingredient: 'Лук репчатый' });
     expect(plan.atHome).toEqual(['Соль']);
+    // Phase 06 global optimization combines repeated ingredient requirements and evaluates package leftovers.
+    const optimizedRice = plan.globalOptimization.ingredients.find((i) => /рис/i.test(i.ingredientName));
+    expect(optimizedRice).toBeDefined();
+    expect(optimizedRice?.requiredAmount).toBe(950);
+    expect(optimizedRice?.lines).toEqual([expect.objectContaining({ productId: '1002', packs: 2, boughtAmount: 1800, excessAmount: 850, isWeight: false })]);
+    expect(optimizedRice?.warnings.some((w) => /остаток/.test(w))).toBe(true);
+    const optimizedChicken = plan.globalOptimization.ingredients.find((i) => /курин/i.test(i.ingredientName));
+    expect(optimizedChicken?.requiredAmount).toBe(900);
+    expect(optimizedChicken?.lines.some((line) => line.isWeight && line.boughtAmount === 900)).toBe(true);
     const r = await owner(cookie, '/api/v1/plan/to-basket', 'POST', {});
     expect(await r.json()).toMatchObject({ added: 3 });
   });
