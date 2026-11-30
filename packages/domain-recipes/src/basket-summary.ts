@@ -14,6 +14,7 @@ export interface BasketSummary {
   groups: readonly BasketQuantityGroup[];
   unresolved: BasketDraft['unresolved'];
   missingRecipeIds: BasketDraft['missingRecipeIds'];
+  scalingWarnings?: BasketDraft['scalingWarnings'];
 }
 
 /**
@@ -23,7 +24,7 @@ export interface BasketSummary {
 export function summarizeBasketQuantities(draft: BasketDraft): BasketSummary {
   const groups: BasketQuantityGroup[] = [];
   for (const ingredient of draft.ingredients) {
-    const parsed = ingredient.sourceLines.map(line => ({ line, parsed: parseLeadingQuantity(line.text) }));
+    const parsed = ingredient.sourceLines.map(line => ({ line, parsed: parseLeadingQuantity(line.requiredText ?? line.text) }));
     const allSimple = parsed.every(item => item.parsed.status === 'parsed' && item.parsed.amount !== undefined);
     const unitTokens = parsed.map(item => item.parsed.unit ?? '');
     const sameUnit = unitTokens.every(unit => unit === unitTokens[0]);
@@ -50,5 +51,6 @@ export function summarizeBasketQuantities(draft: BasketDraft): BasketSummary {
     groups,
     unresolved: draft.unresolved,
     missingRecipeIds: draft.missingRecipeIds,
+    scalingWarnings: draft.scalingWarnings,
   };
 }
