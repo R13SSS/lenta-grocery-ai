@@ -878,7 +878,7 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
   /**
    * Bounded, model-free SKU alternatives for recipe ingredients.
    * Each call searches at most 3 ingredient queries and 6 products per query.
-   * Search results are live Lenta catalog data; this endpoint does not change recipe matches or basket.
+   * Search results are live Lenta catalog data; this endpoint does not change recipe matches or basket, but records product metadata and price observations.
    */
   app.get('/api/v1/recipes/:id/optimize-products', requireSession, async (c) => {
     const userId = c.get('session').userId;
