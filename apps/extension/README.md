@@ -1,30 +1,45 @@
 # Browser extension prototype
 
-This is the first local UI scaffold for the planned Lenta companion extension.
+## Two settings layers
+
+### User preferences — inside lenta.com
+The injected companion panel on `https://www.lenta.com/*` opens from a floating **«Подбор рецептов»** button. It is designed for ordinary shoppers:
+- servings/household size;
+- number of meal ideas;
+- preferred maximum cooking time;
+- pantry consideration;
+- cost display;
+- comma-separated ingredient exclusions.
+
+These values use the separate local storage key `lgaUserSettings`. They are not algorithm tuning knobs.
+
+### Developer controls — extension options
+The extension popup opens the separate **developer settings** page. These are test/algorithm controls, not user-facing preferences:
+- scoring weights and feedback strength;
+- diversity strength;
+- experimental algorithm coefficients;
+- local JSON import/export and reset.
+
+Stored under `lgaDevSettings`. Legacy `lgaSettings` data is migrated on load.
 
 ## Load in Chromium-based browsers
-1. Open `chrome://extensions` (or the equivalent extensions page in your browser).
+1. Open `chrome://extensions` (or equivalent).
 2. Enable Developer mode.
-3. Choose **Load unpacked** and select this `apps/extension` directory.
-4. Open the extension popup and choose **Настройки рекомендаций**.
+3. Choose **Load unpacked** and select `apps/extension`.
+4. Visit `https://www.lenta.com/`; use the floating **«Подбор рецептов»** button.
+5. The popup links to the developer-only options page.
 
-The extension page and settings mini-site are local packaged files. Settings use `chrome.storage.local`; no remote hosting is required.
+## Current implementation status
+- Manifest V3 extension shell.
+- User-facing preference drawer injected on Lenta and isolated in a closed Shadow DOM.
+- Separate local storage keys for shopper preferences and developer settings.
+- Advanced developer settings page, local save/reset, JSON backup/import.
+- Settings model validation and recipe-core config adapter.
+- Recipe scoring accepts configurable feedback weights, learning strength and diversity.
 
-## Current slice
-- Manifest V3 shell and extension popup.
-- Offline settings mini-site with a small responsive layout.
-- Settings model with bounded numeric values and safe defaults.
-- Save/reset controls and local storage persistence.
-- JSON settings import/export.
-- Settings validation unit tests and adapter mapping into the recipe-core configuration contract.
-- Core recipe ranking now accepts configurable feedback weights, learning strength and time-fit bonuses; meal-plan diversity can be adjusted. Defaults preserve the previous ranking behavior.
-
-## Important status
-The settings controls are a **configuration prototype**. They persist settings locally. The settings model maps feedback weights, learned-profile strength and diversity strength into the recipe-core config shape. The extension still does not load recipe data or apply the saved config to the on-site overlay automatically; that integration remains next.
+**The user preference drawer currently saves settings but the recipe recommendation flow has not yet been connected to read/apply them.** No recipe cards or recommendation UI are included in this overlay slice yet.
 
 ## Privacy and permissions
-- Requested permission: local extension storage.
-- Host access is scoped to `https://www.lenta.com/*` for the future site overlay.
-- The settings page itself does not need access to Lenta.
-- No analytics, cloud profile, remote AI, or paid API.
-- Settings values remain in browser-local extension storage.
+- Local `chrome.storage.local` only; no server or analytics.
+- Host access limited to `https://www.lenta.com/*`.
+- No remote AI or paid API usage.
