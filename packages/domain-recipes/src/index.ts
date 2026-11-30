@@ -191,3 +191,12 @@ export type { BasketQuantityGroup, BasketSummary } from './basket-summary.js';
 
 export { subtractPantryStock } from './pantry.js';
 export type { PantryStock, PantryAdjustment, PantryAdjustedSummary } from './pantry.js';
+
+export { validateProductCatalog, catalogByIngredient, CatalogError } from './catalog.js';
+export type { GroceryProduct, ProductAvailability, CatalogValidationResult } from './catalog.js';
+export { matchProductsToBasket, matchesAfterPantry } from './product-matching.js';
+export type { ProductCandidate, ProductMatch } from './product-matching.js';
+export { planPacks } from './pack-planner.js';
+export type { PlannedPackLine, PackPlan } from './pack-planner.js';
+export { runCatalogPipeline } from './catalog-pipeline.js';
+export type { CatalogSnapshot, CatalogPipelineOptions, CatalogPipelineResult } from './catalog-pipeline.js';
