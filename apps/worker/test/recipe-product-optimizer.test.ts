@@ -91,6 +91,14 @@ describe('recipe SKU optimization', () => {
     expect(badNow.status).toBe('quantity-unknown');
   });
 
+  it('caps candidate evaluation and reports candidates beyond the cap', () => {
+    const candidates = Array.from({ length: 15 }, (_, i) => candidate(product({ id: String(i), name: 'Молоко 2,5% 900г' })));
+    const result = optimizeIngredientSku(milk500g, 'молоко', candidates, { now: NOW, maxCandidates: 12, relevance: productNameRelevance });
+    expect(result.diagnostics).toMatchObject({ inputCount: 15, eligibleCount: 12, pricedFreshCount: 12, priceMode: 'verified' });
+    expect(result.rejected).toHaveLength(3);
+    expect(result.rejected.every(x => x.reason === 'candidate-limit')).toBe(true);
+  });
+
   it('does not trust future price observations', () => {
     const future = product({ id: 'future', name: 'Молоко 2,5% 900г' });
     const result = optimizeIngredientSku(milk500g, 'молоко', [candidate(future, '2026-12-01T00:00:00.000Z', false)], { now: NOW, relevance: productNameRelevance });
