@@ -896,7 +896,7 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     const productMap = new Map<string, CatalogProduct>();
     const ingredientOptions = page.map(({ ing, idx }, k) => {
       const result = results[k];
-      const items = result.status === 'fulfilled' ? result.value.items : [];
+      const items = result?.status === 'fulfilled' ? result.value.items : [];
       for (const product of items) if (product.id) productMap.set(product.id, product);
       const candidates: SkuOptimizationCandidate[] = items.map(product => ({ product, observedAt: now, priceIsStale: false }));
       const optimized = optimizeIngredientSku(ing, ing.searchQuery, candidates, { now, relevance: productNameRelevance });
@@ -905,7 +905,7 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
         ingredient: ing.name,
         optional: ing.optional,
         searchQuery: ing.searchQuery,
-        searchFailed: result.status === 'rejected',
+        searchFailed: result === undefined || result.status === 'rejected',
         optimization: optimized,
       };
     });
