@@ -202,3 +202,6 @@ export { runCatalogPipeline } from './catalog-pipeline.js';
 export type { CatalogSnapshot, CatalogPipelineOptions, CatalogPipelineResult } from './catalog-pipeline.js';
 export { planPackCombination } from './pack-combination-optimizer.js';
 export type { MultiPackOptions, PackOptimizationDiagnostics } from './pack-combination-optimizer.js';
+
+export { suggestNutritionalRecipes, NutritionalSuggestionError } from './nutritional-suggestions.js';
+export type { NutrientCode, NutrientSignal, NutritionalRecipeCandidate, NutritionalRecipeSuggestion, NutritionalSuggestionConfig } from './nutritional-suggestions.js';
