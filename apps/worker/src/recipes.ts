@@ -25,6 +25,7 @@ import {
 } from './ai-recipes.js';
 import { productStatements, PRICE_MAX_AGE_HOURS } from './catalog.js';
 import { optimizeIngredientSku, type SkuOptimizationCandidate } from './recipe-product-optimizer.js';
+import { optimizeRecipeBasket, type BasketCandidate, type BasketDemand } from './recipe-basket-optimizer.js';
 import { CatalogError, fetchItem, fetchItems, type CatalogProduct } from './lenta-catalog.js';
 import { STRONG_DISCOUNT_PERCENT, currentPromos, isOwnBrand } from './promo.js';
 import { pickDishes, sameDish, type Dish, type PickInput } from './dishes.js';
@@ -469,6 +470,43 @@ async function planView(c: AppContext, userId: number) {
       ingredientNames: [...new Set(n.ings.map((i) => i.name))],
     };
   });
+  // Global package preview: uses only already-resolved recipe SKUs and their existing price observations.
+  // This is preview-only; it does not search the catalog or write new price observations.
+  const globalDemands: BasketDemand[] = [];
+  const globalCandidates: Record<string, BasketCandidate[]> = {};
+  const canonicalKey = (ing: RecipeIngredient) => (ing.searchQuery || ing.name).toLocaleLowerCase('ru').replace(/[\\s\\p{P}]+/gu, '');
+  for (const r of plan) {
+    const ingredients = ingsOf.get(r.id)!;
+    for (let idx = 0; idx < ingredients.length; idx++) {
+      const ing = ingredients[idx]!;
+      if (ing.optional || !needsProduct(ing) || ing.amount === null) continue;
+      let amount: number | null = null, unit: BasketDemand['unit'] | null = null;
+      if (ing.unit === 'г') { amount = ing.amount; unit = 'g'; }
+      else if (ing.unit === 'кг') { amount = ing.amount * 1000; unit = 'g'; }
+      else if (ing.unit === 'мл') { amount = ing.amount; unit = 'ml'; }
+      else if (ing.unit === 'л') { amount = ing.amount * 1000; unit = 'ml'; }
+      else if (ing.unit === 'шт') { amount = ing.amount; unit = 'piece'; }
+      if (amount === null || !unit || !Number.isFinite(amount) || amount <= 0) continue;
+      const key = canonicalKey(ing);
+      globalDemands.push({ ingredientKey: key, ingredientName: ing.name, requiredAmount: amount, unit, recipeIds: [String(r.id)] });
+      const m = matches.find((x) => x.recipe_id === r.id && x.ingredient_idx === idx);
+      if (!m || !m.product_id || !m.name || m.in_stock !== 1) continue;
+      const product = {
+        id: m.product_id, name: m.name, imageUrl: m.image_url, imageLargeUrl: m.image_url,
+        isWeight: m.is_weight === 1, packageLabel: m.package_label, grossGrams: m.gross_grams,
+        unitPriceKop: m.unit_price_kop ?? 0, unitRegularPriceKop: m.unit_regular_kop ?? 0,
+        packPriceKop: m.unit_price_kop ?? 0, discountPercent: discountOf(m.unit_price_kop, m.unit_regular_kop),
+        isPromo: (m.unit_regular_kop ?? 0) > (m.unit_price_kop ?? 0), isLoyaltyPrice: false,
+        inStock: m.in_stock === 1, categoryId: 0,
+      } as CatalogProduct;
+      const candidate: BasketCandidate = { product, observedAt: m.observed_at, priceIsStale: m.observed_at === null || m.observed_at < nowIso(Date.now() - PRICE_MAX_AGE_HOURS * 3600000), relevance: 1 };
+      const list = globalCandidates[key] ?? (globalCandidates[key] = []);
+      const previous = list.find((x) => x.product.id === product.id);
+      if (!previous) list.push(candidate);
+      else if ((candidate.observedAt ?? '') > (previous.observedAt ?? '')) list[list.indexOf(previous)] = candidate;
+    }
+  }
+  const globalOptimization = optimizeRecipeBasket({ demands: globalDemands, candidatesByIngredient: globalCandidates, now: nowIso(), maxPriceAgeHours: PRICE_MAX_AGE_HOURS, maxCandidates: 12, maxExtraPacks: 1, maxNodes: 12000 });
   const atHome = [...new Set(plan.flatMap((r) => ingsOf.get(r.id)!.filter((i) => !needsProduct(i)).map((i) => i.name)))];
   const pricedItems = items.filter((i) => i.lineEstimateKop !== null);
   const notFoundCount = matches.filter((m) => {
@@ -491,6 +529,7 @@ async function planView(c: AppContext, userId: number) {
     notFoundCount,
     quantityUnknownCount: items.filter((i) => i.quantityUnknown).length,
     atHome,
+    globalOptimization,
   };
 }
 
