@@ -2,6 +2,16 @@ import type { ProductCandidate, ProductMatch } from './product-matching.js';
 import type { QuantityUnit } from './quantity.js';
 import type { PlannedPackLine, PackPlan } from './pack-planner.js';
 
+function parseIsoUtc(value: string): number | undefined {
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,3}))?Z$/.exec(value);
+  if (!match) return undefined;
+  const [, y, mo, d, h, mi, s, fraction] = match;
+  const parts = [Number(y), Number(mo), Number(d), Number(h), Number(mi), Number(s)];
+  const epoch = Date.UTC(parts[0]!, parts[1]!-1, parts[2]!, parts[3]!, parts[4]!, parts[5]!, Number((fraction ?? '').padEnd(3,'0')));
+  const check = new Date(epoch);
+  if (check.getUTCFullYear()!==parts[0] || check.getUTCMonth()!==parts[1]!-1 || check.getUTCDate()!==parts[2] || check.getUTCHours()!==parts[3] || check.getUTCMinutes()!==parts[4] || check.getUTCSeconds()!==parts[5]) return undefined;
+  return epoch;
+}
 function convert(amount: number, from: QuantityUnit, to: QuantityUnit): number | undefined {
   if (from === to) return amount;
   if (from === 'g' && to === 'kg') return amount / 1000;
@@ -34,8 +44,8 @@ function hasVerifiedPrice(candidate: ProductCandidate, nowMs: number, maxAgeMs: 
   const product = candidate.product;
   if (product.priceKopecks === undefined || !Number.isInteger(product.priceKopecks) || product.priceKopecks < 0) return false;
   if (!product.verifiedAt) return false;
-  const verifiedAt = Date.parse(product.verifiedAt);
-  return Number.isFinite(verifiedAt) && verifiedAt <= nowMs && nowMs - verifiedAt <= maxAgeMs;
+  const verifiedAt = parseIsoUtc(product.verifiedAt);
+  return verifiedAt !== undefined && verifiedAt <= nowMs && nowMs - verifiedAt <= maxAgeMs;
 }
 function comparePlans(a: SearchResult, b: SearchResult, priceMode: boolean): number {
   if (priceMode && a.cost !== b.cost) return a.cost - b.cost;
@@ -60,7 +70,7 @@ export function planPackCombination(match: ProductMatch, options: MultiPackOptio
   const maxExtraPacks = Math.max(0, Math.min(20, Math.floor(options.maxExtraPacks ?? 1)));
   const maxNodes = Math.max(1, Math.min(250_000, Math.floor(options.maxNodes ?? 12_000)));
   const maxPriceAgeDays = Math.max(0, Math.min(365, options.maxPriceAgeDays ?? 14));
-  const nowMs = Date.parse(options.now ?? new Date().toISOString());
+  const nowMs = parseIsoUtc(options.now ?? new Date().toISOString()) ?? 0;
   const candidates = match.candidates.slice(0, maxCandidates);
   const converted = candidates.map(candidate => ({ candidate, packAmount: convert(candidate.product.packAmount, candidate.product.packUnit, match.requiredUnit!) }))
     .filter((entry): entry is { candidate: ProductCandidate; packAmount: number } => entry.packAmount !== undefined && Number.isFinite(entry.packAmount) && entry.packAmount > 0);

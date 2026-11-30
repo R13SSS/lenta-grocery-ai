@@ -1,4 +1,4 @@
-import type { ProductMatch, ProductCandidate } from './product-matching.js';
+import type { ProductMatch } from './product-matching.js';
 import type { QuantityUnit } from './quantity.js';
 export interface PlannedPackLine { productId: string; productName: string; packs: number; packAmount: number; packUnit: QuantityUnit; purchaseAmount: number; excessAmount: number; unitPriceKopecks?: number; lineTotalKopecks?: number; }
 export interface PackPlan { ingredientId: string; canonicalName: string; requiredAmount: number; requiredUnit: QuantityUnit; status: 'planned'|'price-missing'|'no-candidate'|'quantity-unknown'; lines: readonly PlannedPackLine[]; totalKopecks?: number; warnings: readonly string[]; }
