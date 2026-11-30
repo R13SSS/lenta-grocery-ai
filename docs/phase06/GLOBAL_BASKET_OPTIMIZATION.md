@@ -2,26 +2,26 @@
 
 ## Implemented
 
-`apps/worker/src/recipe-basket-optimizer.ts` provides deterministic package optimization and is now integrated into the existing weekly plan calculation in `apps/worker/src/recipes.ts` as a response-only `globalOptimization` preview.
+`apps/worker/src/recipe-basket-optimizer.ts` implements deterministic optimization of recipe-plan demand and is integrated into the existing weekly plan calculation and basket-add action.
 
-### Lenta catalog semantics
-- **Weighed goods:** calculated from exact required grams at per-kg price; no whole-pack approximation.
-- **Packaged goods:** buy integer packs; parse g/kg, ml/l and piece quantities from package labels.
-- **Shared ingredients:** ingredients with the same normalized existing recipe search query and compatible units are summed across planned recipes before optimization.
-- **Mixed package sizes:** bounded search combines package sizes for the same ingredient. Fresh prices rank by total cost; ties use pack count, leftover, relevance and stable product IDs.
-- **Leftover / waste awareness:** optimized lines report bought amount, required amount and excess; plans warn when packaging leaves excess, encouraging use across planned dishes. Same-key ingredients are aggregated first to reduce leftovers. Distinct keys are deliberately not auto-merged because near-synonyms or different varieties can be unsafe substitutions.
-- **Price integrity:** preview only uses already-resolved products and existing observations. It does not search the catalog, add product observations, or fabricate costs. Invalid, future or stale prices cannot be used in priced mode.
-- **Limits:** candidates, extra packs and search nodes are capped.
+### Catalog-aware rules
+- **Weighed goods:** demand is calculated in exact grams at per-kilogram price. Basket quantity uses the established thousandths-of-kilogram representation (1 gram maps to 1 basket quantity unit).
+- **Packaged goods:** buy integer packs; package labels are parsed for g/kg, ml/l and pieces. Basket quantity is packs × 1000.
+- **Shared ingredients:** demands with the same normalized recipe search query and compatible units are summed across planned recipes before optimizing.
+- **Mixed packages:** bounded search combines candidate pack sizes. With fresh prices it ranks by total cost, then pack count, leftover, relevance and stable IDs.
+- **Waste awareness:** preview returns required/bought/excess amounts and warnings where package purchases leave excess. Repeated same-key demand is aggregated first to reduce waste. Distinct search keys are not merged automatically to avoid conflating varieties or ingredients.
+- **Price integrity:** optimizer uses only resolved SKU candidates and existing observations. It does not initiate catalog search or create price observations. Stale, future or invalid timestamps are not trusted for cost comparisons; no cost is fabricated.
+- **Limits:** capped candidate count, extra packs and search nodes.
 
 ## Integration
 - Existing `GET /api/v1/plan` response now includes `globalOptimization`.
-- Existing recipe matching, `recipe_products`, `productOf`, store context and plan endpoint remain in place.
-- Preview is not yet wired into `POST /api/v1/plan/to-basket`; that action continues to use the established basket calculation. This is intentionally staged so API preview correctness can be verified before changing checkout quantities.
-- No second UI, endpoint, or database schema was introduced.
+- Existing `POST /api/v1/plan/to-basket` prefers optimized lines. Weighted lines use exact grams; packaged lines use pack count. Duplicate SKU quantities are combined before the existing basket MAX-upsert.
+- Ingredients that cannot be safely optimized fall back to the existing plan quantity. This keeps prior behavior for unknown quantities/unsupported units.
+- The optimizer considers only SKU candidates already mapped in the plan; it does not yet search the full catalog for alternative SKUs/package sizes. No new UI, endpoint, or database schema was created.
 
 ## Tests
-- Standalone optimizer tests cover shared-key aggregation, mixed pack sizes, weighted goods, stale-price behavior and incompatible-unit fail-closed behavior.
-- MVP plan route test now checks the global preview: summed chicken/rice demands and package leftover warnings.
+- Standalone tests cover shared-key aggregation, mixed pack sizes, weighted goods, stale-price behavior and unit conflicts.
+- Worker MVP test checks global plan aggregation/leftovers and basket-write quantities for shared chicken, rice and cream demands.
 
-## Next
-- CI must pass before moving the optimizer preview from response-only to basket-write integration.
+## Remaining limitation
+The next broader optimization should expand candidate selection using bounded existing catalog alternatives, then account for cross-key leftover reuse only when equivalence is explicitly safe. This should not introduce synthetic products or catalog-history writes during previews.
