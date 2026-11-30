@@ -1,22 +1,6 @@
 import { DEFAULTS, validateSettings } from './settings-core.js';
 
-/* const DEFAULTS = {
-  schemaVersion: 1,
-  servings: 2,
-  mealSlots: 3,
-  maxPrepMinutes: 45,
-  variety: 5,
-  learningInfluence: 6,
-  feedbackWeights: { like: 2, dislike: 3, save: 2, cooked: 3, skip: 1 },
-  pantryEnabled: true,
-  costEnabled: false,
-  stalePriceDays: 14
-};
-const LIMITS = {
-  servings: [1, 12], mealSlots: [1, 6], maxPrepMinutes: [0, 240],
-  variety: [0, 10], learningInfluence: [0, 10], stalePriceDays: [1, 90],
-  feedbackWeights: { like: [0, 10], dislike: [0, 15], save: [0, 10], cooked: [0, 10], skip: [0, 5] }
-}; */
+
 const el = (id) => document.getElementById(id);
 function setStatus(message, unsaved = false) {
   const status = el('save-state');
@@ -68,3 +52,27 @@ document.querySelectorAll('input').forEach((input) => input.addEventListener('in
 el('variety').addEventListener('input', updateRangeLabels);
 el('learning').addEventListener('input', updateRangeLabels);
 load().catch(() => setStatus('Не удалось загрузить настройки', true));
+
+el('export').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(readForm(), null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'lenta-grocery-ai-settings.json';
+  link.click();
+  URL.revokeObjectURL(url);
+});
+el('import').addEventListener('click', () => el('import-file').click());
+el('import-file').addEventListener('change', async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    writeForm(validateSettings(parsed));
+    setStatus('Импортировано — нажмите «Сохранить»', true);
+  } catch {
+    setStatus('Не удалось прочитать JSON-файл', true);
+  } finally {
+    event.target.value = '';
+  }
+});
