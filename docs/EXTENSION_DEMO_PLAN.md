@@ -9,17 +9,31 @@ This decision guides current Phase 03.1 work. Do not start a separate UI or rewr
 - Add a small unobtrusive floating entry point (AI menu) on eligible Lenta pages.
 - Open a compact side panel/overlay styled as our own neutral companion surface, not a copy of Lenta branding.
 - Offer meal plan, recipe recommendations, servings adjustment, feedback actions, combined ingredients, pantry subtraction, and cost hints.
-- Recipe/product taps lead to real Lenta pages. Do not claim checkout or cart actions happened unless completed.
+- Recipe/product taps lead to real Lenta pages. Do not claim checkout or cart actions happened.
 - Clearly identify the overlay as an experimental independent companion.
+- All persistent algorithm, household, portion, pantry, cost-hint, and privacy preferences are configured in a dedicated local extension mini-site opened from the browser extension's Settings entry. The main overlay remains focused; only quick contextual actions such as changing portions for the current plan may be present.
+- The settings page is packaged locally in the extension (no external hosted settings site), works offline, and is mobile-friendly.
 
 ## MV3 implementation shape (future package)
-- apps/extension/manifest.json: Manifest V3, narrow host permissions for https://www.lenta.com/* only.
-- apps/extension/src/content/: page detection and small integration adapters.
-- apps/extension/src/ui/: overlay shell/components, mounted in Shadow DOM for CSS isolation.
-- apps/extension/src/adapters/lenta/: defensive read-only page adapters, feature detection rather than brittle selectors.
-- apps/extension/src/background/: minimal lifecycle and local message routing only.
-- apps/extension/src/storage/: versioned local preferences/feedback and migrations.
+- `apps/extension/manifest.json`: Manifest V3, narrow host permissions for https://www.lenta.com/* only.
+- `apps/extension/src/content/`: page detection and small integration adapters.
+- `apps/extension/src/ui/`: overlay shell/components, mounted in Shadow DOM for CSS isolation.
+- `apps/extension/src/adapters/lenta/`: defensive read-only page adapters, feature detection rather than brittle selectors.
+- `apps/extension/src/background/`: minimal lifecycle and local message routing only.
+- `apps/extension/src/storage/`: versioned local preferences/feedback and migrations.
+- `apps/extension/settings.html`: extension-local mini-site opened via Settings.
+- `apps/extension/src/settings/`: typed schema, defaults, validation, migration, storage adapter, import/export.
+- `apps/extension/src/settings-ui/`: settings page sections, form controls, validation and status UI.
 - Shared pure logic remains in domain packages. Never import DOM/browser/extension APIs into domain core.
+
+## Settings contract
+- Settings are a validated, versioned snapshot; shared domain functions receive it explicitly.
+- Settings UI owns friendly labels and descriptions; internal numeric scoring values are not hardcoded in UI markup.
+- Single source of truth for defaults and bounded validation; no invalid or non-finite numeric values.
+- Configure feedback/recommendation weights, learned preference influence, diversity, prep-time fit, plan slots, repeat policy, servings, quantity display, pantry subtraction and manually maintained stock, cost-hint display and freshness thresholds, and privacy/data actions.
+- Local storage only by default; no sync, telemetry, remote AI, third-party analytics, or paid services.
+- Export/import settings JSON and reset-to-default are planned, with explicit confirmation before clearing profile/pantry data.
+- Detailed design and implementation slices: [docs/EXTENSION_SETTINGS.md](./EXTENSION_SETTINGS.md).
 
 ## Integration principles
 1. Domain core first: ranking, feedback, planning, mapping, scaling, basket and pantry are pure functions.
@@ -55,6 +69,7 @@ The contract is read-only and optional-field-heavy. Never invent identifiers; va
 - E3 — shopping flow: servings, combined basket, pantry stock, honest cost labels (actual/observed/estimate/unknown).
 - E4 — site adapters: detect home/catalog/product/recipe pages and link to real pages; no brittle cart automation.
 - E5 — polish: responsive UI, accessibility, empty/error/loading states, fixture-based adapter tests, installation docs and demo recording.
+- E6 — settings mini-site: implement typed settings schema/defaults/validation/migrations, local settings page, controls and tests, then wire settings snapshots through ranking, meal planning, scaling and cost display.
 
 ## Preserve during current development
 - Framework/browser independent recipe core.
