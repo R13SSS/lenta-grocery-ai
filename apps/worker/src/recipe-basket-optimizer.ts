@@ -52,7 +52,7 @@ function compare(a:Plan,b:Plan,priced:boolean):number {
   return a.packs-b.packs||a.excess-b.excess||b.relevance-a.relevance||a.lines.map(x=>x.productId).join('|').localeCompare(b.lines.map(x=>x.productId).join('|'));
 }
 function optimizeDemand(key:string,d:BasketDemand,candidates:BasketCandidate[],now:number,age:number,cap:number,extra:number,nodeLimit:number):BasketIngredientPlan {
-  const diagnostic={candidates:0,nodesVisited:0,searchTruncated:false,priceMode:'unverified' as const};
+  const diagnostic:{candidates:number;nodesVisited:number;searchTruncated:boolean;priceMode:'verified'|'unverified'}={candidates:0,nodesVisited:0,searchTruncated:false,priceMode:'unverified'};
   const empty=(status:BasketIngredientPlan['status'],warning:string):BasketIngredientPlan=>({ingredientKey:key,ingredientName:d.ingredientName,unit:d.unit,requiredAmount:d.requiredAmount,lines:[],totalKop:null,status,warnings:[warning],diagnostics:diagnostic});
   if(!Number.isFinite(d.requiredAmount)||d.requiredAmount<=0)return empty('no-candidate','Неизвестное или некорректное количество ингредиента');
   const limited=candidates.slice(0,cap).filter(c=>c.product.inStock&&c.product.id);
