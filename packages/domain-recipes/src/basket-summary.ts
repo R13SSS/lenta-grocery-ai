@@ -23,7 +23,7 @@ export interface BasketSummary {
 export function summarizeBasketQuantities(draft: BasketDraft): BasketSummary {
   const groups: BasketQuantityGroup[] = [];
   for (const ingredient of draft.ingredients) {
-    const parsed = ingredient.sourceLines.map((line => ({ line, parsed: parseLeadingQuantity(line.text) }));
+    const parsed = ingredient.sourceLines.map(line => ({ line, parsed: parseLeadingQuantity(line.text) }));
     const allSimple = parsed.every(item => item.parsed.status === 'parsed' && item.parsed.amount !== undefined);
     const unitTokens = parsed.map(item => item.parsed.unit ?? '');
     const sameUnit = unitTokens.every(unit => unit === unitTokens[0]);
@@ -32,7 +32,7 @@ export function summarizeBasketQuantities(draft: BasketDraft): BasketSummary {
         ingredientId: ingredient.ingredientId,
         canonicalName: ingredient.canonicalName,
         ...(unitTokens[0] ? { unit: unitTokens[0] } : {}),
-        total: Number(parsed.reduce((sum, item) => sum + (item.parsed.amount ?? 0), 0).toFixed(3)),
+        total: Math.round(parsed.reduce((sum, item) => sum + (item.parsed.amount ?? 0), 0) * 1000) / 1000,
         status: 'summed',
         lines: ingredient.sourceLines,
       });
