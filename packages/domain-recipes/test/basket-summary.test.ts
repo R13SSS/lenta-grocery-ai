@@ -6,7 +6,7 @@ const draft: BasketDraft = {
   planId: 'plan-a',
   ingredients: [
     { ingredientId: 'tomato', canonicalName: 'Помидоры', recipeIds: ['r1','r2'], sourceLines: [
-      { recipeId: 'r1', text: '200 г помидоров', sourceLineKey: '200-г-помидоров' },
+      { recipeId: 'r1', text: '200 г помидоров', requiredText: '400 г помидоров', sourceLineKey: '200-г-помидоров' },
       { recipeId: 'r2', text: '150 г томатов', sourceLineKey: '150-г-томатов' },
     ]},
     { ingredientId: 'eggs', canonicalName: 'Яйца', recipeIds: ['r1','r3'], sourceLines: [
@@ -20,12 +20,13 @@ const draft: BasketDraft = {
   ],
   unresolved: [],
   missingRecipeIds: [],
+  scalingWarnings: [],
 };
 
 describe('basket quantity summary', () => {
   it('sums same ingredient when all lines use the same parsed unit', () => {
     expect(summarizeBasketQuantities(draft).groups[0]).toMatchObject({
-      ingredientId: 'tomato', status: 'summed', unit: 'g', total: 350,
+      ingredientId: 'tomato', status: 'summed', unit: 'g', total: 550,
     });
   });
   it('keeps mixed unit forms separate rather than converting', () => {
