@@ -8,7 +8,6 @@
  */
 import { kopecks, mulMilliHalfUp } from '@lga/money';
 import { purchaseQuantityMilli, type RecipeIngredient } from './ai-recipes.js';
-import { productNameRelevance } from './recipes.js';
 import { isOwnBrand } from './promo.js';
 import type { CatalogProduct } from './lenta-catalog.js';
 
@@ -77,7 +76,7 @@ export function optimizeIngredientSku(
   ingredient: RecipeIngredient,
   query: string,
   candidates: readonly SkuOptimizationCandidate[],
-  options: { now: string; maxPriceAgeHours?: number } ,
+  options: { now: string; maxPriceAgeHours?: number; relevance: (query: string, productName: string, ingredientName: string) => number },
 ): SkuOptimizationResult {
   const empty = (status: SkuOptimizationResult['status'], rejected: SkuOptimizationResult['rejected'] = []) => ({
     status, selected: null, options: [], rejected,
@@ -96,7 +95,7 @@ export function optimizeIngredientSku(
     if (!p.id || seen.has(p.id)) { rejected.push({ productId: p.id, reason: 'duplicate-or-empty-id' }); continue; }
     seen.add(p.id);
     if (!p.inStock) { rejected.push({ productId: p.id, reason: 'out-of-stock' }); continue; }
-    const relevance = productNameRelevance(query, p.name, ingredient.name);
+    const relevance = options.relevance(query, p.name, ingredient.name);
     if (relevance <= 0) { rejected.push({ productId: p.id, reason: 'ingredient-or-attribute-mismatch' }); continue; }
     const quantityMilli = purchaseQuantityMilli(ingredient, p);
     if (!Number.isSafeInteger(quantityMilli) || quantityMilli <= 0) { rejected.push({ productId: p.id, reason: 'quantity-or-package-unresolved' }); continue; }
