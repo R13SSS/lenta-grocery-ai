@@ -22,6 +22,7 @@
       "js": [
         "diagnostics.js",
         "runtime.js",
+        "ai-orchestrator.js",
         "user-overlay.js"
       ],
       "run_at": "document_idle"
