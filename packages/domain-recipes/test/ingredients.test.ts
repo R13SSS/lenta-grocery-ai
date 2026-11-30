@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildIngredientAliasIndex, resolveIngredientName, IngredientDictionaryError, type CanonicalIngredient } from '../src/ingredients.js';
+import { buildIngredientAliasIndex, resolveIngredientName, ingredientClassesForCompatibility, IngredientDictionaryError, type CanonicalIngredient, type IngredientDietClass } from '../src/ingredients.js';
 
 const dictionary: CanonicalIngredient[] = [
   { id: 'tomato', displayName: 'Помидор', aliases: ['томаты', 'томат'] },
@@ -31,4 +31,24 @@ describe('canonical ingredient alias lookup', () => {
     expect(() => buildIngredientAliasIndex([{ id: 'a', displayName: 'X', aliases: [' '] }]))
       .toThrow(IngredientDictionaryError);
   });
+  it('exports compatibility classes with unknown as the safe default', () => {
+    const classes = ingredientClassesForCompatibility(dictionary);
+    expect(classes.tomato).toBe('unknown');
+    expect(classes.milk).toBe('unknown');
+  });
+  it('requires review evidence for known diet classifications', () => {
+    const reviewed: CanonicalIngredient[] = [
+      { id: 'milk', displayName: 'Молоко', aliases: [], dietClass: 'dairy', dietClassReviewed: true, dietClassEvidence: 'Verified ingredient type' },
+    ];
+    expect(ingredientClassesForCompatibility(reviewed)).toEqual({ milk: 'dairy' });
+    expect(() => ingredientClassesForCompatibility([{ id: 'milk', displayName: 'Молоко', aliases: [], dietClass: 'dairy' }]))
+      .toThrow(IngredientDictionaryError);
+    expect(() => buildIngredientAliasIndex([{ id: 'milk', displayName: 'Молоко', aliases: [], dietClass: 'dairy' }]))
+      .toThrow(IngredientDictionaryError);
+  });
+  it('rejects invalid runtime classification values', () => {
+    expect(() => ingredientClassesForCompatibility([{ id: 'x', displayName: 'X', aliases: [], dietClass: 'wood' as never }]))
+      .toThrow(IngredientDictionaryError);
+  });
+
 });
