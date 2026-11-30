@@ -92,3 +92,29 @@ export function hardExcludedIngredientsForMeal(profile: HouseholdFoodProfile, oc
       .map(constraint => constraint.ingredientId)
   ))];
 }
+
+/** Per-meal aggregation of member dietary patterns and food constraints.
+ * Diet compatibility and recipe ingredient classification are handled by the recipe
+ * candidate evaluator; this returns the inputs without guessing classifications.
+ */
+export interface MealConstraintSet {
+  diets: readonly DietPattern[];
+  allergyIngredientIds: readonly string[];
+  temporaryAvoidIngredientIds: readonly string[];
+  intoleranceIngredientIds: readonly string[];
+  dislikedIngredientIds: readonly string[];
+}
+export function constraintsForMeal(profile: HouseholdFoodProfile, occasion: MealOccasion): MealConstraintSet {
+  const members = participantsForMeal(profile, occasion);
+  const unique = (values: string[]) => [...new Set(values)].sort();
+  const byKind = (kind: FoodConstraintKind) => unique(members.flatMap(member =>
+    (member.constraints ?? []).filter(item => item.kind === kind).map(item => item.ingredientId)
+  ));
+  return {
+    diets: [...new Set(members.map(member => member.diet))].sort(),
+    allergyIngredientIds: byKind('allergy'),
+    temporaryAvoidIngredientIds: byKind('temporaryAvoid'),
+    intoleranceIngredientIds: byKind('intolerance'),
+    dislikedIngredientIds: byKind('dislike'),
+  };
+}
