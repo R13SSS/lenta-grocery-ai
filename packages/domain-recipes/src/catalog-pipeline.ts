@@ -36,13 +36,13 @@ export interface CatalogPipelineResult {
 }
 const DAY_MS=86_400_000;
 function parseIsoUtc(value: string): number | undefined {
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,3}))?Z$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/.exec(value);
   if (!match) return undefined;
   const [, y, mo, d, h, mi, s, fraction] = match;
-  const parts = [Number(y), Number(mo), Number(d), Number(h), Number(mi), Number(s)];
-  const epoch = Date.UTC(parts[0]!, parts[1]!-1, parts[2]!, parts[3]!, parts[4]!, parts[5]!, Number((fraction ?? '').padEnd(3,'0')));
-  const check = new Date(epoch);
-  if (check.getUTCFullYear()!==parts[0] || check.getUTCMonth()!==parts[1]!-1 || check.getUTCDate()!==parts[2] || check.getUTCHours()!==parts[3] || check.getUTCMinutes()!==parts[4] || check.getUTCSeconds()!==parts[5]) return undefined;
+  const year=Number(y), month=Number(mo), day=Number(d), hour=Number(h), minute=Number(mi), second=Number(s);
+  const epoch=Date.UTC(year,month-1,day,hour,minute,second,Number((fraction??'').padEnd(3,'0')));
+  const check=new Date(epoch);
+  if(check.getUTCFullYear()!==year||check.getUTCMonth()!==month-1||check.getUTCDate()!==day||check.getUTCHours()!==hour||check.getUTCMinutes()!==minute||check.getUTCSeconds()!==second)return undefined;
   return epoch;
 }
 
