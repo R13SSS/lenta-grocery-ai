@@ -105,3 +105,6 @@ export type { RawRecipeRecord, NormalizedRecipe, NormalizedIngredientLine } from
 
 export { buildIngredientAliasIndex, resolveIngredientName, canonicalizeIngredientAlias, IngredientDictionaryError } from './ingredients.js';
 export type { CanonicalIngredient, IngredientAliasIndex, IngredientLookup } from './ingredients.js';
+
+export { applyReviewedIngredientMappings, IngredientMappingError } from './mapping.js';
+export type { IngredientLineMapping, MappedIngredientLine, RecipeMappingResult, IngredientMappingStatus } from './mapping.js';
