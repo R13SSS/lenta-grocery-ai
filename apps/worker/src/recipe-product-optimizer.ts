@@ -124,7 +124,7 @@ export function optimizeIngredientSku(
   }
   const priced = eligible.filter(o => o.lineEstimateKop !== null);
   const priceMode = priced.length > 0;
-  const optionsRanked = [...(priceMode ? priced : eligible)].sort(priceMode ? comparePriced : compareUnpriced);
+  const optionsRanked = [...eligible].sort(priceMode ? comparePriced : compareUnpriced);
   const selected = optionsRanked[0] ?? null;
   return {
     status: selected ? (priceMode ? 'optimized-priced' : 'ranked-unpriced') : 'no-candidate',
