@@ -85,8 +85,18 @@ Tests cover nutritional ranking/no-signal/low-confidence/max-card/invalid-confid
 
 ## Roadmap — next engineering steps (ordered)
 
+### Completed this session — compatibility evaluator added
+File: `packages/domain-recipes/src/compatibility.ts`, tests: `packages/domain-recipes/test/compatibility.test.ts`.
+- Checks ingredient class vs diet patterns; unknown/malformed classifications are flagged for review.
+- Allergy and temporary avoidance are strict exclusions.
+- Intolerance supports `exclude`, `warn` (default), or `ignore`.
+- Dislikes are soft signals; evaluator exposes `softPreferencePenalty` (default 6 per unique disliked ingredient, configurable 0–20) for downstream ranking and never hard-excludes.
+- Required equipment blocks recipes unless a declared alternative equipment set is available.
+- Results include status, explainable reasons, missing equipment, and soft penalty.
+- Tests expanded for invalid runtime metadata, soft dislike penalties, intolerance policy, and vegetarian/pescatarian egg/dairy handling. **CI not yet rechecked after these commits.**
+
 ### Next task (start here)
-**Recipe compatibility/feasibility layer** as pure domain helpers with tests:
+**Recipe compatibility/feasibility integration and review**:
 1. Define explicit recipe metadata needed for compatibility: ingredient IDs/categories, diet compatibility tags or verified classifications, required equipment, and optional alternate method/equipment. Avoid guessing ingredient classifications.
 2. For selected meal participants, evaluate compatibility against each participant's diet and combined constraints.
 3. Allergy + temporary avoidance = strict exclusion; intolerance = explicit configurable/strong constraint with transparent behavior (do not silently conflate with allergy); dislikes = soft penalty.
@@ -117,5 +127,7 @@ Tests cover nutritional ranking/no-signal/low-confidence/max-card/invalid-confid
 
 ### 2026-11-30
 - Reconstructed project state from conversation context and GitHub.
-- Confirmed PR #5 open/draft and CI still in progress/pending at check time.
-- Added this handoff document to reduce reliance on chat memory.
+- Confirmed PR #5 open/draft and CI state was in progress/pending at check time.
+- Added this handoff document to reduce reliance on chat memory and linked it from `PROJECT_STATUS.md`.
+- Implemented compatibility evaluator: diet classes, hard constraints, configurable intolerance policy, soft dislike penalty, equipment alternatives.
+- Added expanded compatibility tests. CI for the new commit still needs a fresh check.
