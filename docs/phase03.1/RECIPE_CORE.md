@@ -17,7 +17,7 @@ Personalized recipe discovery, planning, and recipe-linked spending information 
 - `normalizeRecipe` cleans text/tags, preserves ingredient lines and steps, validates basic prep/serving fields and HTTP(S) image/source URLs.
 - **No guessed ingredient identities:** `sourceLineKey` is only a normalized key for the original line (quantity included). `ingredientIds` remains empty until a reviewed ingredient alias mapping is available. The engine does not merge duplicate lines or parse quantities/units, nutrition, prices, or absent facts.
 - Versioned normalization schema (`RECIPE_SCHEMA_VERSION = 1`) for future migration compatibility.
-- Canonical ingredient lookup is separate: only a reviewed alias dictionary resolves a supplied ingredient-name fragment. Collisions return `ambiguous`, unknown names return `unresolved`; the lookup deliberately does not parse recipe lines or quantities.
+- Canonical ingredient lookup is separate: only a reviewed alias dictionary resolves a supplied ingredient-name fragment. Collisions return `ambiguous`, unknown names return `unresolved`; the lookup deliberately does not parse recipe lines or quantities.\n- Reviewed source-line mapping seam: exact source-line keys are mapped only after explicit approval, evidence, and dictionary-ID validation. Suggested/ambiguous/unresolved rows do not populate exclusion IDs; duplicate mapping rows are surfaced as ambiguous. See `INGREDIENT_MAPPING.md`.
 - Tests cover ranking, normalization, alias lookup and ambiguity handling. They are committed but have not yet been executed in a local checkout; CI status is not claimed.
 
 ## Corpus status
