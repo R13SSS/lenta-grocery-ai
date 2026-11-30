@@ -1049,8 +1049,6 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
         isOwnBrand: option.isOwnBrand,
         isCurrent: option.productId === current?.product_id && current?.resolved_store_id === storeId,
       }));
-    const statements = items.flatMap(product => productStatements(c, product, storeId, now));
-    if (statements.length > 0) await c.env.DB.batch(statements);
     return c.json({ ingredient: ing, options, optimizationDiagnostics: optimized.diagnostics });
   });
 
