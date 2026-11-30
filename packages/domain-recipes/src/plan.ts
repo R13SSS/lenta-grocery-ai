@@ -30,7 +30,7 @@ export function recommendMealPlan(
       if (selectedIds.has(recipe.id)) continue;
       const base = scoreById.get(recipe.id)?.score;
       if (base === undefined) continue;
-      const cuisineBonus = recipe.cuisine && !cuisines.has(recipe.cuisine) ? 4 * strength : 0;
+      const cuisineBonus = recipe.cuisine && !cuisines.has(recipe.cuisine) ? 5 * strength : 0;
       const newTagCount = recipe.tags.filter((tag) => !tags.has(tag)).length;
       const diversityBonus = Math.min(6, newTagCount * 2) * strength;
       const effective = base + cuisineBonus + diversityBonus;
