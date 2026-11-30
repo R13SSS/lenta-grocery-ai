@@ -1,7 +1,7 @@
 # E2 — Deterministic recommendation facade
 
 **Branch:** `phase-03/e2-recommendation-integration`  
-**Status:** implementation added; CI verification pending.
+**Status:** implementation added; recommendation facade is exposed as the explicit `@lga/domain-recipes/recommend` subpath to keep the root barrel acyclic.
 
 ## Purpose
 
@@ -11,7 +11,7 @@ This is the boundary the web/extension presentation and future Lenta host integr
 
 ## Contract
 
-`recommendRecipes(recipes, options)` accepts:
+`@lga/domain-recipes/recommend` exports `recommendRecipes(recipes, options)`, which accepts:
 
 - `recipes`: normalized recipe-domain records with stable unique IDs;
 - `preferences`: explicit preferences and hard ingredient exclusions;
