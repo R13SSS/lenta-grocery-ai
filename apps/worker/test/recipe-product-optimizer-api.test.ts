@@ -142,5 +142,10 @@ describe('bounded live SKU alternatives endpoint', () => {
     const cookie = await ownerCookie();
     expect((await owner(cookie, `/api/v1/recipes/${id}/optimize-products?start=-1`)).status).toBe(400);
     expect((await owner(cookie, `/api/v1/recipes/${id}/optimize-products?start=999`)).status).toBe(400);
+    expect((await owner(cookie, `/api/v1/recipes/${id}/optimize-products?start=5`)).status).toBe(400);
+    const end = await owner(cookie, `/api/v1/recipes/${id}/optimize-products?start=4`);
+    expect(end.status).toBe(200);
+    expect(await end.json()).toMatchObject({ ingredients: [], nextStart: null, start: 4 });
+    expect(calls).toEqual([]);
   });
 });
