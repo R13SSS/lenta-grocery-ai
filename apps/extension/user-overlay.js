@@ -39,11 +39,25 @@
   const getState=async()=>{try{const v=await chrome.storage.local.get(['lgaUserSettings','lgaRecipeFeedback']);return{prefs:safe(v.lgaUserSettings),feedback:v.lgaRecipeFeedback&&typeof v.lgaRecipeFeedback==='object'?v.lgaRecipeFeedback:{}};}catch(error){void globalThis.LgaDiagnostics?.error('USER_STATE_READ_FAILED','Не удалось загрузить локальные настройки и оценки',error);return{prefs:defaults,feedback:{}};}};
   let state={prefs:defaults,feedback:{}},index=0;
   const liked=(id)=>state.feedback[id]?.action==='like',saved=(id)=>state.feedback[id]?.saved===true,cooked=(id)=>state.feedback[id]?.cooked===true,disliked=(id)=>state.feedback[id]?.action==='dislike';
-  const filtered=()=>recipes.filter(r=>!disliked(r.id)&&!state.prefs.excludedIngredients.some(ex=>r.ingredients.some(ing=>ing.toLowerCase().includes(ex.toLowerCase())))).sort((a,b)=>{const rank=r=>((liked(r.id)?3:0)+(saved(r.id)?2:0)+(cooked(r.id)?1:0));return rank(b)-rank(a)||recipes.indexOf(a)-recipes.indexOf(b);});
+  let recommendationError=null,recommendationErrorLogged=false;
+  const filtered=()=>{
+    try{
+      const domain=globalThis.LgaRecipeDomain;
+      if(!domain?.buildOverlayRecommendationInput||!domain?.recommendRecipes)throw new Error('Recipe domain bundle is unavailable');
+      const input=domain.buildOverlayRecommendationInput(recipes,state.feedback,state.prefs.excludedIngredients,state.prefs.maxPrepMinutes);
+      const ranked=domain.recommendRecipes(input.recipes,{preferences:input.preferences,feedback:input.feedback,limit:recipes.length});
+      recommendationError=null;recommendationErrorLogged=false;
+      return ranked.map(item=>recipes.find(recipe=>recipe.id===item.recipe.id)).filter(Boolean);
+    }catch(error){
+      recommendationError=error;
+      if(!recommendationErrorLogged){void globalThis.LgaDiagnostics?.error('RECOMMENDATION_ENGINE_FAILED','Не удалось построить подборку рецептов с помощью доменного ядра',error);recommendationErrorLogged=true;}
+      return [];
+    }
+  };
   const showToast=message=>{toast.textContent=message;toast.classList.remove('show');void toast.offsetWidth;toast.classList.add('show');};
   const renderSaved=()=>{const savedRecipes=recipes.filter(r=>saved(r.id));const section=shadow.querySelector('#saved-section'),container=shadow.querySelector('#saved-list');section.style.display=savedRecipes.length?'block':'none';container.innerHTML=savedRecipes.map(r=>'<div class="saved-item"><img src="'+esc(r.image)+'" alt=""><a href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">'+esc(r.title)+' ↗</a><button type="button" data-unsave="'+esc(r.id)+'">Убрать</button></div>').join('');container.querySelectorAll('[data-unsave]').forEach(btn=>btn.addEventListener('click',()=>feedback(recipes.find(r=>r.id===btn.dataset.unsave),'save')));};
   const render=()=>{
-    let list=filtered();if(!list.length){shadow.querySelector('#recipe-card').innerHTML='<div style="padding:22px 4px;text-align:center;color:#777">По вашим настройкам пока ничего не подходит. Измените исключения или сбросьте оценки.</div>';shadow.querySelector('#counter').textContent='0';shadow.querySelector('#dots').innerHTML='';renderSaved();return;}
+    let list=filtered();if(!list.length){shadow.querySelector('#recipe-card').innerHTML='<div style="padding:22px 4px;text-align:center;color:#777">${recommendationError?'Не удалось построить подборку. Проверьте журнал диагностики и попробуйте обновить страницу.':'По вашим настройкам пока ничего не подходит. Измените исключения или сбросьте оценки.'}</div>';shadow.querySelector('#counter').textContent='0';shadow.querySelector('#dots').innerHTML='';renderSaved();return;}
     if(index>=list.length)index=0;const r=list[index],card=shadow.querySelector('#recipe-card');
     card.innerHTML=`<div class="image-wrap"><img src="${esc(r.image)}" alt="" loading="lazy"><span class="tag">${esc(r.tag)}</span></div><h3>${esc(r.title)}</h3><p>${r.servings} порций по оригиналу · данные рецепта</p><button class="recipe-link" id="details" type="button">Смотреть ингредиенты и приготовление</button><div class="actions"><button class="action ${liked(r.id)?'active':''}" data-action="like"><span>♥</span>Нравится</button><button class="action ${disliked(r.id)?'active':''}" data-action="dislike"><span>×</span>Не моё</button><button class="action ${saved(r.id)?'active':''}" data-action="save"><span>☆</span>Сохранить</button><button class="action ${cooked(r.id)?'active':''}" data-action="cooked"><span>✓</span>Готовил</button></div>`;
     shadow.querySelector('#counter').textContent=`${index+1} / ${list.length}`;shadow.querySelector('#dots').innerHTML=list.map((_,i)=>`<span class="dot ${i===index?'active':''}"></span>`).join('');
