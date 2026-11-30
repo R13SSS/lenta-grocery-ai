@@ -10,14 +10,15 @@ Personalized recipe discovery, planning, and recipe-linked spending information 
 
 ## Implemented
 
-- `@lga/domain-recipes`: pure TypeScript domain package with recipe feedback scoring/ranking and normalization.
+- `@lga/domain-recipes`: pure TypeScript domain package with recipe feedback scoring/ranking, conservative normalization, and ingredient alias lookup.
 - Feedback weights: like (+2), dislike (−3), save (+2), cooked (+3), skip (−1); tags deduplicated per feedback item.
 - Explainable ranking: baseline 50; preferred tag +6; avoided tag −12; learned tag capped ±8; preferred cuisine +10; learned cuisine capped ±6; within prep ceiling +5; slower prep gets a bounded penalty.
 - Hard ingredient exclusions, clamped 0–100 scores, deterministic tie sorting, human-readable recommendation reasons.
 - `normalizeRecipe` cleans text/tags, preserves ingredient lines and steps, validates basic prep/serving fields and HTTP(S) image/source URLs.
 - **No guessed ingredient identities:** `sourceLineKey` is only a normalized key for the original line (quantity included). `ingredientIds` remains empty until a reviewed ingredient alias mapping is available. The engine does not merge duplicate lines or parse quantities/units, nutrition, prices, or absent facts.
 - Versioned normalization schema (`RECIPE_SCHEMA_VERSION = 1`) for future migration compatibility.
-- Recipe ranking tests and normalization tests are committed. The source has not yet been executed in a local checkout; CI status is not claimed.
+- Canonical ingredient lookup is separate: only a reviewed alias dictionary resolves a supplied ingredient-name fragment. Collisions return `ambiguous`, unknown names return `unresolved`; the lookup deliberately does not parse recipe lines or quantities.
+- Tests cover ranking, normalization, alias lookup and ambiguity handling. They are committed but have not yet been executed in a local checkout; CI status is not claimed.
 
 ## Corpus status
 
@@ -30,7 +31,7 @@ This layer does not generate recipes, decide budgets, assign prices, calculate b
 ## Next slices
 
 1. Obtain the raw export and audit source quality/attribution, then produce a safe data fixture with no fabricated fields.
-2. Build reviewed canonical ingredient dictionary + aliases, mapping ambiguous names to unresolved (not guessing).
+2. Build reviewed ingredient records and aliases from real corpus lines; map ambiguous names to unresolved (not guessing).
 3. Recipe → meal plan → basket: consolidate mapped ingredients, pantry deductions, package rounding and substitutions with user confirmation.
 4. Recipe-card/detail UI wired to recommendation explanations and accessible like/dislike/save controls; swipe is supplementary.
 5. Price-hint seam: price observations carry store, currency, observed-at, unit/package basis and source; stale/missing prices remain unknown.
