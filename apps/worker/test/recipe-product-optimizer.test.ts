@@ -38,7 +38,7 @@ describe('recipe SKU optimization', () => {
   it('chooses the cheapest fully fresh package option using real package-quantity semantics', () => {
     const smaller = product({ id: '10', name: 'Молоко 2,5% 450г', packageLabel: '450г', grossGrams: 450, unitPriceKop: 5990, packPriceKop: 5990 });
     const larger = product({ id: '20', name: 'Молоко 2,5% 900г', packageLabel: '900г', grossGrams: 900, unitPriceKop: 9900, packPriceKop: 9900 });
-    const result = optimizeIngredientSku(milk500g, 'молоко', [candidate(smaller), candidate(larger)], { now: NOW, relevance: (q, name) => name.toLowerCase().includes(q.toLowerCase()) ? 2 : 0 });
+    const result = optimizeIngredientSku(milk500g, 'молоко', [candidate(smaller), candidate(larger)], { now: NOW, relevance: (q, name) => name.toLowerCase().includes('корм') ? 0 : name.toLowerCase().includes(q.toLowerCase()) ? 2 : 0 });
     expect(result.status).toBe('optimized-priced');
     expect(result.selected).toMatchObject({ productId: '20', quantityMilli: 1000, packCount: 1, lineEstimateKop: 9900 });
     expect(result.options).toHaveLength(2);
