@@ -19,18 +19,7 @@
       </div>
       <section class="panel dev-note"><h2>Режим разработчика</h2><p>Эти параметры предназначены для экспериментов с логикой рекомендаций. Они не показываются покупателю и не заменяют пользовательские настройки на lenta.com.</p></section>
       <section class="panel"><h2>Алгоритмические коэффициенты</h2><p class="note">Меняйте значения для проверки поведения рекомендаций. Параметры пользователей — порции, время, исключения, запасы и расходы — задаются в интерфейсе на сайте Ленты.</p><div class="slider-row"><label for="variety">Сила разнообразия <span id="variety-value"></span></label><input id="variety" type="range" min="0" max="10" step="1"></div><div class="slider-row"><label for="learning">Сила обучения по отзывам <span id="learning-value"></span></label><input id="learning" type="range" min="0" max="10" step="1"></div><div class="feedback-grid"><div class="setting-row"><label for="like-weight">Влияние лайка</label><input id="like-weight" type="number" min="0" max="10"></div><div class="setting-row"><label for="dislike-weight">Влияние дизлайка</label><input id="dislike-weight" type="number" min="0" max="15"></div><div class="setting-row"><label for="save-weight">Сохранение рецепта</label><input id="save-weight" type="number" min="0" max="10"></div><div class="setting-row"><label for="cooked-weight">Приготовлено</label><input id="cooked-weight" type="number" min="0" max="10"></div><div class="setting-row"><label for="skip-weight">Пропуск</label><input id="skip-weight" type="number" min="0" max="5"></div></div></section>
-      <section class="panel">
-        <h2>Поведение рекомендаций</h2>
-        <div class="slider-row"><label for="variety">Разнообразие меню <span id="variety-value"></span></label><input id="variety" type="range" min="0" max="10" step="1"></div>
-        <div class="slider-row"><label for="learning">Влияние истории оценок <span id="learning-value"></span></label><input id="learning" type="range" min="0" max="10" step="1"></div>
-        <div class="feedback-grid">
-          <div class="setting-row"><label for="like-weight">Влияние лайка</label><input id="like-weight" type="number" min="0" max="10"></div>
-          <div class="setting-row"><label for="dislike-weight">Влияние дизлайка</label><input id="dislike-weight" type="number" min="0" max="15"></div>
-          <div class="setting-row"><label for="save-weight">Сохранение рецепта</label><input id="save-weight" type="number" min="0" max="10"></div>
-          <div class="setting-row"><label for="cooked-weight">Приготовлено</label><input id="cooked-weight" type="number" min="0" max="10"></div>
-          <div class="setting-row"><label for="skip-weight">Пропуск</label><input id="skip-weight" type="number" min="0" max="5"></div>
-        </div>
-      </section>
+      
       <section class="panel">
         <h2>Домашние запасы</h2>
         <label class="toggle-row"><input id="pantry-enabled" type="checkbox"><span><strong>Учитывать продукты, которые уже есть</strong><small>Будут вычитаться только совпадающие ингредиенты с одинаковыми единицами измерения.</small></span></label>
