@@ -26,9 +26,9 @@ export interface BasketOptimizationResult { ingredients: BasketIngredientPlan[];
 
 function utc(value:string):number|undefined {
   const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/.exec(value);
-  if(!m)return; const [,y,mo,d,h,mi,s,f]=m; const ms=Number((f??'').padEnd(3,'0'));
-  const n=Date.UTC(+y,+mo-1,+d,+h,+mi,+s,ms),dt=new Date(n);
-  return dt.getUTCFullYear()===+y&&dt.getUTCMonth()===+mo-1&&dt.getUTCDate()===+d&&dt.getUTCHours()===+h&&dt.getUTCMinutes()===+mi&&dt.getUTCSeconds()===+s?n:undefined;
+  if(!m)return; const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]),h=Number(m[4]),mi=Number(m[5]),s=Number(m[6]),ms=Number((m[7]??'').padEnd(3,'0'));
+  const n=Date.UTC(y,mo-1,d,h,mi,s,ms),dt=new Date(n);
+  return dt.getUTCFullYear()===y&&dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d&&dt.getUTCHours()===h&&dt.getUTCMinutes()===mi&&dt.getUTCSeconds()===s?n:undefined;
 }
 function hasFresh(c:BasketCandidate,now:number,age:number):boolean {
   const observed=c.observedAt?utc(c.observedAt):undefined;
