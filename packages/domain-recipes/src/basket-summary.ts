@@ -32,7 +32,7 @@ export function summarizeBasketQuantities(draft: BasketDraft): BasketSummary {
         ingredientId: ingredient.ingredientId,
         canonicalName: ingredient.canonicalName,
         ...(unitTokens[0] ? { unit: unitTokens[0] } : {}),
-        total: Math.round(parsed.reduce((sum, item) => sum + (item.parsed.amount ?? 0), 0) * 1000) / 1000,
+        total: parsed.reduce((sum, item) => sum + (item.parsed.amount ?? 0), 0),
         status: 'summed',
         lines: ingredient.sourceLines,
       });
