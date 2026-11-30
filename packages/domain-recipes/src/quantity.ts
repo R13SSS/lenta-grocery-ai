@@ -18,9 +18,16 @@ const UNIT_MAP: Readonly<Record<string, QuantityUnit>> = {
   'ч.л': 'tsp', 'ч. л': 'tsp', 'чайная ложка': 'tsp', 'чайные ложки': 'tsp',
   стакан: 'cup', стакана: 'cup', стаканов: 'cup',
 };
+const UNSUPPORTED_MEASURE_WORDS = new Set([
+  'упаковка', 'упаковки', 'упаковок', 'пакет', 'пакета', 'пакетов',
+  'банка', 'банки', 'банок', 'бутылка', 'бутылки', 'бутылок',
+  'зубчик', 'зубчика', 'зубчиков', 'головка', 'головки', 'головок',
+  'кусок', 'куска', 'кусков', 'пучок', 'пучка', 'пучков',
+  'щепотка', 'щепотки', 'щепоток',
+]);
 function numericValue(token: string): number | undefined {
   const clean = token.replace(',', '.');
-  if (/^\d+(?:\.\d+)?$/.test(clean)) return Number(clean);
+  if /^\d+(?:\.\d+)?$/.test(clean) return Number(clean);
   const fraction = clean.match(/^(\d+)\/(\d+)$/);
   if (fraction) {
     const denominator = Number(fraction[2]);
@@ -42,12 +49,12 @@ export function parseLeadingQuantity(text: string): ParsedQuantity {
   const amount = numericValue(match[1]!);
   if (amount === undefined || amount < 0) return { status: 'unparsed', originalText, reason: 'invalid-number' };
   if (match[2]) return { status: 'unparsed', originalText, reason: 'range' };
-  const unitToken = (match[3] ?? '').toLocaleLowerCase('ru-RU').replace(/[.,]$/, '');
-  const unit = unitToken ? UNIT_MAP[unitToken] : undefined;
-  if (unitToken && !unit) return { status: 'unparsed', originalText, reason: 'unsupported-unit' };
-  return {
-    status: 'parsed', originalText, amount,
-    ...(unit ? { unit } : {}),
-    remainder: originalText.slice(match[0].length).trim(),
-  };
+  const token = (match[3] ?? '').toLocaleLowerCase('ru-RU').replace(/[.,]$/, '');
+  const unit = token ? UNIT_MAP[token] : undefined;
+  if (token && !unit && UNSUPPORTED_MEASURE_WORDS.has(token)) {
+    return { status: 'unparsed', originalText, reason: 'unsupported-unit' };
+  }
+  // Unknown token is treated as ingredient text (e.g. "2 яйца"), not a measurement.
+  const remainder = unit ? originalText.slice(match[0].length).trim() : originalText.slice(match[1]!.length).trim();
+  return { status: 'parsed', originalText, amount, ...(unit ? { unit } : {}), remainder };
 }
