@@ -25,7 +25,7 @@ export function subtractPantryStock(summary: BasketSummary, stock: readonly Pant
       return { ingredientId: group.ingredientId, canonicalName: group.canonicalName, status: 'quantity-unknown', lines: group.lines, reason: 'no-quantity' };
     if (item.amount === undefined || !item.unit || item.unit !== group.unit)
       return { ingredientId: group.ingredientId, canonicalName: group.canonicalName, status: 'quantity-unknown', required: group.total, unit: group.unit, lines: group.lines, reason: 'unit-mismatch' };
-    const remaining = Math.max(0, Math.round((group.total - item.amount) * 1000) / 1000);
+    const remaining = Math.max(0, group.total - item.amount);
     return { ingredientId: group.ingredientId, canonicalName: group.canonicalName, status: remaining === 0 ? 'covered' : 'reduced', required: group.total, remaining, unit: group.unit, lines: group.lines };
   });
   return { adjustments, unresolved: summary.unresolved, missingRecipeIds: summary.missingRecipeIds };
