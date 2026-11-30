@@ -5,10 +5,27 @@
     if (typeof task !== 'function') throw new TypeError('Для автономного режима требуется локальная функция');
     return task(input);
   };
+  async function getInteractionMode() {
+    try {
+      const stored = await chrome.storage.local.get('lgaDevSettings');
+      const mode = stored?.lgaDevSettings?.aiInteractionMode;
+      return mode === 'background' ? 'background' : 'conversational';
+    } catch (error) {
+      await diagnostics()?.error('AI_MODE_READ_FAILED', 'Не удалось прочитать режим взаимодействия; используется диалоговый режим по умолчанию', error);
+      return 'conversational';
+    }
+  }
   const runtime = Object.freeze({
-    getAIStatus() {
-      return { configured: false, mode: 'local', provider: null, reason: 'AI_NOT_CONFIGURED' };
+    async getAIStatus() {
+      return {
+        configured: false,
+        executionMode: 'local',
+        interactionMode: await getInteractionMode(),
+        provider: null,
+        reason: 'AI_NOT_CONFIGURED'
+      };
     },
+    getInteractionMode,
     async execute({ task, input, aiTask, requireAI = false } = {}) {
       const fallback = () => localOnly(task, input);
       if (typeof task !== 'function') {
