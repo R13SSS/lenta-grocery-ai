@@ -22,7 +22,7 @@
       
       
       
-      <footer class="actions"><div class="backup-actions"><button id="export" class="secondary">Экспорт JSON</button><button id="import" class="secondary">Импорт JSON</button><input id="import-file" type="file" accept=".json,application/json" hidden><button id="reset" class="secondary">Сбросить</button></div><button id="save" class="primary">Сохранить</button></footer>
+      <section class="panel"><h2>Диагностика</h2><p class="note">Локальный журнал ошибок и событий расширения. Хранится в браузере, последние 200 записей.</p><div class="backup-actions"><button id="refresh-log" class="secondary" type="button">Обновить журнал</button><button id="clear-log" class="secondary" type="button">Очистить журнал</button></div><p id="log-summary" class="note" role="status">Загрузка журнала…</p><pre id="diagnostic-log" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;background:#17191c;color:#e8eaed;border-radius:10px;padding:14px;font-size:11px;line-height:1.5">Журнал пока не загружен</pre></section>\n      <footer class="actions"><div class="backup-actions"><button id="export" class="secondary">Экспорт JSON</button><button id="import" class="secondary">Импорт JSON</button><input id="import-file" type="file" accept=".json,application/json" hidden><button id="reset" class="secondary">Сбросить</button></div><button id="save" class="primary">Сохранить</button></footer>
     </main>
   </div>
   <script type="module" src="settings.js"></script>
