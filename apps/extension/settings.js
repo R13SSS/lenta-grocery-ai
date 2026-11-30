@@ -1,4 +1,6 @@
-const DEFAULTS = {
+import { DEFAULTS, validateSettings } from './settings-core.js';
+
+/* const DEFAULTS = {
   schemaVersion: 1,
   servings: 2,
   mealSlots: 3,
@@ -14,31 +16,8 @@ const LIMITS = {
   servings: [1, 12], mealSlots: [1, 6], maxPrepMinutes: [0, 240],
   variety: [0, 10], learningInfluence: [0, 10], stalePriceDays: [1, 90],
   feedbackWeights: { like: [0, 10], dislike: [0, 15], save: [0, 10], cooked: [0, 10], skip: [0, 5] }
-};
+}; */
 const el = (id) => document.getElementById(id);
-function clampInteger(value, bounds, fallback) {
-  const number = Number(value);
-  if (!Number.isFinite(number)) return fallback;
-  return Math.max(bounds[0], Math.min(bounds[1], Math.trunc(number)));
-}
-function validate(raw) {
-  const data = raw && typeof raw === 'object' ? raw : {};
-  const weights = data.feedbackWeights && typeof data.feedbackWeights === 'object' ? data.feedbackWeights : {};
-  return {
-    schemaVersion: 1,
-    servings: clampInteger(data.servings, LIMITS.servings, DEFAULTS.servings),
-    mealSlots: clampInteger(data.mealSlots, LIMITS.mealSlots, DEFAULTS.mealSlots),
-    maxPrepMinutes: clampInteger(data.maxPrepMinutes, LIMITS.maxPrepMinutes, DEFAULTS.maxPrepMinutes),
-    variety: clampInteger(data.variety, LIMITS.variety, DEFAULTS.variety),
-    learningInfluence: clampInteger(data.learningInfluence, LIMITS.learningInfluence, DEFAULTS.learningInfluence),
-    feedbackWeights: Object.fromEntries(Object.keys(DEFAULTS.feedbackWeights).map((key) => [
-      key, clampInteger(weights[key], LIMITS.feedbackWeights[key], DEFAULTS.feedbackWeights[key])
-    ])),
-    pantryEnabled: typeof data.pantryEnabled === 'boolean' ? data.pantryEnabled : DEFAULTS.pantryEnabled,
-    costEnabled: typeof data.costEnabled === 'boolean' ? data.costEnabled : DEFAULTS.costEnabled,
-    stalePriceDays: clampInteger(data.stalePriceDays, LIMITS.stalePriceDays, DEFAULTS.stalePriceDays)
-  };
-}
 function setStatus(message, unsaved = false) {
   const status = el('save-state');
   status.textContent = message;
