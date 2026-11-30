@@ -13,10 +13,12 @@ const UNIT_MAP: Readonly<Record<string, QuantityUnit>> = {
   кг: 'kg', килограмм: 'kg', килограмма: 'kg', килограммов: 'kg',
   мл: 'ml', миллилитр: 'ml', миллилитра: 'ml', миллилитров: 'ml',
   л: 'l', литр: 'l', литра: 'l', литров: 'l',
-  шт: 'piece', штука: 'piece', штуки: 'piece', штук: 'piece',
-  'ст.л': 'tbsp', 'ст. л': 'tbsp', 'столовая ложка': 'tbsp', 'столовые ложки': 'tbsp',
-  'ч.л': 'tsp', 'ч. л': 'tsp', 'чайная ложка': 'tsp', 'чайные ложки': 'tsp',
-  стакан: 'cup', стакана: 'cup', стаканов: 'cup',
+  шт: 'piece', 'шт.': 'piece', штука: 'piece', штуки: 'piece', штук: 'piece',
+  'ст.л': 'tbsp', 'ст. л': 'tbsp', 'ст.л.': 'tbsp', 'ст. л.': 'tbsp',
+  'столовая ложка': 'tbsp', 'столовые ложки': 'tbsp', 'столовых ложек': 'tbsp',
+  'ч.л': 'tsp', 'ч. л': 'tsp', 'ч.л.': 'tsp', 'ч. л.': 'tsp',
+  'чайная ложка': 'tsp', 'чайные ложки': 'tsp', 'чайных ложек': 'tsp',
+  стакан: 'cup', стакана: 'cup', стаканов: 'cup,
 };
 const UNSUPPORTED_MEASURE_WORDS = new Set([
   'упаковка', 'упаковки', 'упаковок', 'пакет', 'пакета', 'пакетов',
@@ -24,10 +26,12 @@ const UNSUPPORTED_MEASURE_WORDS = new Set([
   'зубчик', 'зубчика', 'зубчиков', 'головка', 'головки', 'головок',
   'кусок', 'куска', 'кусков', 'пучок', 'пучка', 'пучков',
   'щепотка', 'щепотки', 'щепоток',
+  'столовая ложка', 'столовые ложки', 'столовых ложек',
+  'чайная ложка', 'чайные ложки', 'чайных ложек',
 ]);
 function numericValue(token: string): number | undefined {
   const clean = token.replace(',', '.');
-  if /^\d+(?:\.\d+)?$/.test(clean) return Number(clean);
+  if (/^\d+(?:\.\d+)?$/.test(clean)) return Number(clean);
   const fraction = clean.match(/^(\d+)\/(\d+)$/);
   if (fraction) {
     const denominator = Number(fraction[2]);
@@ -44,17 +48,19 @@ function numericValue(token: string): number | undefined {
 }
 export function parseLeadingQuantity(text: string): ParsedQuantity {
   const originalText = text.trim();
-  const match = originalText.match(/^(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?)(?:\s*[-–—]\s*(\d+(?:[.,]\d+)?|\d+\/\d+))?\s*([^\s]+)?\s*/);
+  const match = originalText.match(/^(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?)(?:\s*[-–—]\s*(\d+(?:[.,]\d+)?|\d+\/\d+))?\s*/);
   if (!match) return { status: 'unparsed', originalText, reason: 'no-leading-quantity' };
   const amount = numericValue(match[1]!);
   if (amount === undefined || amount < 0) return { status: 'unparsed', originalText, reason: 'invalid-number' };
   if (match[2]) return { status: 'unparsed', originalText, reason: 'range' };
-  const token = (match[3] ?? '').toLocaleLowerCase('ru-RU').replace(/[.,]$/, '');
-  const unit = token ? UNIT_MAP[token] : undefined;
-  if (token && !unit && UNSUPPORTED_MEASURE_WORDS.has(token)) {
-    return { status: 'unparsed', originalText, reason: 'unsupported-unit' };
-  }
-  // Unknown token is treated as ingredient text (e.g. "2 яйца"), not a measurement.
-  const remainder = unit ? originalText.slice(match[0].length).trim() : originalText.slice(match[1]!.length).trim();
+  const afterNumber = originalText.slice(match[0].length);
+  const normalizedAfter = afterNumber.toLocaleLowerCase('ru-RU');
+  const unitAliases = Object.keys(UNIT_MAP).sort((a, b) => b.length - a.length);
+  const matchedAlias = unitAliases.find(alias => normalizedAfter.startsWith(alias) && (normalizedAfter.length === alias.length || /[\s,;]/.test(normalizedAfter[alias.length]!)));
+  const unit = matchedAlias ? UNIT_MAP[matchedAlias] : undefined;
+  const unsupportedAliases = [...UNSUPPORTED_MEASURE_WORDS].sort((a, b) => b.length - a.length);
+  const unsupported = unsupportedAliases.find(alias => normalizedAfter.startsWith(alias) && (normalizedAfter.length === alias.length || /[\s,;]/.test(normalizedAfter[alias.length]!)));
+  if (!unit && unsupported) return { status: 'unparsed', originalText, reason: 'unsupported-unit' };
+  const remainder = unit ? afterNumber.slice(matchedAlias!.length).trim() : originalText.slice(match[1]!.length).trim();
   return { status: 'parsed', originalText, amount, ...(unit ? { unit } : {}), remainder };
 }
