@@ -7,7 +7,7 @@
   const safe = (raw) => {
     const data = raw && typeof raw === 'object' ? raw : {};
     const bounded = (v, min, max, fallback) => Number.isFinite(Number(v)) ? Math.max(min, Math.min(max, Math.trunc(Number(v)))) : fallback;
-    return { schemaVersion: 1, servings: bounded(data.servings,1,12,2), mealsPerDay: bounded(data.mealsPerDay,1,6,3), maxPrepMinutes: bounded(data.maxPrepMinutes,0,240,45), excludedIngredients: Array.isArray(data.excludedIngredients) ? data.excludedIngredients.filter(x=>typeof x==='string').slice(0,30) : [], pantryEnabled: typeof data.pantryEnabled==='boolean' ? data.pantryEnabled : true, costEnabled: typeof data.costEnabled==='boolean' ? data.costEnabled : true };
+    return { schemaVersion: 1, servings: bounded(data.servings,1,12,2), mealsPerDay: bounded(data.mealsPerDay,1,6,3), maxPrepMinutes: bounded(data.maxPrepMinutes,0,240,45), excludedIngredients: Array.isArray(data.excludedIngredients) ? [...new Set(data.excludedIngredients.filter(x=>typeof x==='string').map(x=>x.trim()).filter(x=>x.length>0&&x.length<=60))].slice(0,20) : [], pantryEnabled: typeof data.pantryEnabled==='boolean' ? data.pantryEnabled : true, costEnabled: typeof data.costEnabled==='boolean' ? data.costEnabled : true };
   };
   shadow.innerHTML = `
     <style>
@@ -36,7 +36,7 @@
       .toggle input{margin-top:3px;accent-color:#222}
       textarea{width:100%;min-height:80px;border:1px solid #ddd;border-radius:10px;padding:10px;font:inherit;resize:vertical}
       .hint{color:#777;font-size:12px;line-height:1.45;margin:6px 0 0}
-      .save{background:#222;color:white;border:0;border-radius:12px;width:100%;padding:14px;font-weight:700;margin:4px 0}
+      .save{background:#222;color:white;border:0;border-radius:12px;width:100%;padding:14px;font-weight:700;margin:4px 0}.reset{background:#e8e8ea;color:#333;border:0;border-radius:12px;width:100%;padding:12px;font-weight:650;margin:4px 0}
       .status{font-size:12px;color:#438a58;text-align:center;min-height:18px}
     </style>
     <button class="launcher" type="button">✨ Подбор рецептов</button>
@@ -59,7 +59,7 @@
         <textarea id="excluded" placeholder="Например: кинза, грибы, оливки"></textarea>
         <p class="hint">Перечислите через запятую. Эти продукты будут исключены из рекомендаций.</p>
       </section>
-      <button class="save">Сохранить предпочтения</button><div class="status" role="status"></div>
+      <button class="save">Сохранить предпочтения</button><button class="reset" type="button">Сбросить мои настройки</button><div class="status" role="status"></div>
     </aside>`;
   const launcher = shadow.querySelector('.launcher'), drawer=shadow.querySelector('.drawer'), backdrop=shadow.querySelector('.backdrop');
   const close=()=>{drawer.classList.remove('open');backdrop.classList.remove('open');};
@@ -68,7 +68,7 @@
   const fields={servings:shadow.querySelector('#servings'),meals:shadow.querySelector('#meals'),time:shadow.querySelector('#time'),pantry:shadow.querySelector('#pantry'),cost:shadow.querySelector('#cost'),excluded:shadow.querySelector('#excluded')};
   const render=(s)=>{fields.servings.value=s.servings;fields.meals.value=s.mealsPerDay;fields.time.value=String(s.maxPrepMinutes);fields.pantry.checked=s.pantryEnabled;fields.cost.checked=s.costEnabled;fields.excluded.value=s.excludedIngredients.join(', ');};
   chrome.storage.local.get('lgaUserSettings').then(result=>render(safe(result.lgaUserSettings))).catch(()=>render(defaults));
-  shadow.querySelector('.save').addEventListener('click',async()=>{
+  shadow.querySelector('.reset').addEventListener('click',async()=>{try{await chrome.storage.local.set({lgaUserSettings:defaults});render(defaults);shadow.querySelector('.status').textContent='Настройки сброшены';}catch{shadow.querySelector('.status').textContent='Не удалось сбросить';}});\n  shadow.querySelector('.save').addEventListener('click',async()=>{
     const s=safe({servings:fields.servings.value,mealsPerDay:fields.meals.value,maxPrepMinutes:fields.time.value,pantryEnabled:fields.pantry.checked,costEnabled:fields.cost.checked,excludedIngredients:fields.excluded.value.split(',').map(x=>x.trim()).filter(Boolean)});
     try{await chrome.storage.local.set({lgaUserSettings:s});render(s);shadow.querySelector('.status').textContent='Настройки сохранены';}
     catch{shadow.querySelector('.status').textContent='Не удалось сохранить. Попробуйте ещё раз.';}
