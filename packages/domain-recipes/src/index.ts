@@ -153,9 +153,6 @@ export function rankRecipes(
     .filter((result): result is RecipeScore => result !== null)
     .sort((a, b) => b.score - a.score || a.recipeId.localeCompare(b.recipeId));
 }
-export { recommendRecipes } from './recommend.js';
-export type { RecipeRecommendation, RecommendRecipesOptions } from './recommend.js';
-
 export { normalizeRecipe, RECIPE_SCHEMA_VERSION, RecipeNormalizationError } from './normalize.js';
 export type { RawRecipeRecord, NormalizedRecipe, NormalizedIngredientLine } from './normalize.js';
 
