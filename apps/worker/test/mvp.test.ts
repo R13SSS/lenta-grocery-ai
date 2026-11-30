@@ -757,8 +757,9 @@ describe('AI recipes, plan and basket', () => {
     expect(sour.lineSavingsKop).toBe(3000);
     expect(d).toMatchObject({ savingsKop: 3000, ownBrandCount: 1, promoCount: 1 });
 
-    const alt = (await (await owner(cookie, `/api/v1/recipes/${id}/ingredients/${sour.idx}/alternatives`)).json()) as { options: { productId: string; lineEstimateKop: number; isCurrent: boolean }[] };
-    expect(alt.options.map((o) => o.productId)).toEqual(['3003', '3002', '3001']); // cheapest first
+    const alt = (await (await owner(cookie, `/api/v1/recipes/${id}/ingredients/${sour.idx}/alternatives`)).json()) as { options: { productId: string; lineEstimateKop: number; isCurrent: boolean }[]; optimizationDiagnostics: { inputCount: number; eligibleCount: number; pricedFreshCount: number; priceMode: 'verified' | 'unverified' } };
+    expect(alt.options.map((o) => o.productId)).toEqual(['3003', '3002', '3001']); // cheapest fresh-price estimate first
+    expect(alt.optimizationDiagnostics).toMatchObject({ inputCount: 3, eligibleCount: 3, pricedFreshCount: 3, priceMode: 'verified' });
     expect(alt.options.find((o) => o.isCurrent)?.productId).toBe('3002');
     let r = await owner(cookie, `/api/v1/recipes/${id}/ingredients/${sour.idx}`, 'PUT', { productId: '3003' });
     expect(r.status).toBe(200);
