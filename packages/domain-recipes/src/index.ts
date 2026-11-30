@@ -117,3 +117,6 @@ export type { MealPlanRecommendation } from './plan.js';
 
 export { parseLeadingQuantity } from './quantity.js';
 export type { ParsedQuantity, QuantityUnit } from './quantity.js';
+
+export { scaleIngredientLine } from './scaling.js';
+export type { ScaledIngredientLine } from './scaling.js';
