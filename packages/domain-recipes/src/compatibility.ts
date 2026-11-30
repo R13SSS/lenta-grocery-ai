@@ -24,7 +24,7 @@ const DIET_BLOCKS: Readonly<Record<DietPattern, readonly IngredientDietClass[]>>
 };
 function uniqueSorted(values: readonly string[]): string[] { return [...new Set(values)].sort(); }
 function allDietBlocked(classes: readonly IngredientDietClass[], diets: readonly DietPattern[]): boolean {
-  return diets.length > 0 && diets.every(diet => classes.some(cls => DIET_BLOCKS[diet].includes(cls)));
+  return diets.length > 0 && diets.some(diet => classes.some(cls => DIET_BLOCKS[diet].includes(cls)));
 }
 /** Evaluate conservatively: unknown classifications request review, never imply safety. */
 export function evaluateRecipeCompatibility(
