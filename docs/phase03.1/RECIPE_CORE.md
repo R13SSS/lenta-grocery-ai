@@ -1,41 +1,40 @@
-# Phase 03.1 — Recipe preference engine (foundation)
+# Phase 03.1 — Recipe preference engine + conservative normalization
 
 **Branch:** `phase-03/recipe-core`  
-**Base:** `phase-03/foundation` (Phase 03 foundation remains untouched)  
-**Status:** implementation increment; not deployed and not merged to `main`.
+**Base:** `phase-03/foundation` (foundation and main are unchanged)  
+**Status:** implementation commits only; not deployed, merged, or fully CI-verified.
 
-## Why this slice
+## Product boundaries
 
-The product's actual core is personalized recipe discovery, planning, and recipe-linked spending hints. Receipt scraping, iPhone Scriptable, cloud Worker and catalog adapters are replaceable integration layers; they must not become dependencies of the recipe engine.
+Personalized recipe discovery, planning, and recipe-linked spending information are the product core. Receipt ingestion, Scriptable, cloud Worker, catalog, and AI adapters remain replaceable. Recommendation logic stays offline-capable and has no provider dependencies.
 
 ## Implemented
 
-- `@lga/domain-recipes`: pure TypeScript domain package, no I/O, storage, network, AI-provider, or Lenta dependency.
-- Feedback actions: like (+2), dislike (−3), save (+2), cooked (+3), skip (−1).
-- Feedback produces weighted tag and cuisine preference aggregates; tags are deduplicated per event.
-- Explainable recipe score starts at 50; explicit preferred tag +6; avoided tag −12; learned tag weight clipped to ±8 per feature; explicit preferred cuisine +10; learned cuisine weight clipped to ±6; a recipe within the preferred prep-time ceiling +5; slower recipes receive a bounded penalty.
-- Hard ingredient exclusions remove a recipe rather than merely lowering its score.
-- Score clamps to 0–100; ordering is deterministic (score descending, ID ascending).
-- Explanation reasons reflect positive matches, explicit avoid-tags, learned preference signals and prep-time tradeoffs.
-- Invalid actions and invalid time bounds throw a domain error instead of silently corrupting scores.
-- Seven Vitest cases cover preference learning, deduplication, exclusions, ranking/explanations, deterministic ties, and invalid inputs.
+- `@lga/domain-recipes`: pure TypeScript domain package with recipe feedback scoring/ranking and normalization.
+- Feedback weights: like (+2), dislike (−3), save (+2), cooked (+3), skip (−1); tags deduplicated per feedback item.
+- Explainable ranking: baseline 50; preferred tag +6; avoided tag −12; learned tag capped ±8; preferred cuisine +10; learned cuisine capped ±6; within prep ceiling +5; slower prep gets a bounded penalty.
+- Hard ingredient exclusions, clamped 0–100 scores, deterministic tie sorting, human-readable recommendation reasons.
+- `normalizeRecipe` cleans text/tags, preserves ingredient lines and steps, validates basic prep/serving fields and HTTP(S) image/source URLs.
+- **No guessed ingredient identities:** `sourceLineKey` is only a normalized key for the original line (quantity included). `ingredientIds` remains empty until a reviewed ingredient alias mapping is available. The engine does not merge duplicate lines or parse quantities/units, nutrition, prices, or absent facts.
+- Versioned normalization schema (`RECIPE_SCHEMA_VERSION = 1`) for future migration compatibility.
+- Recipe ranking tests and normalization tests are committed. The source has not yet been executed in a local checkout; CI status is not claimed.
 
-## Recipe corpus status
+## Corpus status
 
-The Library contains `lenta-recipes-export.json` from lenta.com: 20 list pages scanned, 385 recipe links found, 336 exported, 49 failed/incomplete (exported 2026-11-28). The raw file could not be materialized into the working container, so it has **not** been imported or altered in the repository. A quality/normalization audit and attribution check remain before production integration.
+A Library export of Lenta recipes is reported as: 20 list pages scanned, 385 links discovered, 336 exported, 49 failed/incomplete, dated 2026-11-28. The raw file could not be materialized into the working container, so it has not been imported. Data quality, source attribution and incomplete records remain to be audited before ingestion.
 
 ## Explicit non-goals
 
-This engine does **not** make budget decisions, assign prices, calculate basket costs, generate recipes, or store personal feedback. No financial or catalog data is fabricated. Cost is a separate downstream calculation with provenance (actual receipt price vs current catalog price vs estimate), so a future pricing outage cannot poison recipe relevance.
+This layer does not generate recipes, decide budgets, assign prices, calculate basket totals, or persist user reactions. Cost estimates must keep provenance: actual receipt, current observed store/catalog price, or estimate. Unknown or stale prices stay explicitly unknown/stale; they must never alter recipe relevance.
 
 ## Next slices
 
-1. **Recipe data contract and normalization:** work with the corpus once its raw file is available; normalize ingredient IDs, tags, cuisine, preparation time, servings, and image attribution; audit malformed/incomplete ingredient lines and missing time fields.
-2. **Recipe-card/detail UI:** connect recommendation reasons, like/dislike/save, servings, and recipe detail to the deployed app shell; use visible buttons in addition to swipe.
-3. **Recipe → meal plan → basket:** consolidate ingredients across recipes, apply pantry stock, package rounding and substitutions.
-4. **Cost-hint adapter:** calculate estimated ingredient and per-serving cost only from explicit store-specific catalog observations; mark unknown ingredients and stale price observations.
-5. **Replaceable integration seam:** keep catalog, receipt/Scriptable and AI providers behind ports; core recipe ranking stays usable offline with local recipe data.
+1. Obtain the raw export and audit source quality/attribution, then produce a safe data fixture with no fabricated fields.
+2. Build reviewed canonical ingredient dictionary + aliases, mapping ambiguous names to unresolved (not guessing).
+3. Recipe → meal plan → basket: consolidate mapped ingredients, pantry deductions, package rounding and substitutions with user confirmation.
+4. Recipe-card/detail UI wired to recommendation explanations and accessible like/dislike/save controls; swipe is supplementary.
+5. Price-hint seam: price observations carry store, currency, observed-at, unit/package basis and source; stale/missing prices remain unknown.
 
-## Important product/business rule
+## Commercial alignment
 
-Spending insights must be framed as helpful recipe/basket information, not as “don't shop” or anti-retail budgeting. The goal is to support appropriate meal choice and conversion while validating value to Lenta through repeat engagement, basket conversion, retention, share of wallet and margin—not simply maximizing the checkout amount.
+Spending insight is helpful recipe/basket context, not a “don't shop” mechanism. Evaluate value via useful meal planning, repeat engagement, basket conversion, retention, share of wallet and margin—not simply maximizing checkout amount.
