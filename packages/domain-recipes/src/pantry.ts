@@ -11,6 +11,7 @@ export interface PantryAdjustedSummary {
   adjustments: readonly PantryAdjustment[];
   unresolved: BasketSummary['unresolved'];
   missingRecipeIds: BasketSummary['missingRecipeIds'];
+  scalingWarnings?: BasketSummary['scalingWarnings'];
 }
 /** Only subtracts stock for matching canonical ingredient IDs and exact units. */
 export function subtractPantryStock(summary: BasketSummary, stock: readonly PantryStock[]): PantryAdjustedSummary {
@@ -28,5 +29,5 @@ export function subtractPantryStock(summary: BasketSummary, stock: readonly Pant
     const remaining = Math.max(0, group.total - item.amount);
     return { ingredientId: group.ingredientId, canonicalName: group.canonicalName, status: remaining === 0 ? 'covered' : 'reduced', required: group.total, remaining, unit: group.unit, lines: group.lines };
   });
-  return { adjustments, unresolved: summary.unresolved, missingRecipeIds: summary.missingRecipeIds };
+  return { adjustments, unresolved: summary.unresolved, missingRecipeIds: summary.missingRecipeIds, ...(summary.scalingWarnings ? { scalingWarnings: summary.scalingWarnings } : {}) };
 }
