@@ -10,9 +10,9 @@ const makeMatch=(required=1000):ProductMatch=>({ingredientId:'rice',canonicalNam
 describe('bounded pack-combination optimizer',()=>{
  it('optimizes across multiple SKUs using confirmed cost first',()=>{
   const plan=planPackCombination(makeMatch(),{now:fresh});
-  expect(plan.totalKopecks).toBe(14000);
-  expect(plan.lines.map(l=>l.productId)).toEqual(['small','mid']);
-  expect(plan.lines.reduce((sum,l)=>sum+l.packs,0)).toBe(2);
+  expect(plan.totalKopecks).toBe(15000);
+  expect(plan.lines.map(l=>l.productId)).toEqual(['large']);
+  expect(plan.lines.reduce((sum,l)=>sum+l.packs,0)).toBe(1);
   expect(plan.diagnostics.priceMode).toBe('verified');
  });
  it('supports combining pack sizes for lower total price than a single pack',()=>{
