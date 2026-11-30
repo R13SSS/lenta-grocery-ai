@@ -491,11 +491,13 @@ async function planView(c: AppContext, userId: number) {
       globalDemands.push({ ingredientKey: key, ingredientName: ing.name, requiredAmount: amount, unit, recipeIds: [String(r.id)] });
       const m = matches.find((x) => x.recipe_id === r.id && x.ingredient_idx === idx);
       if (!m || !m.product_id || !m.name || m.in_stock !== 1) continue;
+      // Never turn a missing catalog price into a synthetic zero-cost SKU.
+      if (m.unit_price_kop === null || !Number.isSafeInteger(m.unit_price_kop) || m.unit_price_kop < 0) continue;
       const product = {
         id: m.product_id, name: m.name, imageUrl: m.image_url, imageLargeUrl: m.image_url,
         isWeight: m.is_weight === 1, packageLabel: m.package_label, grossGrams: m.gross_grams,
-        unitPriceKop: m.unit_price_kop ?? 0, unitRegularPriceKop: m.unit_regular_kop ?? 0,
-        packPriceKop: m.unit_price_kop ?? 0, discountPercent: discountOf(m.unit_price_kop, m.unit_regular_kop),
+        unitPriceKop: m.unit_price_kop, unitRegularPriceKop: m.unit_regular_kop ?? m.unit_price_kop,
+        packPriceKop: m.unit_price_kop, discountPercent: discountOf(m.unit_price_kop, m.unit_regular_kop),
         isPromo: (m.unit_regular_kop ?? 0) > (m.unit_price_kop ?? 0), isLoyaltyPrice: false,
         inStock: m.in_stock === 1, categoryId: 0,
       } as CatalogProduct;
