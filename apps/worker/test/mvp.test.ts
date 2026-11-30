@@ -568,14 +568,14 @@ describe('AI recipes, plan and basket', () => {
       const staleDetail = await failedDetail.json() as { ingredients: { product: { productId: string; unitPriceKop: number | null; priceIsStale: boolean } | null; lineEstimateKop: number | null }[]; stalePriceCount: number };
       const chickenLine = staleDetail.ingredients.find((l) => l.product?.productId === '1001');
       expect(chickenLine?.product?.priceIsStale).toBe(true);
-      expect(chickenLine?.lineEstimateKop).toBe(18400); // keep last known estimate, but mark it stale
+      expect(chickenLine?.lineEstimateKop).toBe(23000); // 459.99 ₽/kg × 0.5 kg, keep last known stale estimate
       expect(staleDetail.stalePriceCount).toBe(1);
 
       expect((await owner(cookie, "/api/v1/recipes/" + recipe!.id + "/to-basket", 'POST')).status).toBe(200);
       const basket = await (await owner(cookie, '/api/v1/basket?refresh=0')).json() as { items: { productId: string; priceIsStale: boolean; lineEstimateKop: number | null }[]; stalePriceCount: number };
       const staleBasketChicken = basket.items.find((i) => i.productId === '1001');
       expect(staleBasketChicken?.priceIsStale).toBe(true);
-      expect(staleBasketChicken?.lineEstimateKop).toBe(18400);
+      expect(staleBasketChicken?.lineEstimateKop).toBe(23000);
       expect(basket.stalePriceCount).toBe(1);
 
       fetchMock.mockImplementation(originalFetch);
