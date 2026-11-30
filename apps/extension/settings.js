@@ -14,3 +14,10 @@ load().catch(()=>setStatus('Не удалось загрузить настро�
 el('export').addEventListener('click',()=>{const blob=new Blob([JSON.stringify(readForm(),null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='lenta-grocery-ai-developer-settings.json';link.click();URL.revokeObjectURL(url);});
 el('import').addEventListener('click',()=>el('import-file').click());
 el('import-file').addEventListener('change',async event=>{const file=event.target.files?.[0];if(!file)return;try{const parsed=JSON.parse(await file.text());writeForm(validateSettings(parsed));setStatus('Импортировано — нажмите «Сохранить»',true);}catch{setStatus('Не удалось прочитать JSON-файл',true);}finally{event.target.value='';}});
+
+const logView=el('diagnostic-log');
+function formatLogEntry(entry){const time=entry.timestamp||'время неизвестно';const code=entry.code||'UNKNOWN';const level=(entry.level||'info').toUpperCase();const message=entry.message||'';const details=entry.details?JSON.stringify(entry.details):'';return '['+time+'] '+level+' '+code+' — '+message+(details?'\\n'+details:'');}
+async function refreshDiagnostics(){try{const stored=await chrome.storage.local.get('lgaDiagnosticLog');const entries=Array.isArray(stored.lgaDiagnosticLog)?stored.lgaDiagnosticLog:[];el('log-summary').textContent=entries.length+' записей · последние 200';logView.textContent=entries.length?entries.slice().reverse().map(formatLogEntry).join('\\n\\n'):'Ошибок и событий пока нет.';}catch(error){el('log-summary').textContent='Не удалось прочитать журнал: '+(error?.message||String(error));logView.textContent='DIAGNOSTIC_LOG_READ_FAILED';}}
+el('refresh-log').addEventListener('click',()=>refreshDiagnostics());
+el('clear-log').addEventListener('click',async()=>{try{await chrome.storage.local.remove('lgaDiagnosticLog');await refreshDiagnostics();}catch(error){el('log-summary').textContent='Не удалось очистить журнал: '+(error?.message||String(error));}});
+void refreshDiagnostics();
