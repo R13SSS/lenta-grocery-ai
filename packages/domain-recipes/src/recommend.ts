@@ -49,7 +49,8 @@ export function recommendRecipes<T extends Recipe>(
     recipeById.set(recipe.id, recipe);
   }
 
-  const feedback = options.feedback ?? [];
+  // Stale feedback for removed recipes must not bias this catalog snapshot.
+  const feedback = (options.feedback ?? []).filter((item) => recipeById.has(item.recipeId));
   const feedbackRecipeIds = new Set<string>();
   for (const item of feedback) {
     if (!recipeById.has(item.recipeId)) continue;
