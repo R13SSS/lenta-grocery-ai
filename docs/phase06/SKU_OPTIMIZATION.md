@@ -1,6 +1,6 @@
 # Phase 06 — deterministic SKU selection
 
-Status: isolated foundation, not yet wired into recipe-detail or weekly-plan responses.
+Status: isolated foundation plus authenticated, bounded recipe-ingredient alternatives endpoint. Existing recipe matches and basket remain unchanged.
 
 ## Existing work reused
 
@@ -25,10 +25,10 @@ No new catalog, parser, database table, receipt parser, or ingredient canonicali
 
 ## Important boundaries
 
-- This module does **not** make network requests or write to D1.
-- It does **not** alter persisted recipe matches, recipe detail, weekly plan, basket or deployed app behavior.
+- The pure selection module does **not** make network requests or write to D1. The endpoint wrapper performs bounded catalog searches and persists the resulting product/price observations through existing catalog statements.
+- It does **not** alter persisted recipe matches or basket contents. The route is not yet surfaced in the UI.
 - It optimizes one ingredient at a time; it does not yet solve global shared-SKU shopping across the whole plan.
-- The result is a building block for an explicit alternatives/optimization preview endpoint. Before that endpoint is wired, callers must pass the candidate products and their price-observation metadata.
+- The result is an explicit alternatives preview route: `GET /api/v1/recipes/:id/optimize-products?start=0`. The route searches up to 3 ingredients per request and 6 products per ingredient, and returns a continuation cursor.
 - The Phase 03 bounded pack-combination optimizer remains on a separate branch. It was not copied into Phase 06 because its generic pack model does not express the current Worker distinction between weighed goods priced per kilogram and packaged products bought by whole packs. Reconciliation is still required; do not silently substitute one model for the other.
 
 ## Test-only data
@@ -43,3 +43,13 @@ The regression tests use synthetic product records to cover:
 - invalid and future timestamps.
 
 These fixtures are not real store inventory.
+
+## Endpoint behavior
+
+- Authenticated recipe ownership is checked before catalog calls.
+- Uses the selected store and existing Lenta Integration API channel.
+- Caches product metadata and live price observations with the established catalog persistence helper.
+- Failed ingredient searches are isolated; the other ingredients in the page can still return options.
+- Cursor pages contain at most 3 eligible ingredient searches; candidates are capped at 6 per search.
+- Selection cost is an estimate based on a just-observed catalog price; receipt data remains the source of actual paid price.
+- Route tests cover authentication, ownership, cursor validation, search limits, matcher reuse, failure isolation and cache persistence.
