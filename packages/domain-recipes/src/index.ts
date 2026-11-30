@@ -114,3 +114,6 @@ export type { MealPlanDraft, PlannedRecipe, BasketDraft, BasketIngredientEntry, 
 
 export { recommendMealPlan } from './plan.js';
 export type { MealPlanRecommendation } from './plan.js';
+
+export { parseLeadingQuantity } from './quantity.js';
+export type { ParsedQuantity, QuantityUnit } from './quantity.js';
