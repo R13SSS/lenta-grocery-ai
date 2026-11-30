@@ -1,7 +1,8 @@
 import type { CanonicalIngredient } from './ingredients.js';
 import { validateProductCatalog, type GroceryProduct } from './catalog.js';
 import { matchProductsToBasket, matchesAfterPantry, type ProductMatch } from './product-matching.js';
-import { planPacks, type PackPlan } from './pack-planner.js';
+import { planPackCombination, type PackOptimizationDiagnostics } from './pack-combination-optimizer.js';
+import type { PackPlan } from './pack-planner.js';
 import type { BasketQuantityGroup } from './basket-summary.js';
 import type { PantryAdjustment } from './pantry.js';
 
@@ -17,6 +18,9 @@ export interface CatalogPipelineOptions {
   usePantry?: boolean;
   pantry?: readonly PantryAdjustment[];
   maxCandidatesPerIngredient?: number;
+  optimizerMaxNodes?: number;
+  optimizerMaxExtraPacks?: number;
+  priceMaxAgeDays?: number;
 }
 export interface CatalogPipelineResult {
   sourceId: string;
@@ -25,21 +29,22 @@ export interface CatalogPipelineResult {
   ageDays?: number;
   validation: ReturnType<typeof validateProductCatalog>;
   matches: readonly ProductMatch[];
-  plans: readonly PackPlan[];
+  plans: readonly (PackPlan & { diagnostics: PackOptimizationDiagnostics })[];
   estimatedTotalKopecks?: number;
   pricedLineCount: number;
   warnings: readonly string[];
 }
 const DAY_MS=86_400_000;
 
-/** Runs the full deterministic catalog -> candidates -> pack planning pipeline. No network or price inference. */
+/** Runs the full deterministic catalog -> candidates -> pack optimization pipeline. No network or price inference. */
 export function runCatalogPipeline(
   groups: readonly BasketQuantityGroup[],
   snapshot: CatalogSnapshot,
   ingredients: readonly CanonicalIngredient[],
   options: CatalogPipelineOptions = {},
 ): CatalogPipelineResult {
-  const nowMs=Date.parse(options.now ?? new Date().toISOString());
+  const nowIso = options.now ?? new Date().toISOString();
+  const nowMs=Date.parse(nowIso);
   const fetchedMs=Date.parse(snapshot.fetchedAt);
   const maxAge=options.maxAgeDays ?? 14;
   if (!Number.isFinite(nowMs) || !Number.isFinite(fetchedMs) || !Number.isFinite(maxAge) || maxAge < 0) {
@@ -57,11 +62,12 @@ export function runCatalogPipeline(
   const matches=options.usePantry&&options.pantry
     ? matchesAfterPantry(groups,options.pantry,products)
     : matchProductsToBasket(groups,products);
-  const plans=matches.map(m=>planPacks(m,options.maxCandidatesPerIngredient??3));
+  const plans=matches.map(m=>planPackCombination(m,{maxCandidates:options.maxCandidatesPerIngredient,maxNodes:options.optimizerMaxNodes,maxExtraPacks:options.optimizerMaxExtraPacks,maxPriceAgeDays:options.priceMaxAgeDays,now:nowIso}));
   const priced=plans.filter(p=>p.totalKopecks!==undefined);
   const total=priced.reduce((sum,p)=>sum+(p.totalKopecks??0),0);
-  if(plans.some(p=>p.status==='price-missing')) warnings.push('Часть товаров не имеет проверенной цены');
+  if(plans.some(p=>p.status==='price-missing')) warnings.push('Часть товаров не имеет свежей подтверждённой цены');
   if(plans.some(p=>p.status==='no-candidate')) warnings.push('Часть ингредиентов не сопоставлена с товарами каталога');
+  if(plans.some(p=>p.diagnostics.searchTruncated)) warnings.push('Оптимизация некоторых ингредиентов остановлена лимитом вычислений');
   return {
     sourceId:snapshot.sourceId,fetchedAt:snapshot.fetchedAt,freshness,ageDays,validation,matches,plans,
     ...(freshness==='fresh'&&priced.length===plans.length&&plans.length>0?{estimatedTotalKopecks:total}:{}),

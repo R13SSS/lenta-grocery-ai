@@ -14,3 +14,16 @@ it('suppresses cost estimate for stale snapshot',()=>{const r=runCatalogPipeline
 it('fails closed on invalid timestamp',()=>{const r=runCatalogPipeline(groups,{products,fetchedAt:'bad',sourceId:'fixture'},ingredients);expect(r.freshness).toBe('invalid-timestamp');expect(r.plans).toHaveLength(0);});
 it('filters products from other store',()=>{const r=runCatalogPipeline(groups,{products:[{...products[0]!,storeId:'other'}],fetchedAt:'2026-11-30T12:00:00Z',sourceId:'fixture',storeId:'s1'},ingredients,{now:'2026-11-30T12:00:00Z'});expect(r.matches[0]?.status).toBe('no-products');});
 });
+it('uses multi-SKU optimizer and reports combined cost only for verified prices',()=>{
+ const mixed=[{...products[0]!,id:'t1',packAmount:400,priceKopecks:5000,verifiedAt:'2026-11-30T12:00:00Z'},{...products[1]!,id:'t2',packAmount:600,packUnit:'g',priceKopecks:9000,verifiedAt:'2026-11-30T12:00:00Z'}];
+ const r=runCatalogPipeline([{...groups[0]!,total:1000}],{products:mixed,fetchedAt:'2026-11-30T12:00:00Z',sourceId:'synthetic-fixture',storeId:'s1'},ingredients,{now:'2026-11-30T12:00:00Z'});
+ expect(r.plans[0]?.lines).toHaveLength(2);
+ expect(r.plans[0]?.totalKopecks).toBe(14000);
+ expect(r.estimatedTotalKopecks).toBe(14000);
+});
+it('does not expose total when any candidate prices are unverified',()=>{
+ const unverified=products.map(p=>({...p,verifiedAt:undefined}));
+ const r=runCatalogPipeline(groups,{products:unverified,fetchedAt:'2026-11-30T12:00:00Z',sourceId:'synthetic-fixture',storeId:'s1'},ingredients,{now:'2026-11-30T12:00:00Z'});
+ expect(r.plans[0]?.totalKopecks).toBeUndefined();
+ expect(r.estimatedTotalKopecks).toBeUndefined();
+});

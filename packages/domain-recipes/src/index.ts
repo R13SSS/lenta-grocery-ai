@@ -200,3 +200,5 @@ export { planPacks } from './pack-planner.js';
 export type { PlannedPackLine, PackPlan } from './pack-planner.js';
 export { runCatalogPipeline } from './catalog-pipeline.js';
 export type { CatalogSnapshot, CatalogPipelineOptions, CatalogPipelineResult } from './catalog-pipeline.js';
+export { planPackCombination } from './pack-combination-optimizer.js';
+export type { MultiPackOptions, PackOptimizationDiagnostics } from './pack-combination-optimizer.js';
