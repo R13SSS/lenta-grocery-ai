@@ -54,6 +54,6 @@ describe('recipe preference engine', () => {
   });
   it('rejects invalid time constraints and feedback actions', () => {
     expect(() => scoreRecipe(recipes[0]!, { maxPrepMinutes: Number.NaN })).toThrow(RecipeDomainError);
-    expect(() => learnPreferences([{ recipeId: 'x', action: 'unknown' as RecipeFeedback['action'], tags: [] }])).toThrow(RecipeDomainError);
+    expect(() => learnPreferences([{ recipeId: 'x', action: 'unknown' as NonNullable<RecipeFeedback['action']>, tags: [] }])).toThrow(RecipeDomainError);
   });
 });
