@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const BASE = 'https://lga.example';
 const PASSWORD = 'test-owner-password-0123456789';
-const CDN = 'https://cdn.api.lenta.com/resample/webp';
 
 function rawItem(id: number, name: string, price: number, grams: number) {
   return {
