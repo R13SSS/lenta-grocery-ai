@@ -16,7 +16,7 @@ export function scaleIngredientLine(line: string, baseServings: number, targetSe
   if (parsed.status !== 'parsed' || parsed.amount === undefined) {
     return { originalText: line, scaledText: line, status: 'unchanged', reason: parsed.reason === 'range' || parsed.reason === 'unsupported-unit' ? 'range-or-unsupported-measure' : 'unparsed-quantity' };
   }
-  const rounded = Math.round(parsed.amount * targetServings / baseServings * 1000) / 1000;
+  const rounded = parsed.amount * targetServings / baseServings;
   const formatted = String(rounded).replace('.', ',');
   // Rebuild using canonical unit abbreviations while preserving the ingredient phrase.
   const unitLabels: Record<string, string> = { g: 'г', kg: 'кг', ml: 'мл', l: 'л', piece: 'шт.', tbsp: 'ст. л.', tsp: 'ч. л.', cup: 'стак.' };
