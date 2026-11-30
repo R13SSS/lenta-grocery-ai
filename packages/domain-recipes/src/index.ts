@@ -111,3 +111,6 @@ export type { IngredientLineMapping, MappedIngredientLine, RecipeMappingResult, 
 
 export { buildBasketDraft } from './basket.js';
 export type { MealPlanDraft, PlannedRecipe, BasketDraft, BasketIngredientEntry, BasketUnresolvedEntry } from './basket.js';
+
+export { recommendMealPlan } from './plan.js';
+export type { MealPlanRecommendation } from './plan.js';
