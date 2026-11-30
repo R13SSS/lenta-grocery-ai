@@ -1,76 +1,97 @@
-# Developer configuration & integration console
+# Configuration & integration contract
 
-**Status:** future architecture target; the Phase 03 extension is a private demonstration prototype.
-**Purpose:** provide a comprehensive, developer-only configuration surface for us during the demo and for Lenta's product/engineering team after a commercial handoff. This is not a consumer-facing settings screen.
+**Status:** architecture target for the private demonstration and commercial handoff.
+**Purpose:** make the demo settings a proof that Lenta's product/engineering team can later configure and connect the capability through its own existing infrastructure—not inherit a separate settings website.
 
-## Principle
+## Product boundary
 
-The extension is a demonstration shell and is not intended for public release. The settings page is for project developers only. We do not need to design consumer access roles, user permissions, authentication, or protection against shoppers changing developer settings in this prototype.
+The browser extension is a temporary demonstration shell. It overlays the real Lenta website so the buyer can see how the product experience might feel. It is not a standalone consumer product and is not intended for public release.
 
-The developer console should be broad and practical: any existing system behavior that can be safely changed by configuration should be adjustable here, without editing source code. New functionality or adapters that do not yet exist still require implementation.
+The developer settings page exists only during development/demo to expose system knobs and connections. After acquisition/integration, these settings should be represented in Lenta's own configuration, internal tooling, feature flags, service wiring, or existing developer workflows. **Do not design or build a permanent separate settings mini-site as part of the product architecture.**
 
-## Configuration areas
+The integrated module must not depend on the extension settings page, extension runtime, or a separately hosted admin UI.
 
-| Area | Editable controls (examples) |
+## Design principle: configurable wiring, not a settings-site dependency
+
+Separate the product into three independent concerns:
+
+1. **Domain core:** recipe normalization, preference learning, ranking, meal planning, ingredient mapping, basket, quantity handling and cost logic.
+2. **Integration contracts/adapters:** connections to AI providers, recipe data, catalog, pricing, receipt/purchase history, pantry, Lenta product/cart/account context. These should be replaceable behind stable interfaces.
+3. **Presentation host:** today the browser extension overlay; after handoff, Lenta's native site/app components.
+
+The core should accept validated configuration and normalized data through explicit interfaces. It must not import extension APIs, depend on the Lenta DOM, or hardcode provider-specific request/response structures.
+
+## What should be adjustable without editing product logic
+
+Expose all configuration for capabilities that are already implemented and supported by an adapter. New functionality or a new connector still requires code, but once implemented it should be selectable/configurable.
+
+| Area | Configurable examples |
 |---|---|
-| AI providers & models | Provider, model ID, endpoint (when supported), model capabilities, temperature/top-p, output format, context/output limits, timeouts, retries |
-| AI routing | Assign model/provider per task (recipe generation, ingredient normalization/mapping, preference analysis, explanation), primary and fallback chains |
-| Recipe engine | Diversity, feedback influence and weights, scoring coefficients, eligibility rules, portion/meal planning defaults |
-| Data connectors | Select/enable adapters for recipe sources, catalog, prices, receipt ingestion, purchase history, pantry/inventory |
-| Lenta integration | Adapter/version, store context, price/assortment freshness rules, connection parameters |
-| Product behavior | Feature toggles, defaults, display behavior, demo-mode switches, supported user preference ranges |
-| Storage & cache | Cache duration, stale-data handling, retention, deduplication and refresh behavior |
-| Diagnostics | Logging level, sampling, health checks, diagnostics switches, error thresholds |
-| Experiments | Experimental algorithms, A/B configuration, rollout controls, comparison metrics |
-| Runtime | Environment and adapter version, request budgets, maintenance/test mode |
+| AI providers & models | Provider/model ID, supported endpoint, capability flags, generation parameters, output format, limits, timeout and retry |
+| AI task routing | Provider/model per task (recipe drafting, ingredient normalization/mapping, preference analysis, explanation), fallback order |
+| Recipe engine | Diversity, feedback influence and weights, scoring coefficients, eligibility thresholds, repeat policy, plan defaults |
+| Data connectors | Select/enable adapters for recipes, catalog, prices, receipts, purchase history, pantry/inventory |
+| Lenta integration | Adapter version, store context, price/assortment freshness, normalized page/cart/product context and supported connection parameters |
+| Product behavior | Feature flags, demo switches, display behavior, default servings/slots and preference bounds |
+| Storage & cache | Cache TTL, stale-data rules, refresh/dedupe, retention |
+| Diagnostics | Logging level, diagnostics switches, health checks, bounded error details |
+| Experiments | Algorithm variants, comparison configuration, evaluation metrics |
+| Runtime | Environment, adapter versions, request budgets, offline/demo mode |
 
-## AI providers and connector model
+These are connection points and configuration values, not mandatory screens. Lenta's team should be able to put them wherever its existing internal architecture expects them.
 
-Keep providers and data sources behind replaceable adapters. The domain logic should not depend on provider-specific SDKs, request formats, credentials, or connector response structures.
+## Adapter contracts
 
-- **AI adapter:** common request/response contract and declared capabilities (structured output, streaming, tools, context limits).
-- **Task router:** choose a configured provider/model for a specific task and apply fallback rules.
-- **Data connector adapter:** normalized records with provenance, freshness, and health/status.
-- **Configuration schema:** versioned and validated, grouped by domain; preserve a known-good config for easy restoration.
-- **Connection test:** bounded, safe test request without exposing private purchase/account data or logging credentials.
+Keep integrations behind small contracts:
 
-Changing an AI model or data connector should be a configuration action when a compatible adapter is already implemented. If a new provider/source needs a new adapter, that is code work; once implemented, it should appear as a selectable connection.
+- **AI provider adapter:** normalized request/response, declared capabilities (structured output, streaming, tools, context limits).
+- **Task router:** maps a task to a configured provider/model and optional fallback.
+- **Data-source adapter:** normalized recipe/product/price/receipt records, provenance, freshness and health.
+- **Lenta host adapter:** optional safe context such as page type, product ID, product links, basket context. Prefer stable internal APIs over scraping when integrated.
+- **Configuration schema:** versioned, validated, grouped configuration snapshot. Preserve a known-good config where the host platform supports it.
+- **Connection test:** bounded and non-sensitive. Never expose credentials in client-side code or logs.
 
-## Developer console sections (target)
+A connector/provider that already has an adapter should be selectable via configuration. A new connector or new capability needs an implementation first.
 
-1. **Overview:** current configuration, connected providers/sources, statuses, warnings.
-2. **AI & models:** providers, model selection, task routing, limits, fallback order, test connection.
-3. **Connections:** recipe, catalog, price, receipt, purchase-history, and pantry sources; settings, status, freshness.
-4. **Recipe engine:** algorithm coefficients and learning behavior.
-5. **Product:** features, demo switches, defaults and presentation behavior.
-6. **Data & operations:** cache, refresh, request limits, diagnostics.
-7. **Experiments:** experimental algorithms and evaluation parameters.
-8. **Configuration lifecycle:** validate → preview changes → apply → monitor → revert.
+## Demonstration settings page
+
+The extension's private settings page is a **temporary demo control surface**. It should make the breadth of configurable behavior tangible: knobs, switches, provider/source selection, connection state and diagnostics where those can be safely mocked or locally represented.
+
+The page should not be treated as the integration architecture or as a deliverable Lenta must keep. It should demonstrate that each control maps to a configuration contract or connection rather than being an isolated UI-only value.
+
+Avoid implying a connector is live when it is only a placeholder, and never enter real secrets into extension storage or source code.
+
+## Handoff/integration
+
+The future integration should be straightforward for Lenta's developers:
+
+- Keep the recipe core independent and reusable.
+- Provide stable, documented interfaces and typed configuration.
+- Identify each dependency by adapter contract, not extension-specific wiring.
+- Provide configuration defaults, schema, examples and migration notes.
+- Make the host website own its native presentation, feature flags and internal connection settings.
+- Replace extension-only page detection and storage with Lenta's native APIs/components.
+- Remove the demo settings page and extension shell; retain the configuration contract and core functionality.
 
 ## Configuration lifecycle
 
-- Validate values and compatibility before applying.
-- Preview a summary of changes before committing.
-- Apply the whole configuration atomically rather than partially.
-- Preserve a last-known-good version and provide rollback.
-- Keep an understandable change history for developers.
-- Configuration should be exportable/importable for repeatable demo setups.
+Where Lenta's platform supports it, configuration should be validated before activation, applied as an atomic snapshot, observable, and reversible to a known-good version. Export/import can be useful for the demo and engineering workflows, but it is not a required product UI.
 
 ## Configurable vs code
 
-**Configurable:** existing AI provider/model adapters, task routing, connection selection, coefficients, feature switches, limits, retries, cache behavior, experiment parameters and defaults.
+**Configurable:** supported provider/model adapters, task routing, connection selection, scoring coefficients, feature switches, limits, retries, cache behavior, experiment parameters and defaults.
 
-**Code change:** new connector/provider adapter, new data model, new algorithm behavior not covered by configuration, or new integration capability.
+**Code change:** new provider/connector adapter, new data model, new algorithm behavior not covered by configuration, or new host integration capability.
 
-**Credentials:** for a real commercial deployment, provider secrets and user account credentials must be stored outside client-side extension code. The current demo should not require real secrets and must not expose them in the browser.
+**Credentials:** for a real deployment, provider secrets and account credentials must be stored server-side or in Lenta's approved secret-management system, never in extension/browser client code.
 
-## Prototype transition
+## Current prototype boundary
 
-The developer settings page in the private extension is an early prototype. Its current implemented controls are limited to algorithm settings (diversity, learning influence, feedback weights). The larger configuration surface described here is the target architecture—not a claim that those controls are already implemented.
+The extension's current developer settings page implements only algorithm controls (diversity, learning influence and feedback weights), local save/reset, and JSON import/export. Broader controls are an architectural target, not a claim that providers, connectors, or integration controls are already implemented.
 
 ## Example configuration contract
 
-This sketch demonstrates the intended grouped configuration. It does not imply these providers or connectors already exist.
+This sketch demonstrates the intended dependency/configuration shape only. It does not imply these providers or connectors already exist.
 
 ```json
 {
