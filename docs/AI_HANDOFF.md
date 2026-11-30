@@ -95,6 +95,14 @@ File: `packages/domain-recipes/src/compatibility.ts`, tests: `packages/domain-re
 - Results include status, explainable reasons, missing equipment, and soft penalty.
 - Tests expanded for invalid runtime metadata, soft dislike penalties, intolerance policy, and vegetarian/pescatarian egg/dairy handling. **CI not yet rechecked after these commits.**
 
+### Added reviewed diet-classification metadata contract
+File: `packages/domain-recipes/src/ingredients.ts`.
+- Canonical ingredients may carry optional `dietClass` (`animal`, `fish`, `dairy`, `egg`, `plant`, `unknown`), `dietClassReviewed`, and `dietClassEvidence`.
+- Missing classes default to `unknown` (conservative, review-needed).
+- Non-unknown classes require an explicit review marker and evidence note; validation occurs in both alias-index building and the compatibility-class map helper.
+- `ingredientClassesForCompatibility()` produces an ID→class map for recipe compatibility. No broad ingredient data has been populated yet—this is only the reviewed schema/helper.
+- Tests verify safe unknown defaults, evidence requirements, and rejection of invalid runtime values.
+
 ### Next task (start here)
 **Recipe compatibility/feasibility integration and review**:
 1. Define explicit recipe metadata needed for compatibility: ingredient IDs/categories, diet compatibility tags or verified classifications, required equipment, and optional alternate method/equipment. Avoid guessing ingredient classifications.
@@ -130,4 +138,5 @@ File: `packages/domain-recipes/src/compatibility.ts`, tests: `packages/domain-re
 - Confirmed PR #5 open/draft and CI state was in progress/pending at check time.
 - Added this handoff document to reduce reliance on chat memory and linked it from `PROJECT_STATUS.md`.
 - Implemented compatibility evaluator: diet classes, hard constraints, configurable intolerance policy, soft dislike penalty, equipment alternatives.
+- Added reviewed diet-class metadata fields and helper for canonical ingredients; missing classifications default to unknown and require review.
 - Added expanded compatibility tests. CI for the new commit still needs a fresh check.
