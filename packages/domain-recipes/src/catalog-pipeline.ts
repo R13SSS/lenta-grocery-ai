@@ -72,7 +72,8 @@ export function runCatalogPipeline(
   const matches=options.usePantry&&options.pantry
     ? matchesAfterPantry(groups,options.pantry,products)
     : matchProductsToBasket(groups,products);
-  const plans=matches.map(m=>planPackCombination(m,{maxCandidates:options.maxCandidatesPerIngredient,maxNodes:options.optimizerMaxNodes,maxExtraPacks:options.optimizerMaxExtraPacks,maxPriceAgeDays:options.priceMaxAgeDays,now:nowIso}));
+  const optimizerOptions = { now: nowIso, ...(options.maxCandidatesPerIngredient !== undefined ? { maxCandidates: options.maxCandidatesPerIngredient } : {}), ...(options.optimizerMaxNodes !== undefined ? { maxNodes: options.optimizerMaxNodes } : {}), ...(options.optimizerMaxExtraPacks !== undefined ? { maxExtraPacks: options.optimizerMaxExtraPacks } : {}), ...(options.priceMaxAgeDays !== undefined ? { maxPriceAgeDays: options.priceMaxAgeDays } : {}) };
+  const plans=matches.map(m=>planPackCombination(m,optimizerOptions));
   const priced=plans.filter(p=>p.totalKopecks!==undefined);
   const total=priced.reduce((sum,p)=>sum+(p.totalKopecks??0),0);
   if(plans.some(p=>p.status==='price-missing')) warnings.push('Часть товаров не имеет свежей подтверждённой цены');

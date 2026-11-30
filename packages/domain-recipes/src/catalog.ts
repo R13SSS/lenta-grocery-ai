@@ -28,7 +28,7 @@ export function validateProductCatalog(products: readonly GroceryProduct[], ingr
   const accepted: GroceryProduct[] = [];
   const rejected: { productId?: string; reason: string }[] = [];
   for (const p of products) {
-    const reject = (reason: string) => rejected.push({ productId: p.id || undefined, reason });
+    const reject = (reason: string) => rejected.push({ ...(p.id ? { productId: p.id } : {}), reason });
     if (!p.id?.trim() || seen.has(p.id)) { reject('missing-or-duplicate-product-id'); continue; }
     seen.add(p.id);
     if (!p.name?.trim()) { reject('missing-product-name'); continue; }
