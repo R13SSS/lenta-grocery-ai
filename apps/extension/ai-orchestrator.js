@@ -167,6 +167,12 @@
       }
     },
 
+    async getConversation(conversationId = 'default') {
+      const id = cleanText(conversationId, 100) || 'default';
+      const conversations = await readConversations();
+      return Array.isArray(conversations[id]) ? conversations[id].slice(-MAX_MESSAGES) : [];
+    },
+
     async clearConversation(conversationId = 'default') {
       const id = cleanText(conversationId, 100) || 'default';
       const conversations = await readConversations();
