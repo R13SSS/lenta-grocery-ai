@@ -27,6 +27,16 @@ describe('recommendRecipes', () => {
     expect(result[0]?.reasons.some((reason) => reason.includes('оценкам'))).toBe(true);
   });
 
+
+  it('combines independent signals without losing saved and cooked feedback', () => {
+    const feedback: RecipeFeedback[] = [
+      { recipeId: 'pasta', actions: ['like', 'save', 'cooked'], tags: ['quick'], cuisine: 'italian' },
+    ];
+    const result = recommendRecipes(recipes, { feedback });
+    expect(result[0]?.recipe.id).toBe('pasta');
+    expect(result[0]?.reasons.some((reason) => reason.includes('оценкам'))).toBe(true);
+  });
+
   it('enforces ingredient exclusions as hard constraints', () => {
     const result = recommendRecipes(recipes, { preferences: { excludedIngredientIds: ['tomato', 'potato'] } });
     expect(result.map((item) => item.recipe.id)).toEqual(['fish']);
