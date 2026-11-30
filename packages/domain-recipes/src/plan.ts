@@ -5,15 +5,13 @@ export interface MealPlanRecommendation {
   recipes: readonly RecipeScore[];
   explanation: readonly string[];
 }
-/**
- * Selects a deterministic multi-meal set using personal recipe score plus a bounded
- * diversity bonus. Diversity is a bounded bonus that may alter selection order.
- */
+/** Deterministic plan selection using preference scores plus bounded variety bonus. */
 export function recommendMealPlan(
   candidates: readonly Recipe[],
   slots: number,
   preferences: RecipePreferences = {},
   learned?: LearnedPreferences,
+  config: RecipeAlgorithmConfig = {},
 ): MealPlanRecommendation {
   if (!Number.isInteger(slots) || slots < 0) throw new Error('slots must be a non-negative integer');
   const ranked = rankRecipes(candidates, preferences, learned, config);
@@ -22,6 +20,9 @@ export function recommendMealPlan(
   const selectedIds = new Set<string>();
   const cuisines = new Set<string>();
   const tags = new Set<string>();
+  const strength = typeof config.diversityStrength === 'number' &&
+    Number.isFinite(config.diversityStrength) && config.diversityStrength >= 0 &&
+    config.diversityStrength <= 10 ? config.diversityStrength / 5 : 1;
   while (selected.length < slots) {
     let best: Recipe | undefined;
     let bestScore = -Infinity;
@@ -29,12 +30,13 @@ export function recommendMealPlan(
       if (selectedIds.has(recipe.id)) continue;
       const base = scoreById.get(recipe.id)?.score;
       if (base === undefined) continue;
-      const diversityStrength = typeof config.diversityStrength === 'number' && Number.isFinite(config.diversityStrength) && config.diversityStrength >= 0 && config.diversityStrength <= 10 ? config.diversityStrength / 5 : 1;\n      const cuisineBonus = recipe.cuisine && !cuisines.has(recipe.cuisine) ? 4 * diversityStrength : 0;
+      const cuisineBonus = recipe.cuisine && !cuisines.has(recipe.cuisine) ? 4 * strength : 0;
       const newTagCount = recipe.tags.filter((tag) => !tags.has(tag)).length;
-      const diversityBonus = Math.min(6, newTagCount * 2) * diversityStrength;
+      const diversityBonus = Math.min(6, newTagCount * 2) * strength;
       const effective = base + cuisineBonus + diversityBonus;
       if (effective > bestScore || (effective === bestScore && recipe.id.localeCompare(best?.id ?? '') < 0)) {
-        best = recipe; bestScore = effective;
+        best = recipe;
+        bestScore = effective;
       }
     }
     if (!best) break;
