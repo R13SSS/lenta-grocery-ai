@@ -10,7 +10,7 @@
 - **Shared ingredients:** demands with the same normalized recipe search query and compatible units are summed across planned recipes before optimizing.
 - **Mixed packages:** bounded search combines candidate pack sizes. With fresh prices it ranks by total cost, then pack count, leftover, relevance and stable IDs.
 - **Waste awareness:** preview returns required/bought/excess amounts and warnings where package purchases leave excess. Repeated same-key demand is aggregated first to reduce waste. Distinct search keys are not merged automatically to avoid conflating varieties or ingredients.
-- **Price integrity:** optimizer uses only resolved SKU candidates and existing observations. It does not initiate catalog search or create price observations. Stale, future or invalid timestamps are not trusted for cost comparisons; no cost is fabricated.
+- **Price integrity:** optimizer uses only resolved SKU candidates and existing observations. It does not initiate catalog search or create price observations. Stale, future or invalid timestamps are not trusted for cost comparisons; no cost is fabricated. A candidate with a missing, invalid or negative catalog unit price is excluded instead of being assigned a synthetic `0` price. If regular price is missing, savings are not inferred.
 - **Limits:** capped candidate count, extra packs and search nodes.
 
 ## Integration
