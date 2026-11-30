@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hardExcludedIngredientsForMeal, participantsForMeal, validateHouseholdProfile } from '../src/household-profile.js';
+import { constraintsForMeal, hardExcludedIngredientsForMeal, participantsForMeal, validateHouseholdProfile } from '../src/household-profile.js';
 import type { HouseholdFoodProfile } from '../src/household-profile.js';
 
 const sample: HouseholdFoodProfile = {
@@ -25,6 +25,13 @@ describe('household food profile', () => {
   });
   it('only treats allergy and temporary-avoid constraints as hard exclusions', () => {
     expect(hardExcludedIngredientsForMeal(sample, 'dinner')).toEqual(['peanut']);
+  });
+  it('keeps allergies, intolerance, and dislikes separate per meal', () => {
+    const constraints = constraintsForMeal(sample, 'dinner');
+    expect(constraints.allergyIngredientIds).toEqual(['peanut']);
+    expect(constraints.dislikedIngredientIds).toEqual(['fish']);
+    expect(constraints.intoleranceIngredientIds).toEqual([]);
+    expect(constraints.diets).toEqual(['omnivore']);
   });
   it('validates participant references and serving count', () => {
     expect(validateHouseholdProfile(sample).valid).toBe(true);
