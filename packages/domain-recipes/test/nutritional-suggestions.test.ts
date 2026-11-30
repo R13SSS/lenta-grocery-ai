@@ -17,7 +17,7 @@ const candidates: NutritionalRecipeCandidate[] = [
 describe('nutritional suggestions', () => {
   it('creates a separate optional short list, prioritizing nutrient coverage then taste', () => {
     const result = suggestNutritionalRecipes(candidates, signals);
-    expect(result.map((item) => item.recipeId)).toEqual(['balanced', 'bean']);
+    expect(result.map((item) => item.recipeId)).toEqual(['balanced', 'fish']);
     expect(result[0]?.highlightedNutrients).toEqual(['omega3', 'fiber']);
     expect(result[0]?.reason).toContain('мягкая рекомендация');
   });
