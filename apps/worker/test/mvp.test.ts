@@ -757,7 +757,10 @@ describe('AI recipes, plan and basket', () => {
     expect(sour.lineSavingsKop).toBe(3000);
     expect(d).toMatchObject({ savingsKop: 3000, ownBrandCount: 1, promoCount: 1 });
 
+    const observationsBefore = await env.DB.prepare("SELECT COUNT(*) AS n FROM price_observations WHERE product_id IN ('3001', '3002', '3003')").first<{ n: number }>();
     const alt = (await (await owner(cookie, `/api/v1/recipes/${id}/ingredients/${sour.idx}/alternatives`)).json()) as { options: { productId: string; lineEstimateKop: number; isCurrent: boolean }[]; optimizationDiagnostics: { inputCount: number; eligibleCount: number; pricedFreshCount: number; priceMode: 'verified' | 'unverified' } };
+    const observationsAfter = await env.DB.prepare("SELECT COUNT(*) AS n FROM price_observations WHERE product_id IN ('3001', '3002', '3003')").first<{ n: number }>();
+    expect(observationsAfter?.n).toBe(observationsBefore?.n); // previews must not inflate price history
     expect(alt.options.map((o) => o.productId)).toEqual(['3003', '3002', '3001']); // cheapest fresh-price estimate first
     expect(alt.optimizationDiagnostics).toMatchObject({ inputCount: 3, eligibleCount: 3, pricedFreshCount: 3, priceMode: 'verified' });
     expect(alt.options.find((o) => o.isCurrent)?.productId).toBe('3002');
