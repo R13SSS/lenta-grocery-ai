@@ -144,15 +144,15 @@
 
     async runBackground({ input, localTask, context = {}, provider, validateProposal } = {}) {
       const mode = await api.getMode();
-      if (mode !== 'background') {
-        return { status: 'MODE_DISABLED', mode, localResult: await localTask?.(input), ai: null };
-      }
       if (typeof localTask !== 'function') {
         const error = new TypeError('Background AI requires a deterministic local task');
         await diagnostics()?.error('LOCAL_ENGINE_MISSING', 'Фоновая AI-задача не запущена: отсутствует локальный алгоритм', error);
         throw error;
       }
       const localResult = await localTask(input);
+      if (mode !== 'background') {
+        return { status: 'MODE_DISABLED', mode, localResult, ai: null };
+      }
       const call = await providerCall('background_analysis', { input, localResult, context }, provider);
       if (!call.configured || call.error) {
         return { status: call.configured ? 'AI_UNAVAILABLE' : 'AI_NOT_CONFIGURED', mode, localResult, ai: null, validatedHints: [] };
