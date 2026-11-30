@@ -279,11 +279,11 @@ async function refreshRecipeProductPrices(c: AppContext, userId: number, recipeI
   const detailSql = `SELECT DISTINCT rp.product_id FROM recipe_products rp JOIN recipes r ON r.id = rp.recipe_id
     WHERE r.user_id = ?1 AND r.id = ?2 AND rp.resolved_store_id = ?3 AND rp.product_id IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM price_observations o WHERE o.product_id = rp.product_id AND o.store_id = ?3 AND o.observed_at >= ?4)
-    ORDER BY rp.product_id LIMIT ?5\`;
+    ORDER BY rp.product_id LIMIT ?5`;
   const planSql = `SELECT DISTINCT rp.product_id FROM recipe_products rp JOIN recipes r ON r.id = rp.recipe_id
     WHERE r.user_id = ?1 AND r.in_plan = 1 AND rp.resolved_store_id = ?2 AND rp.product_id IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM price_observations o WHERE o.product_id = rp.product_id AND o.store_id = ?2 AND o.observed_at >= ?3)
-    ORDER BY rp.product_id LIMIT ?4\`;
+    ORDER BY rp.product_id LIMIT ?4`;
   const rows = recipeId === undefined
     ? (await db.prepare(planSql).bind(userId, storeId, staleBefore, MAX_RECIPE_PRICE_REFRESH).all<{ product_id: string }>()).results
     : (await db.prepare(detailSql).bind(userId, recipeId, storeId, staleBefore, MAX_RECIPE_PRICE_REFRESH).all<{ product_id: string }>()).results;
