@@ -1,31 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULTS, validateSettings, toAlgorithmConfig } from '../settings-core.js';
-
-describe('extension settings model', () => {
-  it('returns the canonical defaults for empty or malformed input', () => {
-    expect(validateSettings(null)).toEqual(DEFAULTS);
-    expect(validateSettings('wrong-shape')).toEqual(DEFAULTS);
-  });
-  it('clamps out-of-range values and truncates decimals', () => {
-    const settings = validateSettings({ servings: 30, mealSlots: 0, variety: 4.8, stalePriceDays: -10 });
-    expect(settings).toMatchObject({ servings: 12, mealSlots: 1, variety: 4, stalePriceDays: 1 });
-  });
-  it('rejects non-finite numeric input by restoring defaults', () => {
-    const settings = validateSettings({ servings: 'NaN', maxPrepMinutes: Infinity, feedbackWeights: { like: 'bad' } });
-    expect(settings.servings).toBe(DEFAULTS.servings);
-    expect(settings.maxPrepMinutes).toBe(DEFAULTS.maxPrepMinutes);
-    expect(settings.feedbackWeights.like).toBe(DEFAULTS.feedbackWeights.like);
-  });
-  it('maps validated settings into the recipe algorithm config', () => {
-    expect(toAlgorithmConfig({ variety: 9, learningInfluence: 0, feedbackWeights: { like: 8 } })).toEqual({
-      feedbackWeights: { like: 8, dislike: 3, save: 2, cooked: 3, skip: 1 },
-      learningInfluence: 0, diversityStrength: 9
-    });
-  });
-  it('ignores unknown keys and validates booleans', () => {
-    const settings = validateSettings({ extra: 'unexpected', pantryEnabled: 'yes', costEnabled: true });
-    expect(settings).not.toHaveProperty('extra');
-    expect(settings.pantryEnabled).toBe(DEFAULTS.pantryEnabled);
-    expect(settings.costEnabled).toBe(true);
-  });
+describe('developer settings model', () => {
+ it('returns defaults for missing or malformed input',()=>{expect(validateSettings(null)).toEqual(DEFAULTS);expect(validateSettings('wrong')).toEqual(DEFAULTS);});
+ it('clamps range values and truncates decimals',()=>{expect(validateSettings({variety:12.9,learningInfluence:-1}).variety).toBe(10);expect(validateSettings({variety:4.8,learningInfluence:-1})).toMatchObject({variety:4,learningInfluence:0});});
+ it('falls back for non-finite numeric values',()=>{expect(validateSettings({variety:'NaN',feedbackWeights:{like:'bad'}})).toMatchObject({variety:DEFAULTS.variety,feedbackWeights:{like:DEFAULTS.feedbackWeights.like}});});
+ it('maps validated developer settings to core configuration',()=>{expect(toAlgorithmConfig({variety:9,learningInfluence:0,feedbackWeights:{like:8}})).toEqual({feedbackWeights:{like:8,dislike:3,save:2,cooked:3,skip:1},learningInfluence:0,diversityStrength:9});});
+ it('drops all shopper preference fields',()=>{const settings=validateSettings({servings:8,pantryEnabled:false,costEnabled:true,extra:'no'});expect(settings).not.toHaveProperty('servings');expect(settings).not.toHaveProperty('pantryEnabled');expect(settings).not.toHaveProperty('extra');});
 });
