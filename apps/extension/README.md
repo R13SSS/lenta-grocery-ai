@@ -15,10 +15,12 @@ The extension page and settings mini-site are local packaged files. Settings use
 - Offline settings mini-site with a small responsive layout.
 - Settings model with bounded numeric values and safe defaults.
 - Save/reset controls and local storage persistence.
-- Settings validation unit tests and adapter mapping into the recipe-core configuration contract.\n- Core recipe ranking now accepts configurable feedback weights, learning strength and time-fit bonuses; meal-plan diversity can be set to zero or adjusted. Defaults preserve the previous ranking behavior.\n- JSON settings import/export.
+- JSON settings import/export.
+- Settings validation unit tests and adapter mapping into the recipe-core configuration contract.
+- Core recipe ranking now accepts configurable feedback weights, learning strength and time-fit bonuses; meal-plan diversity can be adjusted. Defaults preserve the previous ranking behavior.
 
 ## Important status
-The settings controls are currently a **configuration prototype**. They persist settings locally, The settings model now maps feedback weights, learned-profile strength and diversity strength into the recipe-core config shape. The extension still does not load recipe data or apply the saved config to the on-site overlay automatically; that integration remains next. Those integrations will be done incrementally after the domain settings contract is established.
+The settings controls are a **configuration prototype**. They persist settings locally. The settings model maps feedback weights, learned-profile strength and diversity strength into the recipe-core config shape. The extension still does not load recipe data or apply the saved config to the on-site overlay automatically; that integration remains next.
 
 ## Privacy and permissions
 - Requested permission: local extension storage.
