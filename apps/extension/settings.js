@@ -38,7 +38,7 @@ function updateRangeLabels() {
 }
 async function load() {
   const stored = await chrome.storage.local.get('lgaSettings');
-  writeForm(validate(stored.lgaSettings));
+  writeForm(validateSettings(stored.lgaSettings));
 }
 async function save() {
   const settings = readForm();
