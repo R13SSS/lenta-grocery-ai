@@ -68,7 +68,8 @@
   const fields={servings:shadow.querySelector('#servings'),meals:shadow.querySelector('#meals'),time:shadow.querySelector('#time'),pantry:shadow.querySelector('#pantry'),cost:shadow.querySelector('#cost'),excluded:shadow.querySelector('#excluded')};
   const render=(s)=>{fields.servings.value=s.servings;fields.meals.value=s.mealsPerDay;fields.time.value=String(s.maxPrepMinutes);fields.pantry.checked=s.pantryEnabled;fields.cost.checked=s.costEnabled;fields.excluded.value=s.excludedIngredients.join(', ');};
   chrome.storage.local.get('lgaUserSettings').then(result=>render(safe(result.lgaUserSettings))).catch(()=>render(defaults));
-  shadow.querySelector('.reset').addEventListener('click',async()=>{try{await chrome.storage.local.set({lgaUserSettings:defaults});render(defaults);shadow.querySelector('.status').textContent='Настройки сброшены';}catch{shadow.querySelector('.status').textContent='Не удалось сбросить';}});\n  shadow.querySelector('.save').addEventListener('click',async()=>{
+  shadow.querySelector('.reset').addEventListener('click',async()=>{try{await chrome.storage.local.set({lgaUserSettings:defaults});render(defaults);shadow.querySelector('.status').textContent='Настройки сброшены';}catch{shadow.querySelector('.status').textContent='Не удалось сбросить';}});
+  shadow.querySelector('.save').addEventListener('click',async()=>{
     const s=safe({servings:fields.servings.value,mealsPerDay:fields.meals.value,maxPrepMinutes:fields.time.value,pantryEnabled:fields.pantry.checked,costEnabled:fields.cost.checked,excludedIngredients:fields.excluded.value.split(',').map(x=>x.trim()).filter(Boolean)});
     try{await chrome.storage.local.set({lgaUserSettings:s});render(s);shadow.querySelector('.status').textContent='Настройки сохранены';}
     catch{shadow.querySelector('.status').textContent='Не удалось сохранить. Попробуйте ещё раз.';}
