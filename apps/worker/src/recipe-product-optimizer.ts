@@ -61,7 +61,7 @@ function freshObservation(candidate: SkuOptimizationCandidate, nowMs: number, ma
 
 function compareUnpriced(a: SkuOptimizationOption, b: SkuOptimizationOption): number {
   return b.relevance - a.relevance ||
-    Number(b.productName.startsWith('ЛЕНТА')) - Number(a.productName.startsWith('ЛЕНТА')) ||
+    Number(isOwnBrand(b.productName)) - Number(isOwnBrand(a.productName)) ||
     a.productId.localeCompare(b.productId);
 }
 
