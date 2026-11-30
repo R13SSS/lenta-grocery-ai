@@ -56,3 +56,17 @@ The demo settings page is meant to illustrate the breadth of configuration and c
 - Local `chrome.storage.local` only; no server or analytics.
 - Host access limited to `https://www.lenta.com/*`.
 - No remote AI or paid API usage.
+
+## Offline-first runtime and diagnostics
+
+The extension must remain fully usable when no neural-network provider is configured. AI is an optional adapter, never a prerequisite for recipe browsing, filtering, feedback, deterministic recommendation, meal planning, or basket calculations. The default runtime mode is local and reports `AI_NOT_CONFIGURED` as a normal configuration state—not as a failure of the product.
+
+When an AI adapter is later connected, it must be invoked only as an optional enhancement. Provider timeout, network failure, invalid response, or unavailable configuration must be caught and recorded as a structured diagnostic event; the local implementation remains the fallback. No API key, paid endpoint, or provider is assumed by the current extension.
+
+The content scripts load:
+- `diagnostics.js`: bounded local log (latest 200 events), timestamps, severity, stable error codes, details and stack traces where available; also captures unhandled page-script errors/rejections.
+- `runtime.js`: explicit local-first execution boundary and optional AI adapter fallback.
+
+Open **Настройки разработчика → Диагностика** to inspect, refresh, or clear the local journal. Important codes include `LOCAL_ENGINE_READY`, `DIAGNOSTICS_READY`, `AI_NOT_CONFIGURED`, `AI_PROVIDER_FAILED`, `LOCAL_ENGINE_MISSING`, and overlay/storage failures. Diagnostic entries stay in `chrome.storage.local`; they are not uploaded.
+
+This establishes the runtime and observability boundary. The current three-card overlay remains a curated demo; the full recipe corpus and production recommendation pipeline still need to be connected to the deterministic core.
