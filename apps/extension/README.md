@@ -23,9 +23,10 @@ These are local demo preferences under `lgaUserSettings`. They are intended to b
 The extension popup opens a private developer settings page. This is a demonstration-only control surface, not a permanent admin console that Lenta must keep. It currently exposes:
 - algorithm weights and learning strength;
 - diversity strength;
+- AI interaction mode: conversational or background;
 - local JSON import/export and reset.
 
-Stored under `lgaDevSettings`. Legacy `lgaSettings` data is migrated on load.
+Stored under `lgaDevSettings`. Legacy `lgaSettings` data is migrated on load. The AI mode is stored and exposed by the runtime; it does not pretend that the conversational UI or provider integration already exists.
 
 The demo settings page is meant to illustrate the breadth of configuration and connection points. In the future Lenta integration, supported providers/connectors and settings should be wired into Lenta's existing infrastructure and internal tools—not depend on a separate page or settings website.
 
@@ -42,7 +43,12 @@ The demo settings page is meant to illustrate the breadth of configuration and c
 - Separate local storage keys for shopper preferences and developer settings.
 - Private developer settings page, local save/reset, JSON backup/import.
 - Settings model validation and recipe-core config adapter.
-- Recipe scoring accepts configurable feedback weights, learning strength and diversity.\n- Demo recipe cards display source-backed ingredients and instructions for three recipes.\n- Local feedback is persisted separately under `lgaRecipeFeedback` and used to adjust card order or hide disliked cards.\n- Ingredient exclusion settings filter the demo recipe cards by matching text.\n- Recipe detail modal and mobile swipe navigation.
+- Recipe scoring accepts configurable feedback weights, learning strength and diversity.
+- AI interaction mode is persisted and validated; runtime can read the selected mode.
+- Demo recipe cards display source-backed ingredients and instructions for three recipes.
+- Local feedback is persisted separately under `lgaRecipeFeedback` and used to adjust card order or hide disliked cards.
+- Ingredient exclusion settings filter the demo recipe cards by matching text.
+- Recipe detail modal and mobile swipe navigation.
 
 **Recipe cards and interactions are now part of the demo shell.** The overlay shows a small curated recipe set with images, ingredient lists, step-by-step details, original Lenta links, swipe navigation, local like/dislike/save/cooked actions, and ingredient-exclusion filtering. Feedback affects the local demo card ordering and disliked items are hidden. The recipe data set is still deliberately small and curated; this is not yet the full exported corpus or the production recommendation engine. Cooking-time filtering, pantry deduction, portion scaling, price estimates, and real basket connections are not yet wired to these cards.
 
@@ -64,9 +70,9 @@ The extension must remain fully usable when no neural-network provider is config
 When an AI adapter is later connected, it must be invoked only as an optional enhancement. Provider timeout, network failure, invalid response, or unavailable configuration must be caught and recorded as a structured diagnostic event; the local implementation remains the fallback. No API key, paid endpoint, or provider is assumed by the current extension.
 
 The content scripts load:
-- `diagnostics.js`: bounded local log (latest 200 events), timestamps, severity, stable error codes, details and stack traces where available; also captures unhandled page-script errors/rejections.
-- `runtime.js`: explicit local-first execution boundary and optional AI adapter fallback.
+- `diagnostics.js`: bounded local log (latest 200 events), timestamps, severity, stable error codes, details and stack traces where available.
+- `runtime.js`: explicit local-first execution boundary, optional AI adapter fallback, and selected interaction-mode accessor.
 
-Open **Настройки разработчика → Диагностика** to inspect, refresh, or clear the local journal. Important codes include `LOCAL_ENGINE_READY`, `DIAGNOSTICS_READY`, `AI_NOT_CONFIGURED`, `AI_PROVIDER_FAILED`, `LOCAL_ENGINE_MISSING`, and overlay/storage failures. Diagnostic entries stay in `chrome.storage.local`; they are not uploaded.
+Open **Настройки разработчика → Взаимодействие с нейросетью** to choose conversational or background presentation. The conversational interface and provider adapter are not implemented yet; the setting is groundwork for those features. Open **Диагностика** to inspect, refresh, or clear the local journal. Important codes include `LOCAL_ENGINE_READY`, `DIAGNOSTICS_READY`, `AI_NOT_CONFIGURED`, `AI_PROVIDER_FAILED`, `LOCAL_ENGINE_MISSING`, and overlay/storage failures. Diagnostic entries stay in `chrome.storage.local`; they are not uploaded.
 
 This establishes the runtime and observability boundary. The current three-card overlay remains a curated demo; the full recipe corpus and production recommendation pipeline still need to be connected to the deterministic core.
