@@ -474,7 +474,7 @@ async function planView(c: AppContext, userId: number) {
   // This is preview-only; it does not search the catalog or write new price observations.
   const globalDemands: BasketDemand[] = [];
   const globalCandidates: Record<string, BasketCandidate[]> = {};
-  const canonicalKey = (ing: RecipeIngredient) => (ing.searchQuery || ing.name).toLocaleLowerCase('ru').replace(/[\\s\\p{P}]+/gu, '');
+  const canonicalKey = (ing: RecipeIngredient) => (ing.searchQuery || ing.name).toLocaleLowerCase('ru').replace(/[\s\p{P}]+/gu, '');
   for (const r of plan) {
     const ingredients = ingsOf.get(r.id)!;
     for (let idx = 0; idx < ingredients.length; idx++) {
