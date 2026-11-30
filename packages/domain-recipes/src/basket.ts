@@ -54,7 +54,7 @@ export function buildBasketDraft(
         bucket.sourceLines.push({ recipeId: mapped.recipe.id, text: line.text, sourceLineKey: line.sourceLineKey });
         groups.set(line.ingredientId, bucket);
       } else {
-        unresolved.push({ recipeId: mapped.recipe.id, text: line.text, sourceLineKey: line.sourceLineKey, status: line.status });
+        unresolved.push({ recipeId: mapped.recipe.id, text: line.text, sourceLineKey: line.sourceLineKey, status: line.status === 'mapped' ? 'unresolved' : line.status });
       }
     }
   }
