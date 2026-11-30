@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildIngredientAliasIndex, resolveIngredientName, ingredientClassesForCompatibility, IngredientDictionaryError, type CanonicalIngredient, type IngredientDietClass } from '../src/ingredients.js';
+import { buildIngredientAliasIndex, resolveIngredientName, ingredientClassesForCompatibility, IngredientDictionaryError, type CanonicalIngredient } from '../src/ingredients.js';
 
 const dictionary: CanonicalIngredient[] = [
   { id: 'tomato', displayName: 'Помидор', aliases: ['томаты', 'томат'] },
