@@ -24,6 +24,7 @@ import {
   type RecipeIngredient,
 } from './ai-recipes.js';
 import { productStatements, PRICE_MAX_AGE_HOURS } from './catalog.js';
+import { optimizeIngredientSku, type SkuOptimizationCandidate } from './recipe-product-optimizer.js';
 import { CatalogError, fetchItem, fetchItems, type CatalogProduct } from './lenta-catalog.js';
 import { STRONG_DISCOUNT_PERCENT, currentPromos, isOwnBrand } from './promo.js';
 import { pickDishes, sameDish, type Dish, type PickInput } from './dishes.js';
@@ -872,6 +873,54 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     if (note) headers['X-Image-Note'] = note.replace(/[^\x20-\x7E]/g, '?');
     lastImageNote.delete(row.id);
     return new Response(base64Bytes(img.data_b64), { headers });
+  });
+
+  /**
+   * Bounded, model-free SKU alternatives for recipe ingredients.
+   * Each call searches at most 3 ingredient queries and 6 products per query.
+   * Search results are live Lenta catalog data; this endpoint does not change recipe matches or basket.
+   */
+  app.get('/api/v1/recipes/:id/optimize-products', requireSession, async (c) => {
+    const userId = c.get('session').userId;
+    const row = await loadRecipe(c, userId, c.req.param('id') ?? '');
+    if (!row) return c.json({ error: 'not_found' }, 404);
+    const ingredients = JSON.parse(row.ingredients_json) as RecipeIngredient[];
+    const start = Number(c.req.query('start') ?? '0');
+    if (!Number.isSafeInteger(start) || start < 0 || start > ingredients.length) return c.json({ error: 'invalid_request' }, 400);
+    const eligible = ingredients.map((ing, idx) => ({ ing, idx }))
+      .filter(({ ing }) => needsProduct(ing) && !isStaple(ing.name));
+    const page = eligible.slice(start, start + 3);
+    const storeId = await storeOf(c, userId);
+    const now = nowIso();
+    const results = await Promise.allSettled(page.map(({ ing }) => fetchItems(storeId, { query: ing.searchQuery, offset: 0, limit: 6 })));
+    const productMap = new Map<string, CatalogProduct>();
+    const ingredientOptions = page.map(({ ing, idx }, k) => {
+      const result = results[k];
+      const items = result.status === 'fulfilled' ? result.value.items : [];
+      for (const product of items) if (product.id) productMap.set(product.id, product);
+      const candidates: SkuOptimizationCandidate[] = items.map(product => ({ product, observedAt: now, priceIsStale: false }));
+      const optimized = optimizeIngredientSku(ing, ing.searchQuery, candidates, { now });
+      return {
+        ingredientIndex: idx,
+        ingredient: ing.name,
+        optional: ing.optional,
+        searchQuery: ing.searchQuery,
+        searchFailed: result.status === 'rejected',
+        optimization: optimized,
+      };
+    });
+    const statements = [...productMap.values()].flatMap(product => productStatements(c, product, storeId, now));
+    if (statements.length > 0) await c.env.DB.batch(statements);
+    return c.json({
+      recipeId: row.id,
+      storeId,
+      priceSource: 'live Lenta catalog search; estimate only, not receipt-paid price',
+      maxIngredientsPerRequest: 3,
+      start,
+      nextStart: start + page.length < eligible.length ? start + page.length : null,
+      totalEligibleIngredients: eligible.length,
+      ingredients: ingredientOptions,
+    });
   });
 
   app.get('/api/v1/recipes/:id', requireSession, async (c) => {
