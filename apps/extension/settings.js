@@ -42,7 +42,7 @@ async function load() {
 }
 async function save() {
   const settings = readForm();
-  await chrome.storage.local.set({ lgaSettings: settings });
+  await chrome.storage.local.set({ lgaDevSettings: settings });
   writeForm(settings);
   setStatus('Сохранено');
 }
@@ -58,7 +58,7 @@ el('export').addEventListener('click', () => {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'lenta-grocery-ai-settings.json';
+  link.download = 'lenta-grocery-ai-developer-settings.json';
   link.click();
   URL.revokeObjectURL(url);
 });
