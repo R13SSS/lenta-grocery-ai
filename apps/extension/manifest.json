@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Lenta Grocery AI — Companion",
+  "version": "0.1.0",
+  "description": "Local recipe recommendations and shopping companion for Lenta.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.lenta.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Lenta Grocery AI"
+  },
+  "options_page": "settings.html"
+}
