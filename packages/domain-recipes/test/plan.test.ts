@@ -13,7 +13,11 @@ describe('multi-meal recommendation', () => {
     expect(plan.recipes.map((r) => r.recipeId)).toEqual(['a', 'c']);
     expect(plan.recipes.every((r) => r.reasons.length >= 0)).toBe(true);
   });
-  it('can turn diversity bonuses off through algorithm config', () => {\n    const plan = recommendMealPlan(recipes, 2, { preferredTags: ['pasta'] }, undefined, { diversityStrength: 0 });\n    expect(plan.recipes.map((r) => r.recipeId)).toEqual(['a', 'b']);\n  });\n  it('returns fewer meals than requested when the available set is smaller', () => {
+  it('can turn diversity bonuses off through algorithm config', () => {
+    const plan = recommendMealPlan(recipes, 2, { preferredTags: ['pasta'] }, undefined, { diversityStrength: 0 });
+    expect(plan.recipes.map((r) => r.recipeId)).toEqual(['a', 'b']);
+  });
+  it('returns fewer meals than requested when the available set is smaller', () => {
     expect(recommendMealPlan(recipes, 9).recipes).toHaveLength(3);
   });
   it('validates slot count and supports zero', () => {
