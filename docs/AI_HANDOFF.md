@@ -1,0 +1,121 @@
+# AI Development Handoff — Lenta Grocery AI
+
+> Persistent working brief for AI assistants. Read this file before continuing work. Update it at the end of each substantial session. This document supplements `docs/PROJECT_STATUS.md` (overall project/phase status) and `docs/ARCHITECTURE.md` (architecture).
+
+**Updated:** 2026-11-30  
+**Active branch:** `phase-03/nutritional-recommendations`  
+**Active PR:** #5 — https://github.com/R13SSS/lenta-grocery-ai/pull/5  
+**Repository:** https://github.com/R13SSS/lenta-grocery-ai
+
+## Mission / product goal
+
+Build Lenta Grocery AI: a personal grocery, receipts, budget, meal-planning and recipe assistant, designed around Lenta's real shopping ecosystem. The product should help the customer eat adequately, enjoy food, plan realistically, and shop conveniently. It must not optimize basket size at the customer's expense, shame the customer, or force disliked foods. The business should be attractive to Lenta because it improves usefulness, trust, and shopping convenience.
+
+Core loop: **personal needs/preferences → suitable meal plan → realistic basket → convenient shopping → receipt/history feedback → better future suggestions**.
+
+## Non-negotiable constraints
+
+- **Operating/API budget: 0 RUB/month.** Use free tiers only. Paid infrastructure or APIs must be impossible to activate by configuration where feasible, not merely discouraged.
+- No paid VPS, cloud plan, domain, AI API, or subscription services.
+- Keep work in branches and PRs. **Do not merge to main, deploy, alter production, or expose secrets unless the owner explicitly requests it.**
+- Keep secrets out of repo and logs; no Lenta credentials stored in cloud.
+- Main catalog/price target for future integrations: HyperLenta, Izmaylovsky Ave. 24/161, Saint Petersburg.
+- Implement/test incrementally. Never claim CI/tests pass without fresh evidence. No local test run unless a suitable environment is actually available.
+
+## Product/UX principles
+
+- Yandex-service-inspired modern visual direction: Lavka-like home/feed/navigation; Eats-like food/product cards and cart; Market-like catalog/search/filter patterns. Do not copy logos or branding.
+- Taste and convenience remain the primary recipe ranking signals in the ordinary feed: known likes/dislikes, cuisine, time/effort, budget, availability, variety.
+- Nutritional suggestions are a **separate, optional, occasional** feed/section. They can address sustained underrepresentation across time, with friendly explanations; they must not turn daily targets into pressure or make a single day's absence a warning.
+- Nutrition is a recommendation, not diagnosis. Don't infer deficiencies. Avoid medical claims or shame. If no liked alternative is available, be transparent and never force the disliked ingredient.
+- Household meals use explicit participant selections by occasion. Portion count is based on explicit participants or user override—**never age-based portion multipliers**.
+- Allergies are hard exclusions. Temporary avoidances are currently hard exclusions too. Intolerances are a separate constraint category requiring explicit handling. Dislikes are soft preferences, not allergy-level blocks.
+- For minors: avoid restrictive weight-loss targets/calorie advice; keep nutrition handling age-appropriate and non-medical.
+
+## AI modes / engines (planned product architecture)
+
+Support both UI modes:
+1. Background AI: invisible, supports recommendation logic.
+2. Conversational AI: user-facing assistant to discuss meals, habits, alternatives, and changes.
+
+Switching mode changes UI behavior and which internal model variant is used. Independently allow AI engine selection: **Own** or **External**, so the user can choose an external engine if own model quality is insufficient. Support all combinations (background/chat × own/external). Keep this architecture in mind; do not prematurely hardwire one mode or engine.
+
+## Current repository and phase
+
+- Monorepo, TypeScript strict, lint/pattern bans, tests, Worker + D1 foundation.
+- Phase 03 foundation was deployed to Cloudflare Workers Free and owner login confirmed (see `docs/PROJECT_STATUS.md`). Do not deploy as part of this coding continuation.
+- Current work is Phase 03 domain/recommendation foundations, on branch `phase-03/nutritional-recommendations`.
+- PR #4: feedback scope/stale recipe feedback fix, checks previously confirmed successful.
+- PR #5: optional nutritional suggestions + household profile contracts. Draft PR, not merged. Latest commit previously observed: `1bd2150681049e00056906ff1892a297b7bf107d`.
+- At last check on 2026-11-30, CI for PR #5 was still running/pending (push run #503 in progress; PR run #504 pending). **Recheck live CI before relying on it.**
+
+## Implemented in PR #5 so far
+
+### Nutritional suggestions module
+File: `packages/domain-recipes/src/nutritional-suggestions.ts`
+
+- Nutrient codes: omega-3, fiber, vitamins A/B12/C/D/E/K, folate, calcium, iron, iodine, magnesium, potassium, zinc, selenium.
+- Nutrient signals express underrepresentation, confidence, period window, optional explanation. These are pattern signals—not diagnoses.
+- Generates a separate optional shortlist (default max 2, minimum confidence 0.6).
+- Candidate ranking: nutrient coverage → taste score → signal confidence → deterministic recipeId tie-break.
+- Localized nutrient labels for user-friendly explanations.
+- No nutrient composition database or nutrient estimation exists yet.
+
+### Household & Food Profile v1
+File: `packages/domain-recipes/src/household-profile.ts`
+
+- Diet patterns: omnivore, pescatarian, vegetarian, vegan.
+- Constraint types kept distinct: allergy, intolerance, dislike, temporaryAvoid.
+- Meal occasions: breakfast, lunch, dinner, snack.
+- Kitchen equipment type list.
+- Member profiles, meal schedules with explicit participant IDs, optional nutrition context, explicit `servingsOverride`.
+- Validation helpers; participant resolution per meal; aggregation of constraints.
+- Hard-exclusion helper currently only treats allergy + temporary avoidance as hard exclusions.
+- Intolerance/dislikes are separately surfaced; later work must explicitly define scoring/handling.
+- No age-based servings logic.
+
+### Tests
+Tests cover nutritional ranking/no-signal/low-confidence/max-card/invalid-confidence and profile validation, explicit meal participants, constraint separation, hard-exclusion behavior, and no age-based servings. See `packages/domain-recipes/test/`.
+
+## Active PR / CI facts
+
+- PR #5 title: “Add optional nutritional suggestions and household profile”; base `phase-03/e2-feedback-scope-fix`; draft.
+- CI status was **not yet green** at last observation. Do not claim tests pass until run/checks show success.
+- PR #5 description states no local execution performed.
+
+## Roadmap — next engineering steps (ordered)
+
+### Next task (start here)
+**Recipe compatibility/feasibility layer** as pure domain helpers with tests:
+1. Define explicit recipe metadata needed for compatibility: ingredient IDs/categories, diet compatibility tags or verified classifications, required equipment, and optional alternate method/equipment. Avoid guessing ingredient classifications.
+2. For selected meal participants, evaluate compatibility against each participant's diet and combined constraints.
+3. Allergy + temporary avoidance = strict exclusion; intolerance = explicit configurable/strong constraint with transparent behavior (do not silently conflate with allergy); dislikes = soft penalty.
+4. Evaluate kitchen equipment: if required equipment is missing, exclude unless a verified alternative method exists.
+5. Produce explainable result/reasons (compatible / excluded / needs alternative / unknown metadata). Unknown ingredient/diet metadata must be treated conservatively and clearly, not auto-certified.
+6. Implement small functions and unit tests first. Do not integrate into recommendation feed until the domain contract is stable.
+
+### Later
+- Nutrient composition source/data adapter: reputable source, values per 100 g, raw/cooked state, source provenance, confidence, and where possible edible portion/cooking loss. Don't fabricate values.
+- Ingredient normalization and recipe nutrient calculation from ingredient weights; surface estimates and uncertainty.
+- Temporal intake/recipe tracking to detect sustained underrepresentation, with reasonable windows and confidence, not reacting to one meal/day.
+- Integrate recipe compatibility, household participants, taste ranking, budget, availability, nutrition shortlist into recommender.
+- Receipt ingestion (iPhone → Worker), shopping expenses/budgets, catalog/prices/lists/pantry, and later product/recipe AI; consult phase roadmap before reprioritizing.
+- AI engine/mode settings and own-model distillation roadmap remain architectural items; design for pluggability and 0-cost constraints.
+
+## Session workflow for AI assistants
+
+1. Read `docs/AI_HANDOFF.md`, `docs/PROJECT_STATUS.md`, and `docs/ARCHITECTURE.md` first. Also inspect the active branch/PR and relevant source files.
+2. Verify branch and PR base/head; avoid writing to `main`.
+3. Check CI state before making claims.
+4. Make a narrow, testable change with unit tests.
+5. Run checks only when actual tooling is available; otherwise rely on CI and report it honestly.
+6. Commit changes on the active feature branch, updating PR summary as appropriate.
+7. Update this handoff with date, completed work, decisions, CI evidence, and exact next task.
+8. End session with a concise user-facing report: what changed, links, validation, and next step.
+
+## Session log
+
+### 2026-11-30
+- Reconstructed project state from conversation context and GitHub.
+- Confirmed PR #5 open/draft and CI still in progress/pending at check time.
+- Added this handoff document to reduce reliance on chat memory.
