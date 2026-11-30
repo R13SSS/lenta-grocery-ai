@@ -20,6 +20,8 @@
         "https://www.lenta.com/*"
       ],
       "js": [
+        "diagnostics.js",
+        "runtime.js",
         "user-overlay.js"
       ],
       "run_at": "document_idle"
