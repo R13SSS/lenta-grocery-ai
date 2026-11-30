@@ -49,21 +49,21 @@ export function buildBasketDraft(
 ): BasketDraft {
   const recipeById = new Map(mappedRecipes.map((result) => [result.recipe.id, result]));
   const ingredientById = new Map(dictionary.map((ingredient) => [ingredient.id, ingredient]));
-  const selected = new Map<string, PlannedRecipe>();
+  const selected: PlannedRecipe[] = [];
   for (const planned of plan.recipes) {
     if (!planned.recipeId.trim()) continue;
     if (planned.servings !== undefined && (!Number.isFinite(planned.servings) || planned.servings <= 0)) {
       throw new Error(`Invalid serving count for recipe ${planned.recipeId}`);
     }
-    if (!selected.has(planned.recipeId)) selected.set(planned.recipeId, planned);
+    selected.push(planned);
   }
   const groups = new Map<string, { recipeIds: Set<string>; sourceLines: BasketIngredientEntry['sourceLines'][number][] }>();
   const unresolved: BasketUnresolvedEntry[] = [];
   const missingRecipeIds: string[] = [];
   const scalingWarnings: BasketScalingWarning[] = [];
-  for (const planned of selected.values()) {
+  for (const planned of selected) {
     const mapped = recipeById.get(planned.recipeId);
-    if (!mapped) { missingRecipeIds.push(planned.recipeId); continue; }
+    if (!mapped) { if (!missingRecipeIds.includes(planned.recipeId)) missingRecipeIds.push(planned.recipeId); continue; }
     for (const line of mapped.lines) {
       let requiredText: string | undefined;
       if (planned.servings !== undefined) {
