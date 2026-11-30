@@ -50,6 +50,6 @@ These fixtures are not real store inventory.
 - Uses the selected store and existing Lenta Integration API channel.
 - Caches product metadata and live price observations with the established catalog persistence helper.
 - Failed ingredient searches are isolated; the other ingredients in the page can still return options.
-- Cursor pages contain at most 3 eligible ingredient searches; candidates are capped at 6 per search.
+- Cursor pages contain at most 3 eligible ingredient searches; candidates are capped at 6 per search. Cursor must be in the range 0..eligibleIngredientCount (inclusive), where the end cursor returns an empty page.
 - Selection cost is an estimate based on a just-observed catalog price; receipt data remains the source of actual paid price.
 - Route tests cover authentication, ownership, cursor validation, search limits, matcher reuse, failure isolation and cache persistence.
