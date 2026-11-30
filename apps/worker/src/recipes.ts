@@ -875,54 +875,6 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
     return new Response(base64Bytes(img.data_b64), { headers });
   });
 
-  /**
-   * Bounded, model-free SKU alternatives for recipe ingredients.
-   * Each call searches at most 3 ingredient queries and 6 products per query.
-   * Search results are live Lenta catalog data; this endpoint does not change recipe matches or basket, but records product metadata and price observations.
-   */
-  app.get('/api/v1/recipes/:id/optimize-products', requireSession, async (c) => {
-    const userId = c.get('session').userId;
-    const row = await loadRecipe(c, userId, c.req.param('id') ?? '');
-    if (!row) return c.json({ error: 'not_found' }, 404);
-    const ingredients = JSON.parse(row.ingredients_json) as RecipeIngredient[];
-    const eligible = ingredients.map((ing, idx) => ({ ing, idx }))
-      .filter(({ ing }) => needsProduct(ing) && !isStaple(ing.name));
-    const start = Number(c.req.query('start') ?? '0');
-    if (!Number.isSafeInteger(start) || start < 0 || start > eligible.length) return c.json({ error: 'invalid_request' }, 400);
-    const page = eligible.slice(start, start + 3);
-    const storeId = await storeOf(c, userId);
-    const now = nowIso();
-    const results = await Promise.allSettled(page.map(({ ing }) => fetchItems(storeId, { query: ing.searchQuery, offset: 0, limit: 6 })));
-    const productMap = new Map<string, CatalogProduct>();
-    const ingredientOptions = page.map(({ ing, idx }, k) => {
-      const result = results[k]!;
-      const items = result?.status === 'fulfilled' ? result.value.items : [];
-      for (const product of items) if (product.id) productMap.set(product.id, product);
-      const candidates: SkuOptimizationCandidate[] = items.map(product => ({ product, observedAt: now, priceIsStale: false }));
-      const optimized = optimizeIngredientSku(ing, ing.searchQuery, candidates, { now, relevance: productNameRelevance });
-      return {
-        ingredientIndex: idx,
-        ingredient: ing.name,
-        optional: ing.optional,
-        searchQuery: ing.searchQuery,
-        searchFailed: result === undefined || result.status === 'rejected',
-        optimization: optimized,
-      };
-    });
-    const statements = [...productMap.values()].flatMap(product => productStatements(c, product, storeId, now));
-    if (statements.length > 0) await c.env.DB.batch(statements);
-    return c.json({
-      recipeId: row.id,
-      storeId,
-      priceSource: 'live Lenta catalog search; estimate only, not receipt-paid price',
-      maxIngredientsPerRequest: 3,
-      start,
-      nextStart: start + page.length < eligible.length ? start + page.length : null,
-      totalEligibleIngredients: eligible.length,
-      ingredients: ingredientOptions,
-    });
-  });
-
   app.get('/api/v1/recipes/:id', requireSession, async (c) => {
     const userId = c.get('session').userId;
     const row = await loadRecipe(c, userId, c.req.param('id') ?? '');
@@ -1078,27 +1030,28 @@ export function registerRecipeRoutes(app: Hono<AppEnv>, requireSession: Middlewa
       if (e instanceof CatalogError) return c.json({ error: 'catalog_unavailable' }, 502);
       throw e;
     }
-    const stems = words(ing.searchQuery).map(stem);
-    const options = items
-      .filter((p) => p.inStock && stems.some((s) => p.name.toLowerCase().replace(/ё/g, 'е').includes(s)) && productNameRelevance(ing.searchQuery, p.name, ing.name) > 0)
-      .map((p) => {
-        const quantityMilli = purchaseQuantityMilli(ing, p);
-        return {
-          productId: p.id,
-          name: p.name,
-          imageUrl: p.imageUrl,
-          isWeight: p.isWeight,
-          quantityMilli,
-          lineEstimateKop: quantityMilli > 0 ? mulMilliHalfUp(kopecks(p.unitPriceKop), quantityMilli) : null,
-          lineSavingsKop: lineSavingsKop(p.unitPriceKop, p.unitRegularPriceKop, quantityMilli),
-          discountPercent: discountOf(p.unitPriceKop, p.unitRegularPriceKop),
-          isOwnBrand: isOwnBrand(p.name),
-          isCurrent: p.id === current?.product_id && current?.resolved_store_id === storeId,
-        };
-      })
-      .sort((a, b) => (a.lineEstimateKop ?? Number.MAX_SAFE_INTEGER) - (b.lineEstimateKop ?? Number.MAX_SAFE_INTEGER))
-      .slice(0, 10);
-    return c.json({ ingredient: ing, options });
+    const now = nowIso();
+    const candidates: SkuOptimizationCandidate[] = items.map(product => ({ product, observedAt: now, priceIsStale: false }));
+    const optimized = optimizeIngredientSku(ing, ing.searchQuery, candidates, { now, maxCandidates: 12, relevance: productNameRelevance });
+    const byId = new Map(items.map(product => [product.id, product]));
+    const options = optimized.options
+      .filter(option => option.quantityMilli > 0 && option.lineEstimateKop !== null)
+      .slice(0, 10)
+      .map(option => ({
+        productId: option.productId,
+        name: option.productName,
+        imageUrl: option.imageUrl,
+        isWeight: byId.get(option.productId)?.isWeight ?? false,
+        quantityMilli: option.quantityMilli,
+        lineEstimateKop: option.lineEstimateKop,
+        lineSavingsKop: option.lineSavingsKop,
+        discountPercent: option.discountPercent,
+        isOwnBrand: option.isOwnBrand,
+        isCurrent: option.productId === current?.product_id && current?.resolved_store_id === storeId,
+      }));
+    const statements = items.flatMap(product => productStatements(c, product, storeId, now));
+    if (statements.length > 0) await c.env.DB.batch(statements);
+    return c.json({ ingredient: ing, options, optimizationDiagnostics: optimized.diagnostics });
   });
 
   /** Replace the product for one ingredient; the product is re-read from the Lenta catalog (never trusted from the client). */
