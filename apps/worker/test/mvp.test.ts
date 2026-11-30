@@ -579,7 +579,7 @@ describe('AI recipes, plan and basket', () => {
       expect(basket.stalePriceCount).toBe(1);
 
       fetchMock.mockImplementation(originalFetch);
-      expect((await owner(cookie, "/api/v1/recipes/" + recipe!.id + "/plan", 'PUT', { inPlan: true })).status).toBe(200);
+      expect((await owner(cookie, "/api/v1/recipes/" + recipe!.id, 'PUT', { inPlan: true })).status).toBe(200);
       const plan = await (await owner(cookie, '/api/v1/plan')).json() as { items: { productId: string; unitPriceKop: number | null; priceIsStale: boolean; lineEstimateKop: number | null }[]; stalePriceCount: number };
       const planChicken = plan.items.find((i) => i.productId === '1001');
       expect(planChicken?.unitPriceKop).toBe(69999);
