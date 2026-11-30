@@ -16,7 +16,7 @@ describe('recipe compatibility evaluator', () => {
   it('checks diet compatibility using verified ingredient classifications', () => {
     expect(evaluateRecipeCompatibility({ ...rice, ingredientIds: ['milk'], ingredientClasses: { milk: 'dairy' } }, constraints, []).status).toBe('excluded');
   });
-  it('unknown classifications request review instead of certifying compatibility', () => {
+  it('excludes a shared recipe if any selected participant diet conflicts', () => {\n    const recipe = { ...rice, ingredientIds: ['milk'], ingredientClasses: { milk: 'dairy' as const } };\n    const mixed = { ...constraints, diets: ['omnivore' as const, 'vegetarian' as const], allergyIngredientIds: [], temporaryAvoidIngredientIds: [] };\n    expect(evaluateRecipeCompatibility(recipe, mixed, []).status).toBe('excluded');\n  });\n  it('unknown classifications request review instead of certifying compatibility', () => {
     const result = evaluateRecipeCompatibility({ recipeId: 'unknown', ingredientIds: ['mystery'], ingredientClasses: {} }, constraints, []);
     expect(result.status).toBe('needs-review');
     expect(result.reasons.some(reason => reason.includes('Unclassified'))).toBe(true);
