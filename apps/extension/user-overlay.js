@@ -38,7 +38,7 @@
   const getState=async()=>{try{const v=await chrome.storage.local.get(['lgaUserSettings','lgaRecipeFeedback']);return{prefs:safe(v.lgaUserSettings),feedback:v.lgaRecipeFeedback&&typeof v.lgaRecipeFeedback==='object'?v.lgaRecipeFeedback:{}};}catch{return{prefs:defaults,feedback:{}};}};
   let state={prefs:defaults,feedback:{}},index=0;
   const liked=(id)=>state.feedback[id]?.action==='like',saved=(id)=>state.feedback[id]?.saved===true,cooked=(id)=>state.feedback[id]?.cooked===true,disliked=(id)=>state.feedback[id]?.action==='dislike';
-  const filtered=()=>recipes.filter(r=>!disliked(r.id)&&!state.prefs.excludedIngredients.some(ex=>r.ingredients.some(ing=>ing.toLowerCase().includes(ex.toLowerCase()))));
+  const filtered=()=>recipes.filter(r=>!disliked(r.id)&&!state.prefs.excludedIngredients.some(ex=>r.ingredients.some(ing=>ing.toLowerCase().includes(ex.toLowerCase())))).sort((a,b)=>{const rank=r=>((liked(r.id)?3:0)+(saved(r.id)?2:0)+(cooked(r.id)?1:0));return rank(b)-rank(a)||recipes.indexOf(a)-recipes.indexOf(b);});
   const showToast=message=>{toast.textContent=message;toast.classList.remove('show');void toast.offsetWidth;toast.classList.add('show');};
   const render=()=>{
     let list=filtered();if(!list.length){shadow.querySelector('#recipe-card').innerHTML='<div style="padding:22px 4px;text-align:center;color:#777">По вашим настройкам пока ничего не подходит. Измените исключения или сбросьте оценки.</div>';shadow.querySelector('#counter').textContent='0';shadow.querySelector('#dots').innerHTML='';return;}
