@@ -16,7 +16,13 @@ describe('extension settings model', () => {
     expect(settings.maxPrepMinutes).toBe(DEFAULTS.maxPrepMinutes);
     expect(settings.feedbackWeights.like).toBe(DEFAULTS.feedbackWeights.like);
   });
-  it('maps validated settings into the recipe algorithm config', () => {\n    expect(toAlgorithmConfig({ variety: 9, learningInfluence: 0, feedbackWeights: { like: 8 } })).toEqual({\n      feedbackWeights: { like: 8, dislike: 3, save: 2, cooked: 3, skip: 1 },\n      learningInfluence: 0, diversityStrength: 9\n    });\n  });\n  it('ignores unknown keys and validates booleans', () => {
+  it('maps validated settings into the recipe algorithm config', () => {
+    expect(toAlgorithmConfig({ variety: 9, learningInfluence: 0, feedbackWeights: { like: 8 } })).toEqual({
+      feedbackWeights: { like: 8, dislike: 3, save: 2, cooked: 3, skip: 1 },
+      learningInfluence: 0, diversityStrength: 9
+    });
+  });
+  it('ignores unknown keys and validates booleans', () => {
     const settings = validateSettings({ extra: 'unexpected', pantryEnabled: 'yes', costEnabled: true });
     expect(settings).not.toHaveProperty('extra');
     expect(settings.pantryEnabled).toBe(DEFAULTS.pantryEnabled);
