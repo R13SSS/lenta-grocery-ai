@@ -10,7 +10,10 @@ export interface Recipe {
 }
 export interface RecipeFeedback {
   recipeId: string;
-  action: RecipeFeedbackAction;
+  /** Legacy single action; retained for stored profiles created by earlier versions. */
+  action?: RecipeFeedbackAction;
+  /** Independent user signals can coexist (e.g. liked and cooked). */
+  actions?: readonly RecipeFeedbackAction[];
   tags: readonly string[];
   cuisine?: string;
 }
@@ -69,13 +72,18 @@ export function learnPreferences(feedback: readonly RecipeFeedback[], config: Re
   const tagWeights: Record<string, number> = {};
   const cuisineWeights: Record<string, number> = {};
   for (const item of feedback) {
-    const baseWeight = ACTION_WEIGHTS[item.action];
-    if (baseWeight === undefined) throw new RecipeDomainError(`Unknown feedback action: ${String(item.action)}`);
-    const configuredMagnitude = config.feedbackWeights?.[item.action];
-    const magnitude = boundedConfig(configuredMagnitude, Math.abs(baseWeight), 0, 20);
-    const weight = baseWeight < 0 ? -magnitude : magnitude;
-    for (const tag of new Set(item.tags)) tagWeights[tag] = (tagWeights[tag] ?? 0) + weight;
-    if (item.cuisine) cuisineWeights[item.cuisine] = (cuisineWeights[item.cuisine] ?? 0) + weight;
+    const actions = [...new Set(item.actions?.length ? item.actions : item.action ? [item.action] : [])];
+    if (!actions.length) throw new RecipeDomainError(`Feedback actions are required for recipe: ${item.recipeId}`);
+    let combinedWeight = 0;
+    for (const action of actions) {
+      const baseWeight = ACTION_WEIGHTS[action];
+      if (baseWeight === undefined) throw new RecipeDomainError(`Unknown feedback action: ${String(action)}`);
+      const configuredMagnitude = config.feedbackWeights?.[action];
+      const magnitude = boundedConfig(configuredMagnitude, Math.abs(baseWeight), 0, 20);
+      combinedWeight += baseWeight < 0 ? -magnitude : magnitude;
+    }
+    for (const tag of new Set(item.tags)) tagWeights[tag] = (tagWeights[tag] ?? 0) + combinedWeight;
+    if (item.cuisine) cuisineWeights[item.cuisine] = (cuisineWeights[item.cuisine] ?? 0) + combinedWeight;
   }
   return { tagWeights, cuisineWeights, feedbackCount: feedback.length };
 }
