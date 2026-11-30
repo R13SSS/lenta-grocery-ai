@@ -17,7 +17,7 @@ describe('conservative ingredient scaling', () => {
   it('does not scale unquantified ingredients', () => {
     expect(scaleIngredientLine('соль по вкусу', 2, 4).scaledText).toBe('соль по вкусу');
   });
-  it('refuses invalid servings', () {
+  it('refuses invalid servings', () => {
     expect(scaleIngredientLine('1 л воды', 0, 4).status).toBe('unchanged');
   });
 });
