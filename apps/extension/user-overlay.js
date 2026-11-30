@@ -5,7 +5,7 @@
   const shadow = root.attachShadow({ mode: 'closed' });
   const defaults = { schemaVersion: 1, servings: 2, mealsPerDay: 3, maxPrepMinutes: 45, excludedIngredients: [], pantryEnabled: true, costEnabled: true };
   const recipes = [
-    {title:'Тушёная картошка с курицей', subtitle:'Сытное домашнее блюдо', image:'https://cdn.lentochka.lenta.com/resample/464x464/images/recipe/2026/06/08/19-18-34-ebf13363130fb9458ba1a45651f0d9df.jpg', url:'https://lenta.com/recipes/tushenaya-kartoshka-s-kuritsej-4807261/', tag:'Домашняя кухня'},
+    {title:'Глинтвейн без алкоголя', subtitle:'Пряный фруктовый напиток', image:'https://cdn.lentochka.lenta.com/resample/464x464/images/recipe/2026/06/08/19-18-34-ebf13363130fb9458ba1a45651f0d9df.jpg', url:'https://lenta.com/recipes/glintvejn-bez-alkogolya-dlya-detej-4807263/', tag:'Без алкоголя'},
     {title:'Запеканка с курицей', subtitle:'Слоёная запеканка с сырной корочкой', image:'https://cdn.lentochka.lenta.com/resample/464x464/images/recipe/2026/06/08/19-33-18-5674005f19b14e31e9d0e3601b5843ca.jpg', url:'https://lenta.com/recipes/zapekanka-s-kuritsej-4807267/', tag:'В духовке'},
     {title:'Молодая картошка с чесноком', subtitle:'Запечённая картошка с ароматными травами', image:'https://cdn.lentochka.lenta.com/resample/464x464/images/recipe/2026/06/09/16-15-27-739b1a5d83e5419655afc2ce9cd8eefb.jpg', url:'https://lenta.com/recipes/molodaya-kartoshka-v-dukhovke-s-cesnokom-4807269/', tag:'Гарнир'}
   ];
