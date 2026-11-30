@@ -40,7 +40,7 @@ export interface HouseholdFoodProfile {
   meals: readonly HouseholdMealSchedule[];
   equipment: readonly KitchenEquipment[];
   /** Explicit optional user override; never guessed from age or appetite. */
-  defaultServings?: number;
+  servingsOverride?: number;
 }
 export interface HouseholdProfileValidation {
   valid: boolean;
@@ -54,11 +54,18 @@ export function validateHouseholdProfile(profile: HouseholdFoodProfile): Househo
   if (!profile.members.length) errors.push('At least one household member is required');
   const ids = new Set<string>();
   for (const member of profile.members) {
+    if (!['omnivore', 'pescatarian', 'vegetarian', 'vegan'].includes(member.diet))
+      errors.push(`Invalid diet for member: ${member.id}`);
     if (!member.id.trim()) errors.push('Member IDs must not be blank');
     if (ids.has(member.id)) errors.push(`Duplicate member ID: ${member.id}`);
     ids.add(member.id);
     if (member.ageYears !== undefined && (!Number.isFinite(member.ageYears) || member.ageYears < 0 || member.ageYears > 120))
       errors.push(`Invalid age for member: ${member.id}`);
+    for (const constraint of member.constraints ?? []) {
+      if (!constraint.ingredientId.trim()) errors.push(`Blank ingredient ID for member: ${member.id}`);
+      if (!['allergy', 'intolerance', 'dislike', 'temporaryAvoid'].includes(constraint.kind))
+        errors.push(`Invalid constraint kind for member: ${member.id}`);
+    }
     const context = member.nutritionContext;
     if (context?.heightCm !== undefined && (!Number.isFinite(context.heightCm) || context.heightCm <= 0))
       errors.push(`Invalid height for member: ${member.id}`);
@@ -66,13 +73,15 @@ export function validateHouseholdProfile(profile: HouseholdFoodProfile): Househo
       errors.push(`Invalid weight for member: ${member.id}`);
   }
   for (const meal of profile.meals) {
+    if (new Set(meal.participantIds).size !== meal.participantIds.length)
+      errors.push(`Duplicate participants in ${meal.occasion}`);
     if (!meal.participantIds.length) errors.push(`Meal ${meal.occasion} must have at least one participant`);
     for (const participantId of meal.participantIds) {
       if (!ids.has(participantId)) errors.push(`Unknown participant ${participantId} in ${meal.occasion}`);
     }
   }
-  if (profile.defaultServings !== undefined && (!Number.isInteger(profile.defaultServings) || profile.defaultServings < 1 || profile.defaultServings > 100))
-    errors.push('defaultServings must be an integer from 1 to 100');
+  if (profile.servingsOverride !== undefined && (!Number.isInteger(profile.servingsOverride) || profile.servingsOverride < 1 || profile.servingsOverride > 100))
+    errors.push('servingsOverride must be an integer from 1 to 100');
   return { valid: errors.length === 0, errors };
 }
 /** Return only the explicitly selected participants for the requested occasion. */
