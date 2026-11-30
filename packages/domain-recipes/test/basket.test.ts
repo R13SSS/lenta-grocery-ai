@@ -9,11 +9,11 @@ const dictionary: CanonicalIngredient[] = [
   { id: 'salt', displayName: 'Соль', aliases: [] },
 ];
 const mapped = [
-  applyReviewedIngredientMappings(normalizeRecipe({ id: 'a', title: 'Meal A', ingredientLines: ['200 г томатов', 'соль'] }), [
+  applyReviewedIngredientMappings(normalizeRecipe({ id: 'a', title: 'Meal A', servings: 2, ingredientLines: ['200 г томатов', 'соль'] }), [
     { sourceLineKey: '200-г-томатов', ingredientId: 'tomato', status: 'approved', evidence: 'Test fixture review' },
     { sourceLineKey: 'соль', ingredientId: 'salt', status: 'approved', evidence: 'Test fixture review' },
   ], dictionary),
-  applyReviewedIngredientMappings(normalizeRecipe({ id: 'b', title: 'Meal B', ingredientLines: ['100 г томатов', 'масло'] }), [
+  applyReviewedIngredientMappings(normalizeRecipe({ id: 'b', title: 'Meal B', servings: 2, ingredientLines: ['100 г томатов', 'масло'] }), [
     { sourceLineKey: '100-г-томатов', ingredientId: 'tomato', status: 'approved', evidence: 'Test fixture review' },
   ], dictionary),
 ];
@@ -26,6 +26,23 @@ describe('basket draft', () => {
     expect(tomato?.recipeIds).toEqual(['a', 'b']);
     expect(tomato?.sourceLines.map((l) => l.text)).toEqual(['200 г томатов', '100 г томатов']);
     expect(draft.unresolved.map((line) => line.text)).toEqual(['масло']);
+  });
+  it('scales mapped and unresolved ingredient lines to the requested servings', () => {
+    const draft = buildBasketDraft({ id: 'scaled', recipes: [{ recipeId: 'a', servings: 4 }] }, mapped, dictionary);
+    const tomato = draft.ingredients.find((item) => item.ingredientId === 'tomato');
+    expect(tomato?.sourceLines[0]).toMatchObject({
+      text: '200 г томатов',
+      requiredText: '400 г томатов',
+    });
+    expect(draft.unresolved[0]).toMatchObject({
+      text: 'соль',
+      requiredText: undefined,
+    });
+    expect(draft.scalingWarnings).toContainEqual({
+      recipeId: 'a',
+      sourceLineKey: 'соль',
+      reason: 'unparsed-quantity',
+    });
   });
   it('reports missing recipes and rejects invalid servings', () => {
     expect(buildBasketDraft({ id: 'x', recipes: [{ recipeId: 'gone' }] }, mapped, dictionary).missingRecipeIds).toEqual(['gone']);
