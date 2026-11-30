@@ -27,6 +27,18 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - name: Build extension recommendation bundle
+        run: npm run build:extension-domain
+      - name: Package installable extension
+        run: |
+          mkdir -p dist
+          cd apps/extension
+          zip -qr ../../dist/lga-extension.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lga-extension
+          path: dist/lga-extension.zip
+          if-no-files-found: error
       - name: Forbidden patterns (TLS bypass, secrets, money/time anti-patterns)
         run: npm run check:forbidden
       - run: npm run lint
