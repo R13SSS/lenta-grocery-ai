@@ -73,7 +73,7 @@ describe('recommendRecipes', () => {
 
   it('does not validate actions from stale feedback records', () => {
     const staleFeedback: RecipeFeedback[] = [
-      { recipeId: 'removed-recipe', action: 'not-an-action' as RecipeFeedback['action'], tags: ['quick'] },
+      { recipeId: 'removed-recipe', action: 'not-an-action' as NonNullable<RecipeFeedback['action']>, tags: ['quick'] },
     ];
     expect(() => recommendRecipes(recipes, { feedback: staleFeedback })).not.toThrow();
   });
