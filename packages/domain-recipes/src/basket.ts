@@ -1,14 +1,8 @@
-import type { NormalizedRecipe } from './normalize.js';
 import type { CanonicalIngredient } from './ingredients.js';
+import type { RecipeMappingResult } from './mapping.js';
 
-export interface PlannedRecipe {
-  recipeId: string;
-  servings?: number;
-}
-export interface MealPlanDraft {
-  id: string;
-  recipes: readonly PlannedRecipe[];
-}
+export interface PlannedRecipe { recipeId: string; servings?: number; }
+export interface MealPlanDraft { id: string; recipes: readonly PlannedRecipe[]; }
 export interface BasketIngredientEntry {
   ingredientId: string;
   canonicalName: string;
@@ -19,6 +13,7 @@ export interface BasketUnresolvedEntry {
   recipeId: string;
   text: string;
   sourceLineKey: string;
+  status: 'unresolved' | 'suggested' | 'ambiguous';
 }
 export interface BasketDraft {
   planId: string;
@@ -28,43 +23,50 @@ export interface BasketDraft {
 }
 
 /**
- * Builds a basket preview from canonical mappings only. It never merges quantities,
- * converts units, guesses package sizes, or invents costs; raw lines remain visible.
+ * Groups only line-level approved mappings. Quantity text stays per source line;
+ * this module does not sum quantities, convert units, guess package sizes or prices.
  */
 export function buildBasketDraft(
   plan: MealPlanDraft,
-  recipes: readonly NormalizedRecipe[],
+  mappedRecipes: readonly RecipeMappingResult[],
   dictionary: readonly CanonicalIngredient[],
 ): BasketDraft {
-  const recipeById = new Map(recipes.map((recipe) => [recipe.id, recipe]));
+  const recipeById = new Map(mappedRecipes.map((result) => [result.recipe.id, result]));
   const ingredientById = new Map(dictionary.map((ingredient) => [ingredient.id, ingredient]));
-  const uniquePlans = new Map<string, PlannedRecipe>();
+  const selected = new Map<string, PlannedRecipe>();
   for (const planned of plan.recipes) {
     if (!planned.recipeId.trim()) continue;
     if (planned.servings !== undefined && (!Number.isFinite(planned.servings) || planned.servings <= 0)) {
       throw new Error(`Invalid serving count for recipe ${planned.recipeId}`);
     }
-    if (!uniquePlans.has(planned.recipeId)) uniquePlans.set(planned.recipeId, planned);
+    if (!selected.has(planned.recipeId)) selected.set(planned.recipeId, planned);
   }
-  const grouped = new Map<string, { recipeIds: Set<string>; sourceLines: BasketIngredientEntry['sourceLines'][number][] }>();
+  const groups = new Map<string, { recipeIds: Set<string>; sourceLines: BasketIngredientEntry['sourceLines'][number][] }>();
   const unresolved: BasketUnresolvedEntry[] = [];
   const missingRecipeIds: string[] = [];
-  for (const planned of uniquePlans.values()) {
-    const recipe = recipeById.get(planned.recipeId);
-    if (!recipe) { missingRecipeIds.push(planned.recipeId); continue; }
-    for (const line of recipe.ingredients) {
-      const match = recipe.ingredientIds.find((id) => {
-        const ingredient = ingredientById.get(id);
-        return ingredient && line.sourceLineKey && recipe.ingredients.length > 0;
-      });
-      // Ingredient identity on the recipe is not enough to map each individual source line.
-      // Until line-level reviewed mapping is retained in the recipe, leave every line unresolved.
-      void match;
-      unresolved.push({ recipeId: recipe.id, text: line.text, sourceLineKey: line.sourceLineKey });
+  for (const planned of selected.values()) {
+    const mapped = recipeById.get(planned.recipeId);
+    if (!mapped) { missingRecipeIds.push(planned.recipeId); continue; }
+    for (const line of mapped.lines) {
+      if (line.status === 'mapped' && line.ingredientId) {
+        const bucket = groups.get(line.ingredientId) ?? { recipeIds: new Set<string>(), sourceLines: [] };
+        bucket.recipeIds.add(mapped.recipe.id);
+        bucket.sourceLines.push({ recipeId: mapped.recipe.id, text: line.text, sourceLineKey: line.sourceLineKey });
+        groups.set(line.ingredientId, bucket);
+      } else {
+        unresolved.push({ recipeId: mapped.recipe.id, text: line.text, sourceLineKey: line.sourceLineKey, status: line.status });
+      }
     }
   }
-  return { planId: plan.id, ingredients: [...grouped].map(([ingredientId, group]) => ({
-    ingredientId, canonicalName: ingredientById.get(ingredientId)?.displayName ?? ingredientId,
-    recipeIds: [...group.recipeIds], sourceLines: group.sourceLines,
-  })), unresolved, missingRecipeIds };
+  return {
+    planId: plan.id,
+    ingredients: [...groups].map(([ingredientId, group]) => ({
+      ingredientId,
+      canonicalName: ingredientById.get(ingredientId)?.displayName ?? ingredientId,
+      recipeIds: [...group.recipeIds],
+      sourceLines: group.sourceLines,
+    })),
+    unresolved,
+    missingRecipeIds,
+  };
 }
