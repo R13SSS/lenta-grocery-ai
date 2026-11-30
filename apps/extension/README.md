@@ -37,7 +37,7 @@ Stored under `lgaDevSettings`. Legacy `lgaSettings` data is migrated on load.
 - Settings model validation and recipe-core config adapter.
 - Recipe scoring accepts configurable feedback weights, learning strength and diversity.
 
-**The user preference drawer currently saves settings but the recipe recommendation flow has not yet been connected to read/apply them.** No recipe cards or recommendation UI are included in this overlay slice yet.
+**User preferences are currently stored but not applied to recipe recommendations.** The current overlay is a preferences drawer only; recipe cards and recommendation generation are the next integration layer.
 
 ## Privacy and permissions
 - Local `chrome.storage.local` only; no server or analytics.
