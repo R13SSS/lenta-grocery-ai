@@ -42,9 +42,9 @@ The demo settings page is meant to illustrate the breadth of configuration and c
 - Separate local storage keys for shopper preferences and developer settings.
 - Private developer settings page, local save/reset, JSON backup/import.
 - Settings model validation and recipe-core config adapter.
-- Recipe scoring accepts configurable feedback weights, learning strength and diversity.
+- Recipe scoring accepts configurable feedback weights, learning strength and diversity.\n- Demo recipe cards display source-backed ingredients and instructions for three recipes.\n- Local feedback is persisted separately under `lgaRecipeFeedback` and used to adjust card order or hide disliked cards.\n- Ingredient exclusion settings filter the demo recipe cards by matching text.\n- Recipe detail modal and mobile swipe navigation.
 
-**User preferences are currently stored but not applied to recipe recommendations.** The current overlay is a preferences drawer only; recipe cards and recommendation generation are the next integration layer.
+**Recipe cards and interactions are now part of the demo shell.** The overlay shows a small curated recipe set with images, ingredient lists, step-by-step details, original Lenta links, swipe navigation, local like/dislike/save/cooked actions, and ingredient-exclusion filtering. Feedback affects the local demo card ordering and disliked items are hidden. The recipe data set is still deliberately small and curated; this is not yet the full exported corpus or the production recommendation engine. Cooking-time filtering, pantry deduction, portion scaling, price estimates, and real basket connections are not yet wired to these cards.
 
 ## Integration-friendly boundaries
 - The recipe core is independent of extension APIs and Lenta DOM.
