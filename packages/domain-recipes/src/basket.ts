@@ -2,6 +2,9 @@ import type { CanonicalIngredient } from './ingredients.js';
 import type { RecipeMappingResult } from './mapping.js';
 import { scaleIngredientLine, type ScaledIngredientLine } from './scaling.js';
 
+export class BasketDraftError extends Error {
+  override readonly name = 'BasketDraftError';
+}
 export interface PlannedRecipe { recipeId: string; servings?: number; }
 export interface MealPlanDraft { id: string; recipes: readonly PlannedRecipe[]; }
 export interface BasketSourceLine {
@@ -39,19 +42,31 @@ export interface BasketDraft {
 }
 
 /**
- * Groups only line-level approved mappings. Quantity text stays per source line;
- * this module does not sum quantities, convert units, guess package sizes or prices.
+ * Groups only line-level approved mappings. Original source text is retained while
+ * optional scaled quantities are stored separately. This module never guesses
+ * ingredient identities, converts units, package sizes or prices.
  */
 export function buildBasketDraft(
   plan: MealPlanDraft,
   mappedRecipes: readonly RecipeMappingResult[],
   dictionary: readonly CanonicalIngredient[],
 ): BasketDraft {
-  const recipeById = new Map(mappedRecipes.map((result) => [result.recipe.id, result]));
-  const ingredientById = new Map(dictionary.map((ingredient) => [ingredient.id, ingredient]));
+  if (!plan.id.trim()) throw new BasketDraftError('Meal plan ID is required');
+  const recipeById = new Map<string, RecipeMappingResult>();
+  for (const result of mappedRecipes) {
+    if (!result.recipe.id.trim()) throw new BasketDraftError('Mapped recipe ID is required');
+    if (recipeById.has(result.recipe.id)) throw new BasketDraftError(`Duplicate mapped recipe ID: ${result.recipe.id}`);
+    recipeById.set(result.recipe.id, result);
+  }
+  const ingredientById = new Map<string, CanonicalIngredient>();
+  for (const ingredient of dictionary) {
+    if (!ingredient.id.trim()) throw new BasketDraftError('Canonical ingredient ID is required');
+    if (ingredientById.has(ingredient.id)) throw new BasketDraftError(`Duplicate canonical ingredient ID: ${ingredient.id}`);
+    ingredientById.set(ingredient.id, ingredient);
+  }
   const selected: PlannedRecipe[] = [];
   for (const planned of plan.recipes) {
-    if (!planned.recipeId.trim()) continue;
+    if (!planned.recipeId.trim()) throw new BasketDraftError('Planned recipe ID is required');
     if (planned.servings !== undefined && (!Number.isFinite(planned.servings) || planned.servings <= 0)) {
       throw new Error(`Invalid serving count for recipe ${planned.recipeId}`);
     }
@@ -75,7 +90,7 @@ export function buildBasketDraft(
           else if (scaled.reason) scalingWarnings.push({ recipeId: mapped.recipe.id, sourceLineKey: line.sourceLineKey, reason: scaled.reason });
         }
       }
-      if (line.status === 'mapped' && line.ingredientId) {
+      if (line.status === 'mapped' && line.ingredientId && ingredientById.has(line.ingredientId)) {
         const bucket = groups.get(line.ingredientId) ?? { recipeIds: new Set<string>(), sourceLines: [] };
         bucket.recipeIds.add(mapped.recipe.id);
         bucket.sourceLines.push({ recipeId: mapped.recipe.id, text: line.text, sourceLineKey: line.sourceLineKey, ...(requiredText ? { requiredText } : {}) });
