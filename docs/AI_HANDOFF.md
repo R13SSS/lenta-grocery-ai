@@ -2,7 +2,7 @@
 
 > Persistent working brief for AI assistants. Read this file before continuing work. Update it at the end of each substantial session. This document supplements `docs/PROJECT_STATUS.md` (overall project/phase status) and `docs/ARCHITECTURE.md` (architecture).
 
-**Updated:** 2026-11-30  
+**Updated:** 2026-12-01  
 **Active branch:** `phase-03/nutritional-recommendations`  
 **Active PR:** #5 — https://github.com/R13SSS/lenta-grocery-ai/pull/5  
 **Repository:** https://github.com/R13SSS/lenta-grocery-ai
@@ -140,3 +140,9 @@ File: `packages/domain-recipes/src/ingredients.ts`.
 - Implemented compatibility evaluator: diet classes, hard constraints, configurable intolerance policy, soft dislike penalty, equipment alternatives.
 - Added reviewed diet-class metadata fields and helper for canonical ingredients; missing classifications default to unknown and require review.
 - Added expanded compatibility tests. CI for the new commit still needs a fresh check.
+
+
+### 2026-12-01 follow-up
+- Inspected latest CI run #532 and confirmed two TypeScript errors: compatibility equipment narrowing and duplicate exported `IngredientDietClass`.
+- Fix: preserve `KitchenEquipment` type by deduplicating required equipment with `Set` (instead of generic string sorting); compatibility now imports shared `IngredientDietClass` from canonical ingredient schema; index exports the type only once.
+- Re-run CI on the corrected commit; do not assume pass until complete.

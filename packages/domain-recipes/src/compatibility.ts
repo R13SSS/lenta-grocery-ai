@@ -1,6 +1,7 @@
 import type { DietPattern, KitchenEquipment, MealConstraintSet } from './household-profile.js';
+import type { IngredientDietClass } from './ingredients.js';
 
-export type IngredientDietClass = 'animal' | 'fish' | 'dairy' | 'egg' | 'plant' | 'unknown';
+
 export type IntolerancePolicy = 'exclude' | 'warn' | 'ignore';
 export interface RecipeCompatibilityCandidate {
   recipeId: string;
@@ -75,7 +76,7 @@ export function evaluateRecipeCompatibility(
   const softPreferencePenalty = disliked.length * boundedPenalty(config.dislikePenaltyPerIngredient);
 
   const available = new Set(availableEquipment);
-  const required = uniqueSorted(recipe.requiredEquipment ?? []);
+  const required = [...new Set(recipe.requiredEquipment ?? [])];
   const missing = required.filter(item => !available.has(item));
   const alternativeWorks = (recipe.equipmentAlternatives ?? []).some(alternative => alternative.every(item => available.has(item)));
   const missingEquipment = missing.length && !alternativeWorks ? missing as KitchenEquipment[] : [];
