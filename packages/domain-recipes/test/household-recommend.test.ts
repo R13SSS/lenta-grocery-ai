@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recommendHouseholdRecipes } from '../src/household-recommend.js';
+import { recommendHouseholdRecipes, recommendHouseholdRecipeFeed } from '../src/household-recommend.js';
 import type { HouseholdFoodProfile } from '../src/household-profile.js';
 
 const profile: HouseholdFoodProfile = {
@@ -58,6 +58,34 @@ describe('household recipe recommender', () => {
     const soyRecipe = { id: 'soy', ...base, ingredientIds: ['soy'], ingredientClasses: { soy: 'plant' as const } };
     expect(recommendHouseholdRecipes([soyRecipe], { profile: intolerantProfile, occasion: 'dinner' })[0]?.compatibilityStatus).toBe('needs-review');
     expect(recommendHouseholdRecipes([soyRecipe], { profile: intolerantProfile, occasion: 'dinner', intolerancePolicy: 'exclude' })).toEqual([]);
+  });
+  it('boosts catalog availability and candidates within a supplied meal budget', () => {
+    const candidates = [
+      { id: 'unknown-catalog', ...base, catalogAvailability: 'unknown' as const, estimatedCostKopecks: 500 },
+      { id: 'available-budget', ...base, catalogAvailability: 'available' as const, estimatedCostKopecks: 400 },
+    ];
+    const result = recommendHouseholdRecipes(candidates, { profile, occasion: 'dinner', mealBudgetKopecks: 450 });
+    expect(result[0]?.recipe.id).toBe('available-budget');
+    expect(result[0]?.budgetFit).toBe('within');
+    expect(result[1]?.budgetFit).toBe('over');
+  });
+  it('strict budget filters known over-budget candidates but retains unknown estimates', () => {
+    const candidates = [
+      { id: 'priced-high', ...base, estimatedCostKopecks: 700 },
+      { id: 'price-unknown', ...base },
+      { id: 'priced-low', ...base, estimatedCostKopecks: 300 },
+    ];
+    const result = recommendHouseholdRecipes(candidates, { profile, occasion: 'dinner', mealBudgetKopecks: 500, strictMealBudget: true });
+    expect(result.map(item => item.recipe.id)).toEqual(['priced-low']);
+  });
+  it('returns nutritional shortlist separately from the taste feed', () => {
+    const candidates = [
+      { id: 'fiber-meal', ...base, nutrientHighlights: ['fiber' as const] },
+      { id: 'plain-meal', ...base },
+    ];
+    const feed = recommendHouseholdRecipeFeed(candidates, { profile, occasion: 'dinner', nutritionalSignals: [{ nutrient: 'fiber', status: 'underrepresented', confidence: 0.8, periodDays: 14 }] });
+    expect(feed.recipes).toHaveLength(2);
+    expect(feed.nutritionalSuggestions.map(item => item.recipeId)).toEqual(['fiber-meal']);
   });
   it('rejects invalid limits', () => {
     expect(() => recommendHouseholdRecipes([], { profile, occasion: 'dinner', limit: -1 })).toThrow();

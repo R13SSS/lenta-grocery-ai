@@ -167,3 +167,11 @@ File: `packages/domain-recipes/src/ingredients.ts`.
 - CI run #539/#540 showed typecheck, lint, packaging, forbidden-pattern and secret-scan passed; unit tests exposed a compatibility-test expectation that was incorrect: milk/dairy is allowed for vegetarian diets, so a shared omnivore + vegetarian meal was not incompatible. The test scenario was changed to fish, which is incompatible with vegetarian participant and correctly excluded.
 - Added household-adapter tests for mixed household diets (a fish recipe must be excluded for shared omnivore + vegetarian dinner) and configurable intolerance behavior (warn by default, hard exclude on explicit policy).
 - Re-run CI to verify the corrected test and full workflow.
+
+
+### 2026-12-01 — Household recommender v2 (budget/catalog/nutrition feed integration)
+- Expanded the household-aware candidate contract with verified estimated recipe cost (kopecks), catalog availability (available/partial/unavailable/unknown), and optional verified nutrient highlights.
+- Catalog availability and estimated per-meal cost influence the main recipe ranking; strict meal-budget mode only keeps candidates with a verified estimate within budget. Unknown-cost recipes are omitted in strict mode.
+- Added `recommendHouseholdRecipeFeed()`: it returns the ordinary taste/household feed unchanged as the primary list and a distinct optional nutritional shortlist based on supplied time-window signals. Nutrition never filters or replaces the main feed.
+- Added tests for availability/budget ranking, strict known-cost filtering, and separate nutrition shortlist behavior.
+- CI on commit `44633d3` is green (both PR and branch workflow runs #541/#542); new integration commit must be validated by fresh CI.
