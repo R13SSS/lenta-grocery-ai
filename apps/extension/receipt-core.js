@@ -100,7 +100,7 @@
     const totalKopecks = totalRaw === undefined ? null : parseMoney(totalRaw, 'total');
     const date = parseDate(dateRaw);
     const signature = [date || '', totalKopecks ?? '', items.map(i=>i.name+':'+i.priceKopecks).join('|')].join('~');
-    return { id:'receipt-'+hash(signature), date, totalKopecks, items, source: 'session-json', sourcePath:String(arrayKey||'').slice(0,80), sourceUrl:safeSourceUrl(sourceUrl), importedAt:new Date().toISOString() };
+    if (!date && totalKopecks === null) return null;\n    return { id:'receipt-'+hash(signature), date, totalKopecks, items, source: 'session-json', sourcePath:String(arrayKey||'').slice(0,80), sourceUrl:safeSourceUrl(sourceUrl), importedAt:new Date().toISOString() };
   }
   function scanDomText(text, url = '') {
     const lines=String(text||'').split(/\n+/).map(s=>s.trim()).filter(Boolean).slice(0,10000);
