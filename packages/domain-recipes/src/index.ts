@@ -220,3 +220,6 @@ export { importFdcFood, validateNutrientFoodRecords, calculateRecipeNutrients, N
 export type { NutrientUnit, FoodState, NutrientAmount, NutrientFoodRecord, FdcNutrientRow, FdcFoodImport, RecipeIngredientWeight, NutrientRecipeCalculation } from './nutrient-composition.js';
 export { analyzeDietaryPatternOverTime, TemporalDietAnalysisError } from './temporal-diet-analysis.js';
 export type { LoggedMealNutrients, TemporalDietAnalysisOptions, TemporalDietAnalysisResult } from './temporal-diet-analysis.js';
+
+export { buildShoppingWorkflow } from './shopping-workflow.js';
+export type { ShoppingWorkflowInput, ShoppingWorkflowResult } from './shopping-workflow.js';
