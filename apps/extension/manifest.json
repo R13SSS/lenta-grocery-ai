@@ -17,7 +17,8 @@
   "content_scripts": [
     {
       "matches": [
-        "https://www.lenta.com/*"
+        "https://www.lenta.com/*",
+        "https://lenta.com/*"
       ],
       "js": [
         "receipt-main-hook.js"
