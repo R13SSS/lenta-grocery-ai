@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import '../apps/extension/lenta-catalog-client.js';
+import './lenta-catalog-client.js';
 
 const clientFactory=globalThis.LgaLentaCatalogClient.createClient;
 const product={id:123,name:'Молоко 2,5%',slug:'moloko-25',categoryId:7,count:12,prices:{price:12990,priceRegular:15990,discountPercentage:19,isLoyaltyCardPrice:true,isPromoactionPrice:true},weight:{package:'900 мл'}};
