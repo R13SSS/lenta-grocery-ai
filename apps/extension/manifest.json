@@ -7,7 +7,8 @@
     "storage"
   ],
   "host_permissions": [
-    "https://www.lenta.com/*"
+    "https://www.lenta.com/*",
+    "https://integration.api.lenta.com/*"
   ],
   "action": {
     "default_popup": "popup.html",
@@ -24,9 +25,13 @@
         "runtime.js",
         "ai-orchestrator.js",
         "domain-recipes.bundle.js",
+        "lenta-catalog-bridge.js",
         "user-overlay.js"
       ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
 }
