@@ -35,8 +35,8 @@ describe('local receipt extraction core', () => {
     const records=core.extractLentaPurchases({OrderList:[{
       Id:'synthetic-order-id',
       DeliveryDateTime:'2026-11-29T14:00:00Z',
-      PaySum:180.75,
-      TotalPrice:180.75,
+      PaySum:187.25,
+      TotalPrice:187.25,
       OrderItemList:[
         {Id:12345,Name:'Synthetic milk',Price:60.25,PositionValue:120.5,Quantity:2,PriceWeight:0},
         {Id:67890,Name:'Synthetic bread',Price:200,PositionValue:66.75,Quantity:0.333,PriceWeight:1}
@@ -44,7 +44,7 @@ describe('local receipt extraction core', () => {
     }]},'https://lenta.com/api-gateway/v1/purchases/details');
     expect(records).toHaveLength(1);
     expect(records[0].source).toBe('lenta-api');
-    expect(records[0].totalKopecks).toBe(18075);
+    expect(records[0].totalKopecks).toBe(18725);
     expect(records[0].items).toHaveLength(2);
     expect(records[0].items[1]).toMatchObject({catalogProductId:'67890',priceKopecks:6675,unitPriceKopecks:20000,quantity:'0.333'});
     expect(records[0].items[0]).toMatchObject({name:'Synthetic milk',catalogProductId:'12345',priceKopecks:12050,unitPriceKopecks:6025,quantity:'2'});
