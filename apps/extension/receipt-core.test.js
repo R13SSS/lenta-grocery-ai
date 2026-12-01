@@ -51,6 +51,19 @@ describe('local receipt extraction core', () => {
     expect(records[0].id).not.toContain('synthetic-order-id');
   });
 
+  it('accepts a legitimate one-line Lenta receipt', () => {
+    const core=loadCore();
+    const records=core.extractLentaPurchases({OrderList:[{
+      PavilionOrderId:'synthetic-single',
+      DeliveryDateTime:'2026-11-30T12:00:00Z',
+      PaySum:39.99,
+      OrderItemList:[{Id:42,Name:'Synthetic item',Price:39.99,PositionValue:39.99,Quantity:1}]
+    }]});
+    expect(records).toHaveLength(1);
+    expect(records[0].items).toHaveLength(1);
+    expect(records[0].items[0].catalogProductId).toBe('42');
+  });
+
   it('ignores arrays that do not look like product line items', () => {
     const core=loadCore();
     expect(core.extractFromJson({items:[{id:1,active:true},{id:2,active:false}]})).toEqual([]);
