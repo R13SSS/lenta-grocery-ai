@@ -108,9 +108,8 @@ The site overlay now includes an AI conversation tab in conversational mode. It 
 The UI does not fabricate answers when the provider is absent: it shows an explicit explanation that AI is not connected while the recipe experience remains available. A real provider adapter must still be supplied as `globalThis.LgaAIProvider.complete`. Provider-side conversation output is not treated as an applied menu edit; only locally validated proposals are surfaced, and even those require a separate user-confirmation/application flow that has not yet been implemented.
 
 
-## Receipt history scanner (experimental)
+## Receipt history import
 
-A local-only scanner button **🧾 История покупок** is now injected separately from the recipe drawer. It observes bounded same-origin JSON responses whose URLs look like receipt/order/purchase history and scans visible receipt text when the user presses the scan button. Only normalized receipt candidates are stored; raw response payloads are not persisted. Review candidates and explicitly import them into `lgaReceiptHistory`. No receipt data is uploaded.
+A separate local **🧾 История покупок** panel imports purchase history from the logged-in Lenta session using the observed `/api-gateway/v1/purchases` and `/api-gateway/v1/purchases/details` endpoints. It requests up to 500 purchases from the last 12 months, fetches details with limited concurrency, normalizes receipt records, previews them, and requires explicit confirmation before saving. Raw response bodies and order IDs are not persisted. The heuristic visible-page scanner remains as a fallback.
 
-
-See [receipt scanner guide](../../docs/RECEIPT_HISTORY_SCANNER.md) for limitations and how to test it. Lenta's live API schema and endpoint names remain unverified; this is a compatibility probe, not a confirmed API integration.
+See [receipt scanner guide](../../docs/RECEIPT_HISTORY_SCANNER.md) for the import workflow and limitations.
