@@ -110,6 +110,6 @@ The UI does not fabricate answers when the provider is absent: it shows an expli
 
 ## Receipt history import
 
-A separate local **🧾 История покупок** panel imports purchase history from the logged-in Lenta session using the observed `/api-gateway/v1/purchases` and `/api-gateway/v1/purchases/details` endpoints. It requests up to 500 purchases from the last 12 months, fetches details with limited concurrency, normalizes receipt records, previews them, and requires explicit confirmation before saving. Raw response bodies and order IDs are not persisted. The heuristic visible-page scanner remains as a fallback.
+The local **🧾 История покупок** panel imports purchase history from the authenticated Lenta SPA session. Open **История покупок → Магазины** first so the extension can observe the dynamic SPA request headers; then run the importer. It requests up to 500 purchases from the last 12 months and fetches receipt details with limited concurrency. Candidates are normalized, previewed, and require explicit confirmation before saving. Dynamic session headers stay in page memory only; raw payloads and order IDs are not persisted. The heuristic visible-page scanner remains a fallback.
 
-See [receipt scanner guide](../../docs/RECEIPT_HISTORY_SCANNER.md) for the import workflow and limitations.
+See [receipt scanner guide](../../docs/RECEIPT_HISTORY_SCANNER.md) for workflow, limitations and data handling.
