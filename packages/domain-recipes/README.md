@@ -42,3 +42,8 @@ This module is pure domain logic: it does not fetch Lenta data, write storage, i
 ## Automatic product variant safety
 
 Catalog candidates are screened for semantic modifiers independent of brand/manufacturer: flavored (chocolate, berry, vanilla, banana, caramel, coffee), sweetened, smoked, marinated, spicy, seasoned, frozen, dried, canned, instant, ready-to-eat, and concentrated/paste. A detected modifier is excluded unless the recipe context explicitly requests it. This prevents a mis-mapped product (e.g. chocolate milk in porridge) from entering the basket. Russian matching uses Unicode-aware boundaries rather than JavaScript's ASCII-oriented `\\b`, so inflected Cyrillic product names are detected. This remains a conservative heuristic, not a complete semantic classifier; unmatched and unusual variants need further safeguards.
+
+
+## Live Lenta Integration API (extension adapter)
+
+The extension now includes a read-only client for the public Lenta Integration API, routed through its Manifest V3 background service worker so browser cross-origin access can use declared host permissions. It exposes store listing, nearest-store lookup, product search/details, categories, and category-product paging. Prices remain integer kopecks; raw package-size text is preserved rather than guessed into domain quantity units. API errors are surfaced, not silently converted into empty results. This is an API bridge only—the recipe feed and shopping basket UI have not yet been connected to live catalog results.
