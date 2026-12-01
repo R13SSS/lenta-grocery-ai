@@ -47,3 +47,10 @@
 2. Lenta session lifetime (owner: ~1 month) — iPhone log.
 3. Cron execution test; Queue consumer CPU ceiling on Free (Phase 04).
 4. Merge policy: nothing is merged into `main` without owner approval.
+
+
+## Feature branch update — 2026-12-01
+
+- Phase 03 feature work continues in draft PR #5; it is not merged or deployed.
+- Added a browser-extension read-only Lenta catalog search bridge (store picker, channel selector, paging, product price/discount display) using the public Integration API. Live API/browser validation and recipe-to-catalog basket wiring remain open.
+- Product variant compatibility safeguards expanded to Unicode Russian names, frozen/canned/processed variants, and plant-milk alternatives; CI validation pending for latest feature branch head.
