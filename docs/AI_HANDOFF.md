@@ -231,3 +231,11 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - Added synthetic integration tests for complete fresh estimate, unresolved mapping exclusion, missing catalog products, and stale catalog withholding of price estimate.
 - Added package README explaining the API, status semantics, and boundaries. This is domain integration only; live Lenta catalog/API and user UI remain unconnected.
 - Three commits for the milestone; no CI polling yet per owner preference to check GitHub only at major milestones.
+
+
+### 2026-12-01 — automatic product-variant guard milestone (in progress)
+- Added `product-variants.ts`, a brand/manufacturer-independent detector for flavor/processing modifiers (chocolate, berry, vanilla, banana, caramel, coffee, sweetened, smoked, marinated, spicy, seasoned).
+- Catalog matching now screens candidates against canonical ingredient + original recipe line context; modifiers not requested by the recipe are excluded. Explicit recipe variants can still match.
+- Added tests for new-brand independence, plain milk vs chocolate milk in porridge, explicit chocolate-milk recipe, and other variant mismatches.
+- Exported classifier from domain index and documented the safeguard.
+- This is a conservative heuristic guard; it does not yet replace comprehensive semantic product classification. CI has not been checked for this milestone per the user's preference to check only after substantial work is complete.
