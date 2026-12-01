@@ -109,6 +109,7 @@
     const moneyLine=/^(.*?)(?:\s{1,}|\s*[x×]\s*)(\d[\d\s]*[,.]\d{2})\s*(?:₽|руб\.?|р\.?\s*)?$/i;
     const items=[];
     for (const line of lines) {
+      if (/^(итого|сумма|оплачено|к оплате|возврат|скидка|баллы)\\b/i.test(line)) continue;
       const match=line.match(moneyLine);
       if (!match) continue;
       const name=match[1].replace(/\s*[x×]\s*[\d.,]+\s*(?:кг|г|шт|л|мл)?\s*$/i,'').trim();
