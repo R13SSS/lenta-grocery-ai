@@ -54,3 +54,8 @@
 - Phase 03 feature work continues in draft PR #5; it is not merged or deployed.
 - Added a browser-extension read-only Lenta catalog search bridge (store picker, channel selector, paging, product price/discount display) using the public Integration API. Live API/browser validation and recipe-to-catalog basket wiring remain open.
 - Product variant compatibility safeguards expanded to Unicode Russian names, frozen/canned/processed variants, and plant-milk alternatives; CI validation pending for latest feature branch head.
+
+
+### 2026-12-01 — Catalog UI milestone
+- Draft PR #5 now includes read-only live catalog search in the browser extension overlay (store search/selection, channel, pagination, product cards, price and discount display). API calls use the extension service worker with explicit host permissions and Lenta-origin message checks.
+- Latest validation checkpoint: GitHub Actions run #661 pending; no passing status claimed. The web research/browser tool could not fetch the Integration API endpoint directly, so live response/browser verification remains outstanding.
