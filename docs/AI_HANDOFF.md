@@ -222,3 +222,12 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - Retain source provenance and ingredient coverage where available. Missing or unmatched ingredient data must remain visible as incomplete estimates; never silently treat missing values as zero.
 - Apply this to imported USDA records too: authoritative source data does not certify the nutrient composition of the actual product or prepared meal.
 - This is a risk-reduction/product transparency requirement, **not a guarantee of legal immunity**. Before public launch, have the final wording and product flow reviewed for the relevant jurisdictions and consumer/health-claims rules.
+
+
+### 2026-12-01 — Recipe-to-basket workflow integration milestone (in progress)
+- Added `packages/domain-recipes/src/shopping-workflow.ts` to compose approved recipe mappings → scaled ingredient basket draft → quantity summary → catalog matching → package optimization → verified estimate.
+- Exports `buildShoppingWorkflow` and its input/result types from the domain index.
+- Statuses are fail-closed: `mapping-review`, `catalog-incomplete`, `price-incomplete`, or `ready`; incomplete/unverified data never produces a total estimate.
+- Added synthetic integration tests for complete fresh estimate, unresolved mapping exclusion, missing catalog products, and stale catalog withholding of price estimate.
+- Added package README explaining the API, status semantics, and boundaries. This is domain integration only; live Lenta catalog/API and user UI remain unconnected.
+- Three commits for the milestone; no CI polling yet per owner preference to check GitHub only at major milestones.
