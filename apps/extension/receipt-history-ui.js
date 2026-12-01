@@ -28,63 +28,26 @@
   const load=async()=>{try{const data=await chrome.storage.local.get(['lgaReceiptCandidates','lgaReceiptHistory']);const candidates=Array.isArray(data.lgaReceiptCandidates)?data.lgaReceiptCandidates:[],history=Array.isArray(data.lgaReceiptHistory)?data.lgaReceiptHistory:[];staged=candidates;status.textContent='Обнаружено в сессии: '+candidates.length+' · сохранено локально: '+history.length+'. Сначала проверьте список, затем нажмите «Сохранить найденное».';render(candidates);}catch(error){status.textContent='Не удалось загрузить локальную историю.';void globalThis.LgaDiagnostics?.error('RECEIPT_HISTORY_READ_FAILED','Ошибка чтения локальных чеков',error);}};
   const showSaved=async()=>{try{const data=await chrome.storage.local.get('lgaReceiptHistory'),history=Array.isArray(data.lgaReceiptHistory)?data.lgaReceiptHistory:[];staged=history;status.textContent='Локально сохранено '+history.length+' чеков. История не отправляется на сервер.';render(history);}catch(error){status.textContent='Не удалось прочитать сохранённую историю.';void globalThis.LgaDiagnostics?.error('RECEIPT_HISTORY_READ_FAILED','Ошибка чтения сохранённых чеков',error);}};
   const exportCsv=async()=>{try{const data=await chrome.storage.local.get('lgaReceiptHistory'),history=Array.isArray(data.lgaReceiptHistory)?data.lgaReceiptHistory:[];if(!history.length){status.textContent='Нет сохранённых чеков для экспорта.';return;}const q=value=>'"'+String(value??'').replace(/"/g,'""')+'"';const rows=[['Receipt ID','Date','Total RUB','Product','Item RUB','Quantity','Unit']];history.forEach(r=>(r.items||[]).forEach(item=>rows.push([r.id,r.date||'',r.totalKopecks===null?'':new Intl.NumberFormat('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}).format(r.totalKopecks/100),item.name,new Intl.NumberFormat('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}).format(item.priceKopecks/100),item.quantity||'',item.rawUnit||''])));const csv='\uFEFF'+rows.map(row=>row.map(q).join(';')).join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='lga-receipt-history.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent='CSV экспортирован ('+rows.length+' строк включая заголовок).';}catch(error){status.textContent='Не удалось экспортировать историю.';void globalThis.LgaDiagnostics?.error('RECEIPT_EXPORT_FAILED','Ошибка экспорта истории покупок',error);}};
-  const importFromLenta=async()=>{
+  const importFromLenta=()=>{
     const button=shadow.querySelector('#import-api');
     button.disabled=true;
-    try {
-      const formatDate=date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
-      const now=new Date(), endDate=formatDate(now);
-      const start=new Date(now); start.setFullYear(start.getFullYear()-1);
-      const startDate=formatDate(start);
-      const allOrders=[];
-      const limit=8, maxOrders=500;
-      status.textContent='Запрашиваю список покупок за последний год…';
-      for(let offset=0;offset<maxOrders;offset+=limit){
-        const url=new URL('/api-gateway/v1/purchases',location.origin);
-        url.search=new URLSearchParams({startDate,endDate,operationType:'all',limit:String(limit),offset:String(offset)}).toString();
-        const response=await fetch(url.toString(),{credentials:'include',headers:{Accept:'application/json'}});
-        if(!response.ok) throw new Error('Lenta API purchases: HTTP '+response.status);
-        const data=await response.json();
-        const page=Array.isArray(data?.OrderList)?data.OrderList:[];
-        allOrders.push(...page);
-        if(page.length<limit||allOrders.length>=maxOrders) break;
-      }
-      if(!allOrders.length){status.textContent='Сайт Ленты вернул пустую историю за выбранный период.';return;}
-      status.textContent='Найдено покупок: '+allOrders.length+'. Загружаю подробности…';
-      const detailed=[], workers=3;
-      let cursor=0, failed=0;
-      const worker=async()=>{
-        while(cursor<allOrders.length){
-          const order=allOrders[cursor++];
-          if(!order?.Id) continue;
-          try{
-            const detailUrl=new URL('/api-gateway/v1/purchases/details',location.origin);
-            detailUrl.search=new URLSearchParams({id:String(order.Id)}).toString();
-            const res=await fetch(detailUrl.toString(),{credentials:'include',headers:{Accept:'application/json'}});
-            if(!res.ok){failed++;continue;}
-            const payload=await res.json();
-            const normalized=core.extractLentaPurchases(payload,detailUrl.pathname);
-            if(normalized.length) detailed.push(...normalized);
-          }catch{failed++;}
-          if(cursor%10===0||cursor>=allOrders.length) status.textContent='Загружено подробностей: '+cursor+' из '+allOrders.length+' · найдено чеков: '+detailed.length;
-        }
-      };
-      await Promise.all(Array.from({length:Math.min(workers,allOrders.length)},worker));
-      const data=await chrome.storage.local.get('lgaReceiptCandidates');
-      const existing=Array.isArray(data.lgaReceiptCandidates)?data.lgaReceiptCandidates:[];
-      const map=new Map(existing.map(r=>[r.id,r]));
-      detailed.forEach(r=>map.set(r.id,r));
-      staged=[...map.values()].slice(-100);
-      await chrome.storage.local.set({lgaReceiptCandidates:staged});
-      status.textContent='История Ленты загружена: '+detailed.length+' чеков из '+allOrders.length+' покупок. Ошибок запросов: '+failed+'. Проверьте найденные чеки и нажмите «Сохранить найденное».';
-      render(staged);
-      void globalThis.LgaDiagnostics?.log('info','RECEIPT_API_IMPORT_COMPLETE','История покупок получена через API Ленты',{orders:allOrders.length,receipts:detailed.length,failed});
-    }catch(error){
-      const message=String(error?.message||error);
-      status.textContent=message.includes('HTTP 401')||message.includes('HTTP 403')?'Сессия Ленты недействительна или доступ запрещён. Перезайдите на lenta.com и попробуйте снова.':'Не удалось загрузить историю. '+message.slice(0,180);
-      void globalThis.LgaDiagnostics?.error('RECEIPT_API_IMPORT_FAILED','Не удалось получить историю покупок через API Ленты',error);
-    }finally{button.disabled=false;}
+    status.textContent='Ожидаю импорт из активной сессии Ленты…';
+    window.postMessage({source:'LGA_RECEIPT_IMPORT_COMMAND',action:'import'},location.origin);
   };
+  window.addEventListener('message',async event=>{
+    if(event.source!==window||event.origin!==location.origin||!event.data||event.data.source!=='LGA_RECEIPT_SESSION_DATA') return;
+    if(!['IMPORT_PROGRESS','IMPORT_NEEDS_SESSION','IMPORT_COMPLETE','IMPORT_FAILED'].includes(event.data.type)) return;
+    status.textContent=String(event.data.message||'');
+    if(event.data.type==='IMPORT_NEEDS_SESSION'||event.data.type==='IMPORT_FAILED'||event.data.type==='IMPORT_COMPLETE'){
+      const button=shadow.querySelector('#import-api');
+      button.disabled=false;
+      if(event.data.type==='IMPORT_COMPLETE'){
+        const message=status.textContent;
+        await load();
+        status.textContent=message;
+      }
+    }
+  });
   const scan=async()=>{const fromPage=core.scanDomText(document.body.innerText,location.href);try{const data=await chrome.storage.local.get('lgaReceiptCandidates'),existing=Array.isArray(data.lgaReceiptCandidates)?data.lgaReceiptCandidates:[],map=new Map(existing.map(r=>[r.id,r]));fromPage.forEach(r=>map.set(r.id,r));staged=[...map.values()].slice(-100);await chrome.storage.local.set({lgaReceiptCandidates:staged});status.textContent='На странице найдено '+fromPage.length+' чекоподобных блоков. Данные сетевой сессии могут появиться автоматически при открытии истории покупок. Всего кандидатов для проверки: '+staged.length+'.';render(staged);void globalThis.LgaDiagnostics?.log('info','RECEIPT_PAGE_SCAN_COMPLETE','Проверена видимая страница истории покупок',{found:fromPage.length});}catch(error){status.textContent='Сканирование завершилось ошибкой. Откройте диагностику.';void globalThis.LgaDiagnostics?.error('RECEIPT_PAGE_SCAN_FAILED','Не удалось разобрать страницу истории',error);}};
   const save=async()=>{if(!staged.length){status.textContent='Нечего сохранять. Сначала выполните сканирование страницы истории.';return;}try{const data=await chrome.storage.local.get('lgaReceiptHistory'),old=Array.isArray(data.lgaReceiptHistory)?data.lgaReceiptHistory:[],map=new Map(old.map(r=>[r.id,r]));staged.forEach(r=>map.set(r.id,r));const saved=[...map.values()].slice(-500);await chrome.storage.local.set({lgaReceiptHistory:saved});status.textContent='Сохранено локально: '+saved.length+' уникальных чеков. Повторный импорт не создаёт дубликаты.';void globalThis.LgaDiagnostics?.log('info','RECEIPT_HISTORY_IMPORTED','Пользователь подтвердил сохранение локальных чеков',{count:saved.length});}catch(error){status.textContent='Не удалось сохранить историю покупок.';void globalThis.LgaDiagnostics?.error('RECEIPT_HISTORY_IMPORT_FAILED','Ошибка сохранения истории покупок',error);}};
   shadow.querySelector('.launcher').addEventListener('click',()=>{panel.classList.toggle('open');if(panel.classList.contains('open'))void load();});
