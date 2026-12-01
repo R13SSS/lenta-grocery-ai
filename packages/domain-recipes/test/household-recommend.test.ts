@@ -45,6 +45,20 @@ describe('household recipe recommender', () => {
     expect(result[1]?.score).toBe((result[0]?.score ?? 0) - 6);
     expect(result[1]?.compatibilityStatus).toBe('compatible');
   });
+  it('excludes ingredients incompatible with any selected household diet', () => {
+    const sharedProfile = { ...profile, members: [
+      { id: 'm1', diet: 'omnivore' as const },
+      { id: 'm2', diet: 'vegetarian' as const },
+    ], meals: [{ occasion: 'dinner' as const, participantIds: ['m1', 'm2'] }] };
+    const fishRecipe = { id: 'fish-dinner', ...base, ingredientIds: ['fish'], ingredientClasses: { fish: 'fish' as const } };
+    expect(recommendHouseholdRecipes([fishRecipe], { profile: sharedProfile, occasion: 'dinner' })).toEqual([]);
+  });
+  it('supports configurable intolerance policy through household options', () => {
+    const intolerantProfile = { ...profile, members: [{ id: 'm1', diet: 'vegan' as const, constraints: [{ kind: 'intolerance' as const, ingredientId: 'soy' }] }] };
+    const soyRecipe = { id: 'soy', ...base, ingredientIds: ['soy'], ingredientClasses: { soy: 'plant' as const } };
+    expect(recommendHouseholdRecipes([soyRecipe], { profile: intolerantProfile, occasion: 'dinner' })[0]?.compatibilityStatus).toBe('needs-review');
+    expect(recommendHouseholdRecipes([soyRecipe], { profile: intolerantProfile, occasion: 'dinner', intolerancePolicy: 'exclude' })).toEqual([]);
+  });
   it('rejects invalid limits', () => {
     expect(() => recommendHouseholdRecipes([], { profile, occasion: 'dinner', limit: -1 })).toThrow();
   });

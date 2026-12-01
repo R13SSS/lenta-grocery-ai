@@ -161,3 +161,9 @@ File: `packages/domain-recipes/src/ingredients.ts`.
 - Latest CI (#537/#538) failed during typecheck. Root causes: wrong import path for IngredientDietClass, compatibility evaluator expects recipeId, exactOptionalPropertyTypes rejects explicit undefined optional options, and test score comparison used possibly undefined values.
 - Fixes: import shared classification from ingredients schema; adapt Recipe.id to recipeId at evaluator boundary; conditionally spread optional recommendation options; use safe test assertion.
 - Await CI for current commit. Household recommender remains an exported domain adapter (not wired into UI/feed); this step strengthens the domain integration and verifies constraints against the shared ranking engine.
+
+
+### 2026-12-01 — CI unit-test correction and expanded household integration tests
+- CI run #539/#540 showed typecheck, lint, packaging, forbidden-pattern and secret-scan passed; unit tests exposed a compatibility-test expectation that was incorrect: milk/dairy is allowed for vegetarian diets, so a shared omnivore + vegetarian meal was not incompatible. The test scenario was changed to fish, which is incompatible with vegetarian participant and correctly excluded.
+- Added household-adapter tests for mixed household diets (a fish recipe must be excluded for shared omnivore + vegetarian dinner) and configurable intolerance behavior (warn by default, hard exclude on explicit policy).
+- Re-run CI to verify the corrected test and full workflow.

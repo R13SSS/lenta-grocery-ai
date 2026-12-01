@@ -17,7 +17,7 @@ describe('recipe compatibility evaluator', () => {
     expect(evaluateRecipeCompatibility({ ...rice, ingredientIds: ['milk'], ingredientClasses: { milk: 'dairy' } }, constraints, []).status).toBe('excluded');
   });
   it('excludes a shared recipe if any selected participant diet conflicts', () => {
-    const recipe = { ...rice, ingredientIds: ['milk'], ingredientClasses: { milk: 'dairy' as const } };
+    const recipe = { ...rice, ingredientIds: ['fish'], ingredientClasses: { fish: 'fish' as const } };
     const mixed = { ...constraints, diets: ['omnivore' as const, 'vegetarian' as const], allergyIngredientIds: [], temporaryAvoidIngredientIds: [] };
     expect(evaluateRecipeCompatibility(recipe, mixed, []).status).toBe('excluded');
   });
