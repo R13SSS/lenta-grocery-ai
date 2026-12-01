@@ -26,3 +26,12 @@ The Foundation Foods reference uses values on a 100 g edible-portion basis. Reci
 - Nutrient composition varies with cultivar, brand, moisture, edible portion, cooking method, and source dataset.
 - A per-100 g record for a dry ingredient must not be used for cooked weights; state mismatches require a different record or review.
 - Coverage and missing values are surfaced. This is not a medical assessment, nutrient target, or deficiency diagnosis.
+
+
+## User-facing disclosure for nutrient estimates
+
+All nutrient values calculated from this dataset or recipe ingredient weights must be displayed as estimates, not exact product or meal facts. Put a short label directly beside the values (for example, **«Ориентировочные значения»** or **«Расчётное содержание нутриентов»**) and provide this fuller explanation in the recipe/nutrition details:
+
+> Показатели рассчитаны по справочным данным ингредиентов и указанным порциям. Фактический состав может отличаться в зависимости от продукта, бренда, рецептуры, количества, обработки и приготовления. Значения не являются лабораторным анализом и не предназначены для медицинской диагностики или назначения.
+
+Keep source provenance and data coverage visible where possible. If ingredient or nutrient data is missing, show the estimate as incomplete and do not silently substitute zero. Even data from an authoritative database such as USDA does not verify the exact composition of a specific packaged product or prepared meal. This disclosure reduces misrepresentation risk but is not a legal guarantee; review the final copy and UI against applicable rules before public launch.
