@@ -188,7 +188,7 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - Stage 3 limitation: no actual USDA nutrient dataset was populated in this pass because verified food IDs and nutrient values must be imported from the source rather than fabricated. The data adapter/calculation path is functional; starter values are test fixtures only.
 - Stage 4: added temporal intake pattern analyzer comparing recent 7-day tracked daily averages with a preceding 28-day personal baseline. Requires configurable minimum logging coverage, ignores incomplete nutrient days, and emits optional signals only when the recent average falls below a configurable relative threshold and confidence is sufficient. It is not a clinical target/deficiency diagnosis.
 - Added tests for nutrient import/unit conversion, recipe per-serving calculations, missing data coverage, date/option validation, sustained trend signal, insufficient history, and incomplete tracking.
-- Validation pending on latest commit; check CI and correct any failures before declaring complete.
+- Latest validation: CI run #552 (push) and #553 (PR) on commit `c2794b1` passed. The previous runs failed while corrections were being made; only the latest green SHA is considered validated.
 
 
 ### 2026-12-01 — CI lint feedback and corrective pass
@@ -204,3 +204,11 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 
 ### 2026-12-01 — temporal declaration cleanup
 - CI typecheck on prior attempt also showed a duplicate monitored-nutrient declaration introduced during the move; removed duplicate. Registry helper now narrows reviewed classes to the five explicit non-unknown classes; temporal test rows have an explicit type. Fresh CI pending.
+
+
+### 2026-12-01 — stages 2/3/4 follow-up CI accepted
+- Corrected the initial lint/typecheck issues across the ingredient registry, temporal analyzer and extension bundle, then verified the final current commit.
+- CI push run #552 and PR run #553 on `c2794b13c9d72bf53c9b86241ac241b032506417` passed (lint, typecheck, unit tests, Worker/D1, bundle, secret scan).
+- Stage 2: starter dictionary is implemented (80+ canonical food entries, Russian aliases and broad diet class evidence), not yet an exhaustive catalogue and not a substitute for checking packaged products.
+- Stage 3: USDA import/calculation API is implemented, but verified composition records have not yet been populated. Stage remains data-population partial.
+- Stage 4: time-window pattern analysis API implemented and tested; persistence of meal records and integration into the live app remains pending.
