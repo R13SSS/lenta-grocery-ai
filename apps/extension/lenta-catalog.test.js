@@ -19,6 +19,13 @@ describe('Lenta Integration API adapter',()=>{
     expect(result.total).toBe(1);
     expect(result.products[0]).toMatchObject({id:'123',name:'Молоко 2,5%',storeId:71,priceKopecks:12990,regularPriceKopecks:15990,packageDescription:'900 мл',productUrl:'https://lenta.com/product/moloko-25-123/'});
   });
+  it('parses only unambiguous product package sizes',()=>{
+    expect(globalThis.LgaLentaCatalogClient.parsePackageDescription('0,5 кг')).toMatchObject({packAmount:500,packUnit:'g'});
+    expect(globalThis.LgaLentaCatalogClient.parsePackageDescription('900 мл')).toMatchObject({packAmount:900,packUnit:'ml'});
+    expect(globalThis.LgaLentaCatalogClient.parsePackageDescription('2 x 500 г')).toMatchObject({packAmount:1000,packUnit:'g',packCount:2});
+    expect(globalThis.LgaLentaCatalogClient.parsePackageDescription('набор')).toBeNull();
+    expect(globalThis.LgaLentaCatalogClient.parsePackageDescription('по весу')).toBeNull();
+  });
   it('gets stores and category data with safe defaults',async()=>{
     const fakeFetch=async url=>({ok:true,status:200,json:async()=>url.includes('/v1/stores')?{stores:[{id:1}]}:{categories:[{id:9}]}});
     const api=clientFactory(fakeFetch);
