@@ -10,7 +10,7 @@
       const old = Array.isArray(current[CAPTURE_KEY]) ? current[CAPTURE_KEY] : [];
       const map = new Map(old.map(item => [item.id, item]));
       records.forEach(record => {
-        if (record && typeof record.id === 'string' && Array.isArray(record.items) && record.items.length >= 2) map.set(record.id, record);
+        if (record && typeof record.id === 'string' && Array.isArray(record.items) && record.items.length >= (record.source === 'lenta-api' ? 1 : 2)) map.set(record.id, record);
       });
       const merged = [...map.values()].slice(-MAX_RECORDS);
       await chrome.storage.local.set({ [CAPTURE_KEY]: merged });
