@@ -36,7 +36,7 @@
       const start=new Date(now); start.setFullYear(start.getFullYear()-1);
       const startDate=start.toISOString().slice(0,10);
       const allOrders=[];
-      const limit=50, maxOrders=500;
+      const limit=8, maxOrders=500;
       status.textContent='Запрашиваю список покупок за последний год…';
       for(let offset=0;offset<maxOrders;offset+=limit){
         const url=new URL('/api-gateway/v1/purchases',location.origin);
