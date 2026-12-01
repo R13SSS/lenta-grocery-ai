@@ -27,7 +27,7 @@ describe('Lenta Integration API adapter',()=>{
   });
   it('rejects invalid store IDs, channels, blank queries, and oversized pages before network',async()=>{
     let calls=0;
-    const api=clientFactory(async()=>{calls++;return{ok:true,status:200,json:async()=>({})};});
+    const api=clientFactory(async()=>{calls++;return {ok:true,status:200,json:async()=>({})};});
     await expect(api.searchProducts({query:'milk',storeId:0})).rejects.toThrow();
     await expect(api.searchProducts({query:'milk',storeId:71,channel:'bogus'})).rejects.toThrow();
     await expect(api.searchProducts({query:' ',storeId:71})).rejects.toThrow();
