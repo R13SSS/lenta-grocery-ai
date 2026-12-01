@@ -32,9 +32,10 @@
     const button=shadow.querySelector('#import-api');
     button.disabled=true;
     try {
-      const now=new Date(), endDate=now.toISOString().slice(0,10);
+      const formatDate=date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
+      const now=new Date(), endDate=formatDate(now);
       const start=new Date(now); start.setFullYear(start.getFullYear()-1);
-      const startDate=start.toISOString().slice(0,10);
+      const startDate=formatDate(start);
       const allOrders=[];
       const limit=8, maxOrders=500;
       status.textContent='Запрашиваю список покупок за последний год…';
