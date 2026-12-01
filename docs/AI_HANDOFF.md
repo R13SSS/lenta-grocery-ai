@@ -212,3 +212,13 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - Stage 2: starter dictionary is implemented (80+ canonical food entries, Russian aliases and broad diet class evidence), not yet an exhaustive catalogue and not a substitute for checking packaged products.
 - Stage 3: USDA import/calculation API is implemented, but verified composition records have not yet been populated. Stage remains data-population partial.
 - Stage 4: time-window pattern analysis API implemented and tested; persistence of meal records and integration into the live app remains pending.
+
+
+### Nutrition estimates — product/legal disclosure requirement (added 2026-12-01)
+- Any recipe, meal, ingredient, or per-serving nutrient numbers shown to users must be visibly labeled as **estimates / approximate values**. Do not present them as exact, guaranteed, laboratory-tested, or medically authoritative.
+- The disclaimer must be near the values (not only buried in terms/help), with a short label on cards/summary and a fuller explanation available on tap/hover/details.
+- Suggested short label: **«Расчётное содержание нутриентов»** or **«Ориентировочные значения»**.
+- Suggested user-facing explanation: **«Показатели рассчитаны по справочным данным ингредиентов и указанным порциям. Фактический состав может отличаться в зависимости от продукта, бренда, рецептуры, количества, обработки и приготовления. Значения не являются лабораторным анализом и не предназначены для медицинской диагностики или назначения.»**
+- Retain source provenance and ingredient coverage where available. Missing or unmatched ingredient data must remain visible as incomplete estimates; never silently treat missing values as zero.
+- Apply this to imported USDA records too: authoritative source data does not certify the nutrient composition of the actual product or prepared meal.
+- This is a risk-reduction/product transparency requirement, **not a guarantee of legal immunity**. Before public launch, have the final wording and product flow reviewed for the relevant jurisdictions and consumer/health-claims rules.
