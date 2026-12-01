@@ -116,7 +116,8 @@
         orders.push(...page);
         if(page.length===0||orders.length>=500) break;
       }
-      orders.splice(500);\n      if(!orders.length) { emitStatus('IMPORT_COMPLETE','История покупок пустая за выбранный период.',{orders:0,receipts:0,failed:0}); return; }
+      orders.splice(500);
+      if(!orders.length) { emitStatus('IMPORT_COMPLETE','История покупок пустая за выбранный период.',{orders:0,receipts:0,failed:0}); return; }
       emitStatus('IMPORT_PROGRESS','Найдено '+orders.length+' покупок. Загружаю подробности…',{orders:orders.length});
       let cursor=0,failed=0,received=0;
       const workers=Array.from({length:Math.min(3,orders.length)},async()=>{
