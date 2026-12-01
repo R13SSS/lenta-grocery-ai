@@ -9,7 +9,7 @@ const sourceAnimal='Meat-derived food group; excluded from vegetarian/vegan diet
 const sourceFish='Fish/seafood food group; excluded from vegetarian/vegan patterns per WHO Europe definitions.';
 const sourceDairy='Milk/dairy group; excluded from vegan diets per WHO Europe and VRG definitions.';
 const sourceEgg='Egg group; excluded from vegan diets per WHO Europe and VRG definitions.';
-const mk=(id:string,name:string,aliases:string[],cls:CanonicalIngredient['dietClass'],evidence:string):CanonicalIngredient=>({id,displayName:name,aliases,dietClass:cls,dietClassReviewed:true,dietClassEvidence:evidence});
+const mk=(id:string,name:string,aliases:string[],cls:'plant'|'animal'|'fish'|'dairy'|'egg',evidence:string):CanonicalIngredient=>({id,displayName:name,aliases,dietClass:cls,dietClassReviewed:true,dietClassEvidence:evidence});
 const p=(id:string,name:string,...a:string[])=>mk(id,name,a,'plant',sourcePlant);
 const m=(id:string,name:string,...a:string[])=>mk(id,name,a,'animal',sourceAnimal);
 const f=(id:string,name:string,...a:string[])=>mk(id,name,a,'fish',sourceFish);

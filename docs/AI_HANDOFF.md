@@ -200,3 +200,7 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 
 ### 2026-12-01 — temporal analyzer follow-up
 - Fixed monitored-nutrient declaration order in temporal analyzer (the previous correction missed the declaration placement); latest check is running on this change.
+
+
+### 2026-12-01 — temporal declaration cleanup
+- CI typecheck on prior attempt also showed a duplicate monitored-nutrient declaration introduced during the move; removed duplicate. Registry helper now narrows reviewed classes to the five explicit non-unknown classes; temporal test rows have an explicit type. Fresh CI pending.
