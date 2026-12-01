@@ -180,3 +180,12 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - Added tests for availability ranking, budget fit and strict-budget filtering, nutrition shortlist separation, mixed household diets, and intolerance policy.
 - CI on final integration head `1fd3e58`: push run #543 and PR run #544 both green. No local execution was performed; all validation was GitHub Actions.
 - Stage 1 (CI stabilization) is complete. Stage 5 is complete at domain API level, but live catalog data adapters, production feed/UI wiring, and verified nutrition data are still future work.
+
+
+### 2026-12-01 — stages 2, 3, 4 implementation pass
+- Stage 2: added a starter canonical ingredient registry with 80+ Russian food names/aliases, reviewed broad diet classes, evidence notes, and two definition/source references. Ambiguous/process-dependent items such as honey and stock remain unknown rather than being auto-certified. Registry tests cover count, unique IDs, aliases, normalization, and conservative unknowns.
+- Stage 3: added a USDA FoodData Central record adapter, explicit caller-provided nutrient-ID mapping (avoids guessing ID semantics), provenance fields (FDC record ID, dataset, URL, retrieval date, raw/cooked/dry/prepared state), strict unit conversion, per-100g record validation, and recipe total/per-serving calculations based on gram weights. Missing food/nutrient data remains visible and is not imputed as zero.
+- Stage 3 limitation: no actual USDA nutrient dataset was populated in this pass because verified food IDs and nutrient values must be imported from the source rather than fabricated. The data adapter/calculation path is functional; starter values are test fixtures only.
+- Stage 4: added temporal intake pattern analyzer comparing recent 7-day tracked daily averages with a preceding 28-day personal baseline. Requires configurable minimum logging coverage, ignores incomplete nutrient days, and emits optional signals only when the recent average falls below a configurable relative threshold and confidence is sufficient. It is not a clinical target/deficiency diagnosis.
+- Added tests for nutrient import/unit conversion, recipe per-serving calculations, missing data coverage, date/option validation, sustained trend signal, insufficient history, and incomplete tracking.
+- Validation pending on latest commit; check CI and correct any failures before declaring complete.

@@ -214,3 +214,9 @@ export type { IntolerancePolicy, RecipeCompatibilityCandidate, CompatibilityConf
 
 export { recommendHouseholdRecipes, recommendHouseholdRecipeFeed } from './household-recommend.js';
 export type { RecipeCatalogAvailability, HouseholdRecipeCandidate, HouseholdRecommendOptions, HouseholdRecipeRecommendation, HouseholdRecipeFeedOptions, HouseholdRecipeFeed } from './household-recommend.js';
+
+export { CANONICAL_INGREDIENTS, INGREDIENT_DIET_SOURCES } from './ingredient-registry.js';
+export { importFdcFood, validateNutrientFoodRecords, calculateRecipeNutrients, NutrientCompositionError } from './nutrient-composition.js';
+export type { NutrientUnit, FoodState, NutrientAmount, NutrientFoodRecord, FdcNutrientRow, FdcFoodImport, RecipeIngredientWeight, NutrientRecipeCalculation } from './nutrient-composition.js';
+export { analyzeDietaryPatternOverTime, TemporalDietAnalysisError } from './temporal-diet-analysis.js';
+export type { LoggedMealNutrients, TemporalDietAnalysisOptions, TemporalDietAnalysisResult } from './temporal-diet-analysis.js';
