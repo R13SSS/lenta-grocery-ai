@@ -1,6 +1,6 @@
 (() => {
   if (globalThis.LgaCatalogBasket) return;
-  const UNIT_MAP={g:'g',гр:'g',г:'g',kg:'g',кг:'g',мл:'ml',ml:'ml,l':'ml',л:'ml',шт:'piece',штука:'piece',штук:'piece',pcs:'piece'};
+  const UNIT_MAP={g:'g',гр:'g',г:'g',kg:'g',кг:'g',мл:'ml',ml:'ml',l:'ml',л:'ml',шт:'piece',штука:'piece',штук:'piece',pcs:'piece'};
   const parseAmount=(text)=>{
     if(typeof text!=='string')return null;
     const value=text.normalize('NFKC').trim().replace(/,/g,'.');
