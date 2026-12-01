@@ -262,3 +262,11 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - Added fake-fetch tests for URL/query construction, metadata normalization, basic store/category reads, invalid inputs, and HTTP failures. Test files are present but CI not yet checked.
 - The extension can now query real catalog data on demand, but this adapter is not yet surfaced in the recipe feed/basket UI. Live API reachability/CORS and response shape still need browser-side confirmation.
 - Public API research: official `https://lenta.com/llms.txt`; base URL `https://integration.api.lenta.com`; catalog query uses `stores`, `channel`, `query`, `limit`, `offset`, and `retailBrand=lo`. API read-only behavior and no-auth requirements are documented by Lenta. The API response cannot be fetched through this session's web interface, so no live response is claimed.
+
+
+### 2026-12-01 — live catalog search surfaced in extension UI
+- Added a new Catalog tab in the Lenta companion overlay with address/name filtering of the store list, explicit store selection, delivery/pickup channel selection, text search, 20-item paging, and product cards showing catalog prices/discounts and product-page links.
+- Search and store choices are saved locally. No catalog data is fetched until the user opens the catalog tab; no automatic purchase/cart actions are performed.
+- Extension integration uses the background bridge from the previous milestone. It remains read-only and requires the user to confirm the exact store before querying; no store ID was guessed.
+- CSS and UI were patched in `apps/extension/user-overlay.js`. This is a working UI implementation in the feature branch, not yet validated by CI or a real browser session.
+- Updated root README and project status. Next milestone: verify syntax/build/CI at a milestone boundary, then browser-side API access and store selection on the user's actual Lenta session, and connect selected recipe ingredients to catalog search/matching without guessing package units or ingredient identity.
