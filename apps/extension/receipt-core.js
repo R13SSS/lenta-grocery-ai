@@ -78,12 +78,7 @@
     const walk = (node, path = '') => {
       if (!node || typeof node !== 'object' || visited++ > 12000) return;
       if (Array.isArray(node)) {
-        const items = node.map(normalizeItem).filter(Boolean);
-        if (items.length >= 2 && ITEM_ARRAY_KEYS.test(path)) {
-          const receipt = buildReceipt(node, items, sourceUrl, path);
-          if (receipt && !seen.has(receipt.id)) { seen.add(receipt.id); found.push(receipt); }
-        }
-        node.slice(0,1000).forEach((value,i)=>walk(value, path));
+        node.slice(0,1000).forEach((value)=>walk(value, path));
         return;
       }
       const rawItems = Object.entries(node).find(([key,value])=>ITEM_ARRAY_KEYS.test(key)&&Array.isArray(value));
