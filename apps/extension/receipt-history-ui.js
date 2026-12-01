@@ -1,0 +1,38 @@
+(() => {
+  if (document.getElementById('lga-receipt-widget')) return;
+  const core=globalThis.LgaReceiptCore;
+  if(!core) return;
+  const host=document.createElement('div'),shadow=host.attachShadow({mode:'closed'});
+  host.id='lga-receipt-widget';
+  shadow.innerHTML=`
+    <style>
+      *{box-sizing:border-box;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+      .launcher{position:fixed;right:22px;bottom:86px;z-index:2147483647;border:1px solid #222;border-radius:999px;background:#242424;color:#fff;padding:12px 16px;font-size:13px;font-weight:700;box-shadow:0 6px 24px #0002;cursor:pointer}
+      .panel{position:fixed;right:18px;bottom:138px;width:min(410px,calc(100vw - 32px));max-height:min(70vh,620px);overflow:auto;background:#fff;color:#202124;z-index:2147483647;border:1px solid #ddd;border-radius:18px;box-shadow:0 15px 50px #0003;display:none;padding:16px}
+      .panel.open{display:block}.header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.header h2{margin:0;font-size:17px}.close{border:0;background:#eee;border-radius:50%;width:30px;height:30px;font-size:18px;cursor:pointer}
+      .info{font-size:12px;line-height:1.5;color:#676b70;margin:0 0 12px}.btn{border:0;border-radius:10px;padding:11px 12px;font-size:12px;font-weight:700;cursor:pointer}.primary{background:#ffcf32;color:#171717}.secondary{background:#eee;color:#333}.actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.status{background:#f6f7f8;border-radius:11px;padding:10px;font-size:12px;color:#555;line-height:1.45;white-space:pre-wrap;margin:10px 0}.list{display:grid;gap:8px;margin-top:12px}.receipt{border:1px solid #eee;border-radius:12px;padding:11px}.receipt h3{margin:0 0 6px;font-size:13px}.receipt p{margin:0;font-size:11px;color:#666;line-height:1.45}.receipt .amount{font-weight:750;color:#202124;margin:5px 0}.foot{font-size:10px;color:#999;margin-top:12px}
+    </style>
+    <button class="launcher" type="button">🧾 История покупок</button>
+    <section class="panel" role="dialog" aria-label="История покупок"><div class="header"><h2>История покупок</h2><button class="close" type="button">×</button></div>
+    <p class="info">Сбор работает только локально. Откройте страницу истории чеков/покупок на сайте Ленты. Расширение проверяет видимые данные страницы и подходящие JSON-ответы сессии. Найденные данные покажет перед сохранением.</p>
+    <div class="actions"><button class="btn primary" id="scan">Сканировать текущую страницу</button><button class="btn secondary" id="save">Сохранить найденное</button><button class="btn secondary" id="refresh">Обновить</button></div>
+    <div class="status" id="status">Найденных чеков пока нет. Перейдите к истории покупок Ленты и нажмите «Сканировать».</div><div class="list" id="list"></div>
+    <p class="foot">Сохраняются только нормализованные позиции чеков: названия, суммы, дата и количество. Никакие данные не отправляются на сервер.</p></section>`;
+  const panel=shadow.querySelector('.panel'),status=shadow.querySelector('#status'),list=shadow.querySelector('#list');
+  let staged=[];
+  const fmt=(kopecks)=>kopecks===null?'Сумма неизвестна':(kopecks/100).toLocaleString('ru-RU',{style:'currency',currency:'RUB'});
+  const render=records=>{
+    list.innerHTML=records.map(r=>'<article class="receipt"><h3>'+escapeHtml(r.date?new Date(r.date).toLocaleString('ru-RU'):'Чек без даты')+'</h3><p>'+r.items.length+' позиций · '+escapeHtml(r.source)+'</p><div class="amount">'+fmt(r.totalKopecks)+'</div><p>'+r.items.slice(0,5).map(i=>escapeHtml(i.name)+' — '+fmt(i.priceKopecks)).join('<br>')+(r.items.length>5?'…':'')+'</p></article>').join('');
+  };
+  const escapeHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const load=async()=>{try{const data=await chrome.storage.local.get(['lgaReceiptCandidates','lgaReceiptHistory']);const candidates=Array.isArray(data.lgaReceiptCandidates)?data.lgaReceiptCandidates:[],history=Array.isArray(data.lgaReceiptHistory)?data.lgaReceiptHistory:[];staged=candidates;status.textContent='Обнаружено в сессии: '+candidates.length+' · сохранено локально: '+history.length+'. Сначала проверьте список, затем нажмите «Сохранить найденное».';render(candidates);}catch(error){status.textContent='Не удалось загрузить локальную историю.';void globalThis.LgaDiagnostics?.error('RECEIPT_HISTORY_READ_FAILED','Ошибка чтения локальных чеков',error);}};
+  const scan=async()=>{const fromPage=core.scanDomText(document.body.innerText,location.href);try{const data=await chrome.storage.local.get('lgaReceiptCandidates'),existing=Array.isArray(data.lgaReceiptCandidates)?data.lgaReceiptCandidates:[],map=new Map(existing.map(r=>[r.id,r]));fromPage.forEach(r=>map.set(r.id,r));staged=[...map.values()].slice(-100);await chrome.storage.local.set({lgaReceiptCandidates:staged});status.textContent='На странице найдено '+fromPage.length+' чекоподобных блоков. Данные сетевой сессии могут появиться автоматически при открытии истории покупок. Всего кандидатов для проверки: '+staged.length+'.';render(staged);void globalThis.LgaDiagnostics?.log('info','RECEIPT_PAGE_SCAN_COMPLETE','Проверена видимая страница истории покупок',{found:fromPage.length});}catch(error){status.textContent='Сканирование завершилось ошибкой. Откройте диагностику.';void globalThis.LgaDiagnostics?.error('RECEIPT_PAGE_SCAN_FAILED','Не удалось разобрать страницу истории',error);}};
+  const save=async()=>{if(!staged.length){status.textContent='Нечего сохранять. Сначала выполните сканирование страницы истории.';return;}try{const data=await chrome.storage.local.get('lgaReceiptHistory'),old=Array.isArray(data.lgaReceiptHistory)?data.lgaReceiptHistory:[],map=new Map(old.map(r=>[r.id,r]));staged.forEach(r=>map.set(r.id,r));const saved=[...map.values()].slice(-500);await chrome.storage.local.set({lgaReceiptHistory:saved});status.textContent='Сохранено локально: '+saved.length+' уникальных чеков. Повторный импорт не создаёт дубликаты.';void globalThis.LgaDiagnostics?.log('info','RECEIPT_HISTORY_IMPORTED','Пользователь подтвердил сохранение локальных чеков',{count:saved.length});}catch(error){status.textContent='Не удалось сохранить историю покупок.';void globalThis.LgaDiagnostics?.error('RECEIPT_HISTORY_IMPORT_FAILED','Ошибка сохранения истории покупок',error);}};
+  shadow.querySelector('.launcher').addEventListener('click',()=>{panel.classList.toggle('open');if(panel.classList.contains('open'))void load();});
+  shadow.querySelector('.close').addEventListener('click',()=>panel.classList.remove('open'));
+  shadow.querySelector('#scan').addEventListener('click',()=>void scan());
+  shadow.querySelector('#save').addEventListener('click',()=>void save());
+  shadow.querySelector('#refresh').addEventListener('click',()=>void load());
+  document.documentElement.append(host);
+  void globalThis.LgaDiagnostics?.log('info','RECEIPT_UI_READY','Панель локального импорта истории покупок установлена');
+})();
