@@ -23,10 +23,12 @@
   };
   const parseRecipeLine=(text)=>{
     if(typeof text!=='string')return null;
-    const trimmed=text.trim();
-    const parsed=parseAmount(trimmed.replace(/^(?:[-•]\\s*)/,''));
+    const trimmed=text.trim().replace(/^(?:[-•]\\s*)/,'');
+    const suffix=/^(.+?)\\s*[—–-]\\s*(\\d+(?:[.,]\\d+)?)\\s*(кг|kg|г|гр|g|л|l|мл|ml|шт\\.?|штук|штука|pcs)\\s*$/iu.exec(trimmed);
+    if(suffix){const parsed=parseAmount(suffix[2]+' '+suffix[3]);const ingredientName=suffix[1].trim();if(!parsed||!ingredientName)return null;return{ingredientName,amount:parsed.amount,unit:parsed.unit,sourceText:text};}
+    const parsed=parseAmount(trimmed);
     if(!parsed||parsed.unit==='unknown')return null;
-    const ingredientName=trimmed.replace(/^(?:[-•]\\s*)?\\d+(?:[.,]\\d+)?\\s*(?:кг|kg|г|гр|g|л|l|мл|ml|шт\\.?|штук|штука|pcs)\\s*/iu,'').replace(/^[—–-]+/,'').trim();
+    const ingredientName=trimmed.replace(/^\\d+(?:[.,]\\d+)?\\s*(?:кг|kg|г|гр|g|л|l|мл|ml|шт\\.?|штук|штука|pcs)\\s*/iu,'').trim();
     if(!ingredientName)return null;
     return{ingredientName,amount:parsed.amount,unit:parsed.unit,sourceText:text};
   };
