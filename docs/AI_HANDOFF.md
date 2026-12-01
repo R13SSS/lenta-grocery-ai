@@ -239,3 +239,10 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - Added tests for new-brand independence, plain milk vs chocolate milk in porridge, explicit chocolate-milk recipe, and other variant mismatches.
 - Exported classifier from domain index and documented the safeguard.
 - This is a conservative heuristic guard; it does not yet replace comprehensive semantic product classification. CI has not been checked for this milestone per the user's preference to check only after substantial work is complete.
+
+
+### 2026-12-01 — Unicode-aware automatic product semantics guard (follow-up)
+- Corrected Russian variant matching to use Unicode-aware letter/number boundaries; the previous use of JavaScript `\\b` could fail on Cyrillic text.
+- Removed a duplicated/incorrect coffee-token pattern and expanded modifiers to frozen, dried, canned, instant, ready-to-eat, and concentrated/paste products, in addition to flavor/processing modifiers already covered.
+- Added regression coverage for inflected Cyrillic labels, brand independence, plain-vs-chocolate milk, explicit variants, canned tomatoes, frozen berries, and tomato paste context.
+- This is still a conservative heuristic. It is not yet a full ingredient-role/product-state semantic model; tests and CI are deferred until the next larger integration milestone.
