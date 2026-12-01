@@ -16,3 +16,8 @@ npm ci            # Node 22
 npm run ci        # forbidden patterns, lint, typecheck, unit + Worker tests
 npm run dev -w @lga/worker   # local Worker with local D1
 ```
+
+
+## Live product catalog in the browser extension
+
+The Lenta companion extension includes a read-only live catalog tab: choose a store from the fetched store list, select delivery or pickup channel, search products, view current catalog prices/discounts and open product pages. API calls run through a Manifest V3 background worker; this feature is not yet connected to the recipe-generated basket. Prices and stock are online-catalog signals, not guarantees of shelf availability.
