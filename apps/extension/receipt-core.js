@@ -131,12 +131,15 @@
       const rawItems = Array.isArray(order.OrderItemList) ? order.OrderItemList : [];
       const items = rawItems.map(item => {
         if (!item || typeof item.Name !== 'string') return null;
-        const linePrice = parseMoney(item.Price, 'price');
-        const unitPrice = parseMoney(item.PositionValue, 'unitPrice');
+        // PositionValue is the authoritative paid line total (Price × rounded Quantity
+        // is not reliable for weighed products). Price is the unit price.
+        const paidLineTotal = parseMoney(item.PositionValue, 'price');
+        const unitPrice = parseMoney(item.Price, 'unitPrice');
         const quantity = item.Quantity;
         return {
           name: item.Name.trim().slice(0, 180),
-          priceKopecks: linePrice !== null ? linePrice : (unitPrice !== null && Number.isFinite(quantity) ? Math.floor(unitPrice * quantity + 0.5) : null),
+          catalogProductId: item.Id == null ? null : String(item.Id).slice(0, 80),
+          priceKopecks: paidLineTotal,
           unitPriceKopecks: unitPrice,
           quantity: quantity == null ? null : String(quantity).slice(0, 40),
           rawUnit: null
