@@ -246,3 +246,10 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - Removed a duplicated/incorrect coffee-token pattern and expanded modifiers to frozen, dried, canned, instant, ready-to-eat, and concentrated/paste products, in addition to flavor/processing modifiers already covered.
 - Added regression coverage for inflected Cyrillic labels, brand independence, plain-vs-chocolate milk, explicit variants, canned tomatoes, frozen berries, and tomato paste context.
 - This is still a conservative heuristic. It is not yet a full ingredient-role/product-state semantic model; tests and CI are deferred until the next larger integration milestone.
+
+
+### 2026-12-01 — plant-based milk alternative protection
+- Added a brand-independent signal for plant-based milk/drink naming patterns, including reverse order labels such as «напиток овсяный».
+- Product alternatives mapped incorrectly to canonical dairy milk are rejected unless the recipe context explicitly asks for the alternative. The signal is only applied to beverage/milk phrases, not isolated words like «овсяный».
+- Regression cases added for regular milk recipes vs oat milk and explicit oat-milk recipes.
+- No CI check performed yet; validation is deferred to the next major integration checkpoint as requested.
