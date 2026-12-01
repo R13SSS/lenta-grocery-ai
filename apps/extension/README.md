@@ -106,3 +106,11 @@ The orchestrator is an integration boundary, not a connected AI provider or fini
 The site overlay now includes an AI conversation tab in conversational mode. It provides a message composer, starter prompts, locally persisted conversation history, and passes the current demo recipe catalogue, shopper preferences, and feedback as context to the orchestrator. In background mode the chat tab is hidden and the user continues to see recipe selections only. The mode is read from the developer settings store.
 
 The UI does not fabricate answers when the provider is absent: it shows an explicit explanation that AI is not connected while the recipe experience remains available. A real provider adapter must still be supplied as `globalThis.LgaAIProvider.complete`. Provider-side conversation output is not treated as an applied menu edit; only locally validated proposals are surfaced, and even those require a separate user-confirmation/application flow that has not yet been implemented.
+
+
+## Receipt history scanner (experimental)
+
+A local-only scanner button **🧾 История покупок** is now injected separately from the recipe drawer. It observes bounded same-origin JSON responses whose URLs look like receipt/order/purchase history and scans visible receipt text when the user presses the scan button. Only normalized receipt candidates are stored; raw response payloads are not persisted. Review candidates and explicitly import them into `lgaReceiptHistory`. No receipt data is uploaded.
+
+
+See [receipt scanner guide](../../docs/RECEIPT_HISTORY_SCANNER.md) for limitations and how to test it. Lenta's live API schema and endpoint names remain unverified; this is a compatibility probe, not a confirmed API integration.
