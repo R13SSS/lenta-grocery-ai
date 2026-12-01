@@ -1,30 +1,37 @@
-/** Lightweight, language-aware product variant detection. Brand/manufacturer tokens are intentionally ignored. */
-export type ProductVariantKind = 'flavored' | 'sweetened' | 'smoked' | 'marinated' | 'spicy' | 'seasoned';
+/** Brand-independent, conservative detection of meaningful food-product modifiers. */
+export type ProductVariantKind =
+  | 'flavored' | 'sweetened' | 'smoked' | 'marinated' | 'spicy' | 'seasoned'
+  | 'frozen' | 'dried' | 'canned' | 'instant' | 'ready-to-eat' | 'concentrated';
 export interface ProductVariantSignal { kind: ProductVariantKind; token: string; }
-const VARIANT_RULES: readonly {kind:ProductVariantKind;pattern:RegExp;token:string}[]=[
- {kind:'flavored',pattern:/\b(?:шоколадн\w*|chocolate)\b/iu,token:'chocolate'},
- {kind:'flavored',pattern:/\b(?:клубничн\w*|ягодн\w*|strawberry|berry)\b/iu,token:'berry'},
- {kind:'flavored',pattern:/\b(?:ванильн\w*|vanilla)\b/iu,token:'vanilla'},
- {kind:'flavored',pattern:/\b(?:бананов\w*|banana)\b/iu,token:'banana'},
- {kind:'flavored',pattern:/\b(?:карамельн\w*|карамел\w*|caramel)\b/iu,token:'caramel'},
- {kind:'flavored',pattern:/\b(?:кофейн\w*|кофейн\w*|coffee)\b/iu,token:'coffee'},
- {kind:'sweetened',pattern:/\b(?:сладк\w*|с сахар\w*|подслащ\w*|sweetened|sugar)\b/iu,token:'sweetened'},
- {kind:'smoked',pattern:/\b(?:копч[её]н\w*|smoked)\b/iu,token:'smoked'},
- {kind:'marinated',pattern:/\b(?:маринован\w*|marinated)\b/iu,token:'marinated'},
- {kind:'spicy',pattern:/\b(?:остр\w*|spicy|hot)\b/iu,token:'spicy'},
- {kind:'seasoned',pattern:/\b(?:приправ\w*|с пряност\w*|seasoned)\b/iu,token:'seasoned'},
+type VariantRule = { kind: ProductVariantKind; pattern: RegExp; token: string };
+/** Unicode letter/number boundaries work for Russian names (unlike JS \b). */
+const VARIANT_RULES: readonly VariantRule[] = [
+  {kind:'flavored',pattern:/(?<![\p{L}\p{N}])(?:шоколад\p{L}*|chocolate)(?![\p{L}\p{N}])/iu,token:'chocolate'},
+  {kind:'flavored',pattern:/(?<![\p{L}\p{N}])(?:клубнич\p{L}*|ягод\p{L}*|землянич\p{L}*|strawberry|berry)(?![\p{L}\p{N}])/iu,token:'berry'},
+  {kind:'flavored',pattern:/(?<![\p{L}\p{N}])(?:ваниль\p{L}*|vanilla)(?![\p{L}\p{N}])/iu,token:'vanilla'},
+  {kind:'flavored',pattern:/(?<![\p{L}\p{N}])(?:банан\p{L}*|banana)(?![\p{L}\p{N}])/iu,token:'banana'},
+  {kind:'flavored',pattern:/(?<![\p{L}\p{N}])(?:карамел\p{L}*|caramel)(?![\p{L}\p{N}])/iu,token:'caramel'},
+  {kind:'flavored',pattern:/(?<![\p{L}\p{N}])(?:кофейн\p{L}*|кофе\p{L}*|coffee)(?![\p{L}\p{N}])/iu,token:'coffee'},
+  {kind:'sweetened',pattern:/(?<![\p{L}\p{N}])(?:сладк\p{L}*|с\s+сахар\p{L}*|подслащ\p{L}*|sweetened|sugar\s+added)(?![\p{L}\p{N}])/iu,token:'sweetened'},
+  {kind:'smoked',pattern:/(?<![\p{L}\p{N}])(?:копч\p{L}*|smoked)(?![\p{L}\p{N}])/iu,token:'smoked'},
+  {kind:'marinated',pattern:/(?<![\p{L}\p{N}])(?:маринован\p{L}*|marinated)(?![\p{L}\p{N}])/iu,token:'marinated'},
+  {kind:'spicy',pattern:/(?<![\p{L}\p{N}])(?:остр\p{L}*|spicy)(?![\p{L}\p{N}])/iu,token:'spicy'},
+  {kind:'seasoned',pattern:/(?<![\p{L}\p{N}])(?:приправ\p{L}*|с\s+пряност\p{L}*|seasoned)(?![\p{L}\p{N}])/iu,token:'seasoned'},
+  {kind:'frozen',pattern:/(?<![\p{L}\p{N}])(?:заморож\p{L}*|морожен\p{L}*|frozen)(?![\p{L}\p{N}])/iu,token:'frozen'},
+  {kind:'dried',pattern:/(?<![\p{L}\p{N}])(?:суш[её]н\p{L}*|вялен\p{L}*|dried|dehydrated)(?![\p{L}\p{N}])/iu,token:'dried'},
+  {kind:'canned',pattern:/(?<![\p{L}\p{N}])(?:консерв\p{L}*|в\s+банке|canned|tinned)(?![\p{L}\p{N}])/iu,token:'canned'},
+  {kind:'instant',pattern:/(?<![\p{L}\p{N}])(?:быстр\p{L}*\s+приготов\p{L}*|instant|quick\s+cook)(?![\p{L}\p{N}])/iu,token:'instant'},
+  {kind:'ready-to-eat',pattern:/(?<![\p{L}\p{N}])(?:готов\p{L}*\s+к\s+употреб\p{L}*|ready\s+to\s+eat|ready\s+made)(?![\p{L}\p{N}])/iu,token:'ready-to-eat'},
+  {kind:'concentrated',pattern:/(?<![\p{L}\p{N}])(?:концентр\p{L}*|паст\p{L}*|concentrated|paste)(?![\p{L}\p{N}])/iu,token:'concentrated'},
 ];
-export function detectProductVariants(name:string):ProductVariantSignal[]{
- const text=name.normalize('NFKC').toLocaleLowerCase('ru-RU');
- return VARIANT_RULES.filter(rule=>rule.pattern.test(text)).map(({kind,token})=>({kind,token}));
+export function detectProductVariants(name: string): ProductVariantSignal[] {
+  const normalized = name.normalize('NFKC');
+  return VARIANT_RULES.filter(rule => rule.pattern.test(normalized)).map(({kind,token}) => ({kind,token}));
 }
-/** Reject meaningful variants absent from the recipe context, avoiding brand-specific rules. */
-export function isProductVariantCompatible(productName:string,recipeContext:string):boolean {
- const detected=detectProductVariants(productName);
- if(!detected.length)return true;
- const context=recipeContext.normalize('NFKC').toLocaleLowerCase('ru-RU');
- return detected.every(signal=>{
-  const rule=VARIANT_RULES.find(candidate=>candidate.token===signal.token);
-  return !!rule&&rule.pattern.test(context);
- });
+/** Exclude products with explicit modifiers not requested by the recipe context. */
+export function isProductVariantCompatible(productName: string, recipeContext: string): boolean {
+  const signals = detectProductVariants(productName);
+  if (!signals.length) return true;
+  const normalizedContext = recipeContext.normalize('NFKC');
+  return signals.every(signal => VARIANT_RULES.find(rule => rule.token === signal.token)?.pattern.test(normalizedContext) ?? false);
 }
