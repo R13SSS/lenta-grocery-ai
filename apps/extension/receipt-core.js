@@ -136,7 +136,7 @@
         const quantity = item.Quantity;
         return {
           name: item.Name.trim().slice(0, 180),
-          priceKopecks: linePrice !== null ? linePrice : (unitPrice !== null && Number.isFinite(quantity) ? Math.round(unitPrice * quantity) : null),
+          priceKopecks: linePrice !== null ? linePrice : (unitPrice !== null && Number.isFinite(quantity) ? Math.floor(unitPrice * quantity + 0.5) : null),
           unitPriceKopecks: unitPrice,
           quantity: quantity == null ? null : String(quantity).slice(0, 40),
           rawUnit: null
