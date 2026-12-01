@@ -104,7 +104,7 @@ File: `packages/domain-recipes/src/ingredients.ts`.
 - Tests verify safe unknown defaults, evidence requirements, and rejection of invalid runtime values.
 
 ### Next task (start here)
-**Recipe compatibility/feasibility integration and review**:
+**Review household recommender integration and its CI results**, then improve conservative metadata handling and test coverage. The first adapter has been added in this follow-up commit.
 1. Define explicit recipe metadata needed for compatibility: ingredient IDs/categories, diet compatibility tags or verified classifications, required equipment, and optional alternate method/equipment. Avoid guessing ingredient classifications.
 2. For selected meal participants, evaluate compatibility against each participant's diet and combined constraints.
 3. Allergy + temporary avoidance = strict exclusion; intolerance = explicit configurable/strong constraint with transparent behavior (do not silently conflate with allergy); dislikes = soft penalty.
@@ -146,3 +146,11 @@ File: `packages/domain-recipes/src/ingredients.ts`.
 - Inspected latest CI run #532 and confirmed two TypeScript errors: compatibility equipment narrowing and duplicate exported `IngredientDietClass`.
 - Fix: preserve `KitchenEquipment` type by deduplicating required equipment with `Set` (instead of generic string sorting); compatibility now imports shared `IngredientDietClass` from canonical ingredient schema; index exports the type only once.
 - Re-run CI on the corrected commit; do not assume pass until complete.
+
+
+### 2026-12-01 — household-aware recommender adapter
+- Added `recommendHouseholdRecipes()` as a separate domain wrapper that accepts household profiles and meal occasion, runs hard compatibility exclusions before taste ranking, and places confirmed-compatible recipes ahead of `needs-review` recipes.
+- Unmapped ingredient lines or zero resolved ingredient IDs are explicitly marked `needs-review`, never certified compatible. Unknown ingredient classes remain review-needed.
+- Adapter returns compatibility status and explanations alongside taste score. Dislikes remain soft penalties; allergies and temporary avoidance remain strict.
+- Tests cover hard exclusions, compatibility-first ranking, unresolved ingredient review status, missing equipment, and invalid limits.
+- This is not yet wired into the live UI/feed. Full catalog ingredient mapping is still incomplete, so candidates with unresolved data are surfaced as review-needed.

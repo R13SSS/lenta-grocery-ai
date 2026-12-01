@@ -211,3 +211,6 @@ export type { DietPattern, FoodConstraintKind, FoodConstraint, MealOccasion, Kit
 
 export { evaluateRecipeCompatibility } from './compatibility.js';
 export type { IntolerancePolicy, RecipeCompatibilityCandidate, CompatibilityConfig, CompatibilityStatus, RecipeCompatibilityResult } from './compatibility.js';
+
+export { recommendHouseholdRecipes } from './household-recommend.js';
+export type { HouseholdRecipeCandidate, HouseholdRecommendOptions, HouseholdRecipeRecommendation } from './household-recommend.js';
