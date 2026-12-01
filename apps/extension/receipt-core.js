@@ -19,13 +19,13 @@
   };
   function parseMoney(value, keyHint = '') {
     if (typeof value === 'number' && Number.isFinite(value)) {
-      if (/kopeck|minor|cent|коп/i.test(keyHint)) return Math.round(value);
-      return Math.round(value * 100);
+      if (/kopeck|minor|cent|коп/i.test(keyHint)) return Math.floor(value + 0.5);
+      return Math.floor(value * 100 + 0.5);
     }
     if (typeof value === 'string') {
       const cleaned = value.replace(/[^\d,.-]/g, '').replace(',', '.');
       const amount = Number(cleaned);
-      if (Number.isFinite(amount)) return Math.round(amount * 100);
+      if (Number.isFinite(amount)) return Math.floor(amount * 100 + 0.5);
     }
     if (value && typeof value === 'object') {
       const amount = getField(value, ['value','amount','price']);
