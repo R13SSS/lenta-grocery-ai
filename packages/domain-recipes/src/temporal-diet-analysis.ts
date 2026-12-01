@@ -9,13 +9,13 @@ export function analyzeDietaryPatternOverTime(records:readonly LoggedMealNutrien
  const asOf=dateNumber(asOfDate),recentDays=options.recentDays??DEFAULTS.recentDays,baselineDays=options.baselineDays??DEFAULTS.baselineDays,minDays=options.minimumTrackedDays??DEFAULTS.minimumTrackedDays,ratio=options.relativeLowThreshold??DEFAULTS.relativeLowThreshold,minConfidence=options.minimumConfidence??DEFAULTS.minimumConfidence;
  if(!Number.isInteger(recentDays)||recentDays<1||!Number.isInteger(baselineDays)||baselineDays<recentDays||!Number.isInteger(minDays)||minDays<1||!Number.isFinite(ratio)||ratio<=0||ratio>=1||!Number.isFinite(minConfidence)||minConfidence<0||minConfidence>1)throw new TemporalDietAnalysisError('Invalid analysis options');
  const recentStart=asOf-(recentDays-1)*86400000,baselineStart=asOf-(baselineDays+recentDays-1)*86400000;
+ const monitored=options.monitoredNutrients??[...new Set(records.flatMap(r=>r.completeFor))];
  const daily=new Map<string,Map<NutrientCode,{value:number;complete:boolean}>>();
  for(const rec of records){const stamp=dateNumber(rec.date);if(stamp<baselineStart||stamp>asOf)continue;
   const day=daily.get(rec.date)??new Map();
   for(const code of monitored){const entry=day.get(code)??{value:0,complete:true};const complete=rec.completeFor.includes(code);entry.complete=entry.complete&&complete;if(complete){const value=rec.nutrients[code]??0;if(!Number.isFinite(value)||value<0)throw new TemporalDietAnalysisError('Intake must be non-negative');entry.value+=value;}day.set(code,entry)}
   daily.set(rec.date,day);
  }
- const monitored=options.monitoredNutrients??[...new Set(records.flatMap(r=>r.completeFor))];
  const signals:NutrientSignal[]=[],coverageByNutrient:TemporalDietAnalysisResult['coverageByNutrient']={};
  for(const nutrient of monitored){const recent:number[]=[],baseline:number[]=[];for(const [date,values]of daily){const stamp=dateNumber(date),item=values.get(nutrient);if(!item?.complete)continue;if(stamp>=recentStart)recent.push(item.value);else if(stamp>=baselineStart)baseline.push(item.value)}
   const recentCoverage=recent.length/recentDays,baselineCoverage=baseline.length/baselineDays;coverageByNutrient[nutrient]={recentTrackedDays:recent.length,baselineTrackedDays:baseline.length,recentCoverage,baselineCoverage};

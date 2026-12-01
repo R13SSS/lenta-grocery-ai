@@ -196,3 +196,7 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - Corrective pass: exposed the starter ingredient registry as a field on the extension domain namespace (so the bundle has an intentional use); replaced date string parsing with numeric ISO date-part conversion using UTC calendar arithmetic; replaced rounding helper with allowed floor-based integer rounding; used named defaults; moved monitored nutrient set ahead of aggregation; made a day's completeness require all logged meal records to be complete for the nutrient and aggregate only complete values.
 - Temporal test fixture corrected so the recent 7-day window is the low-intake period relative to the prior baseline.
 - CI re-run pending; do not report stages 2–4 as fully closed until checks are green. Nutrient dataset remains empty/unpopulated, so stage 3 is implementation-ready but not data-populated.
+
+
+### 2026-12-01 — temporal analyzer follow-up
+- Fixed monitored-nutrient declaration order in temporal analyzer (the previous correction missed the declaration placement); latest check is running on this change.
