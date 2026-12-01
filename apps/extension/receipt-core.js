@@ -58,7 +58,7 @@
       rawUnit: typeof getField(item, ['unit','measure','uom','единица']) === 'string' ? String(getField(item, ['unit','measure','uom','единица'])).slice(0,20) : null
     };
   }
-  function hash(text) {
+  function safeSourceUrl(value) { try { const u=new URL(String(value||'')); return (u.origin+u.pathname).slice(0,240); } catch { return ''; } }\n  function hash(text) {
     let h = 2166136261;
     for (let i=0;i<text.length;i++) { h ^= text.charCodeAt(i); h = Math.imul(h,16777619); }
     return (h>>>0).toString(16);
@@ -96,7 +96,7 @@
     const totalKopecks = totalRaw === undefined ? null : parseMoney(totalRaw, 'total');
     const date = parseDate(dateRaw);
     const signature = [date || '', totalKopecks ?? '', items.map(i=>i.name+':'+i.priceKopecks).join('|')].join('~');
-    return { id:'receipt-'+hash(signature), date, totalKopecks, items, source: 'session-json', sourcePath:String(arrayKey||'').slice(0,80), sourceUrl:String(sourceUrl||'').slice(0,240), importedAt:new Date().toISOString() };
+    return { id:'receipt-'+hash(signature), date, totalKopecks, items, source: 'session-json', sourcePath:String(arrayKey||'').slice(0,80), sourceUrl:safeSourceUrl(sourceUrl), importedAt:new Date().toISOString() };
   }
   function scanDomText(text, url = '') {
     const lines=String(text||'').split(/\n+/).map(s=>s.trim()).filter(Boolean).slice(0,10000);
@@ -116,7 +116,7 @@
     const totalMatch=lines.join(' ').match(/(?:итого|сумма|оплачено)\s*[: ]\s*(\d[\d\s]*[,.]\d{2})\s*(?:₽|руб\.?|р\.?\s*)?/i);
     const totalKopecks=totalMatch?parseMoney(totalMatch[1]):null;
     const signature=[date||'',totalKopecks??'',items.map(i=>i.name+':'+i.priceKopecks).join('|')].join('~');
-    return [{id:'receipt-'+hash(signature),date,totalKopecks,items,source:'page-text',sourcePath:'visible-text',sourceUrl:String(url||'').slice(0,240),importedAt:new Date().toISOString()}];
+    return [{id:'receipt-'+hash(signature),date,totalKopecks,items,source:'page-text',sourcePath:'visible-text',sourceUrl:safeSourceUrl(url),importedAt:new Date().toISOString()}];
   }
   function sanitizeCapturedPayload(payload) {
     try {
