@@ -88,7 +88,8 @@
   const save=async()=>{if(!staged.length){status.textContent='Нечего сохранять. Сначала выполните сканирование страницы истории.';return;}try{const data=await chrome.storage.local.get('lgaReceiptHistory'),old=Array.isArray(data.lgaReceiptHistory)?data.lgaReceiptHistory:[],map=new Map(old.map(r=>[r.id,r]));staged.forEach(r=>map.set(r.id,r));const saved=[...map.values()].slice(-500);await chrome.storage.local.set({lgaReceiptHistory:saved});status.textContent='Сохранено локально: '+saved.length+' уникальных чеков. Повторный импорт не создаёт дубликаты.';void globalThis.LgaDiagnostics?.log('info','RECEIPT_HISTORY_IMPORTED','Пользователь подтвердил сохранение локальных чеков',{count:saved.length});}catch(error){status.textContent='Не удалось сохранить историю покупок.';void globalThis.LgaDiagnostics?.error('RECEIPT_HISTORY_IMPORT_FAILED','Ошибка сохранения истории покупок',error);}};
   shadow.querySelector('.launcher').addEventListener('click',()=>{panel.classList.toggle('open');if(panel.classList.contains('open'))void load();});
   shadow.querySelector('.close').addEventListener('click',()=>panel.classList.remove('open'));
-  shadow.querySelector('#import-api').addEventListener('click',()=>void importFromLenta());\n  shadow.querySelector('#scan').addEventListener('click',()=>void scan());
+  shadow.querySelector('#import-api').addEventListener('click',()=>void importFromLenta());
+  shadow.querySelector('#scan').addEventListener('click',()=>void scan());
   shadow.querySelector('#save').addEventListener('click',()=>void save());
   shadow.querySelector('#saved').addEventListener('click',()=>void showSaved());
   shadow.querySelector('#export').addEventListener('click',()=>void exportCsv());
