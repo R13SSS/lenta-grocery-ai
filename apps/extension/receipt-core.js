@@ -124,6 +124,33 @@
     const signature=[date||'',totalKopecks??'',items.map(i=>i.name+':'+i.priceKopecks).join('|')].join('~');
     return [{id:'receipt-'+hash(signature),date,totalKopecks,items,source:'page-text',sourcePath:'visible-text',sourceUrl:safeSourceUrl(url),importedAt:new Date().toISOString()}];
   }
+  function extractLentaPurchases(payload, sourceUrl = '') {
+    const orders = Array.isArray(payload?.OrderList) ? payload.OrderList : [];
+    return orders.map(order => {
+      if (!order || typeof order !== 'object') return null;
+      const rawItems = Array.isArray(order.OrderItemList) ? order.OrderItemList : [];
+      const items = rawItems.map(item => {
+        if (!item || typeof item.Name !== 'string') return null;
+        const linePrice = parseMoney(item.Price, 'price');
+        const unitPrice = parseMoney(item.PositionValue, 'unitPrice');
+        const quantity = item.Quantity;
+        return {
+          name: item.Name.trim().slice(0, 180),
+          priceKopecks: linePrice !== null ? linePrice : (unitPrice !== null && Number.isFinite(quantity) ? Math.round(unitPrice * quantity) : null),
+          unitPriceKopecks: unitPrice,
+          quantity: quantity == null ? null : String(quantity).slice(0, 40),
+          rawUnit: null
+        };
+      }).filter(item => item && item.name.length >= 2 && item.priceKopecks !== null && item.priceKopecks >= 0);
+      if (!items.length) return null;
+      const date = parseDate(order.DeliveryDateTime || order.DeliveryDate);
+      const total = parseMoney(order.PaySum ?? order.TotalPrice, 'total');
+      const sourceId = String(order.Id || order.PavilionOrderId || '');
+      if (!sourceId && !date && total === null) return null;
+      const signature = sourceId || [date || '', total ?? '', items.map(i => i.name + ':' + i.priceKopecks).join('|')].join('~');
+      return { id: 'lenta-order-' + hash(signature), date, totalKopecks: total, items, source: 'lenta-api', sourcePath: 'purchases/details', sourceUrl: safeSourceUrl(sourceUrl), importedAt: new Date().toISOString() };
+    }).filter(Boolean).slice(0, 100);
+  }
   function sanitizeCapturedPayload(payload) {
     try {
       const serialized=JSON.stringify(payload);
@@ -131,5 +158,5 @@
       return JSON.parse(serialized);
     } catch { return null; }
   }
-  globalThis.LgaReceiptCore=Object.freeze({extractFromJson,scanDomText,sanitizeCapturedPayload,parseMoney});
+  globalThis.LgaReceiptCore=Object.freeze({extractFromJson,scanDomText,extractLentaPurchases,sanitizeCapturedPayload,parseMoney});
 })();
