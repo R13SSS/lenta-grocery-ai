@@ -1,7 +1,7 @@
 /** Brand-independent, conservative detection of meaningful food-product modifiers. */
 export type ProductVariantKind =
   | 'flavored' | 'sweetened' | 'smoked' | 'marinated' | 'spicy' | 'seasoned'
-  | 'frozen' | 'dried' | 'canned' | 'instant' | 'ready-to-eat' | 'concentrated';
+  | 'frozen' | 'dried' | 'canned' | 'instant' | 'ready-to-eat' | 'concentrated' | 'plant-milk-alternative';
 export interface ProductVariantSignal { kind: ProductVariantKind; token: string; }
 type VariantRule = { kind: ProductVariantKind; pattern: RegExp; token: string };
 /** Unicode letter/number boundaries work for Russian names (unlike JS \b). */
