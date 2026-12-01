@@ -152,5 +152,6 @@ File: `packages/domain-recipes/src/ingredients.ts`.
 - Added `recommendHouseholdRecipes()` as a separate domain wrapper that accepts household profiles and meal occasion, runs hard compatibility exclusions before taste ranking, and places confirmed-compatible recipes ahead of `needs-review` recipes.
 - Unmapped ingredient lines or zero resolved ingredient IDs are explicitly marked `needs-review`, never certified compatible. Unknown ingredient classes remain review-needed.
 - Adapter returns compatibility status and explanations alongside taste score. Dislikes remain soft penalties; allergies and temporary avoidance remain strict.
-- Tests cover hard exclusions, compatibility-first ranking, unresolved ingredient review status, missing equipment, and invalid limits.
+- Tests cover hard exclusions, compatibility-first ranking, unresolved ingredient review status, missing equipment, soft dislike score penalties, and invalid limits.
+- Ranking is performed across the full eligible set before the output limit is applied, so a lower taste score compatible recipe is not accidentally omitted ahead of review-only candidates.
 - This is not yet wired into the live UI/feed. Full catalog ingredient mapping is still incomplete, so candidates with unresolved data are surfaced as review-needed.

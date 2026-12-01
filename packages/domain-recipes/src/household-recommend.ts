@@ -57,7 +57,7 @@ export function recommendHouseholdRecipes<T extends HouseholdRecipeCandidate>(
     preferences: options.preferences,
     feedback: options.feedback,
     config: options.config,
-    limit,
+    limit: eligible.length,
   });
   const result = ranked.map(item => {
     const check = compatibility.get(item.recipe.id)!;
