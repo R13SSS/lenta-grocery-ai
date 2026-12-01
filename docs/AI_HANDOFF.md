@@ -270,3 +270,10 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - Extension integration uses the background bridge from the previous milestone. It remains read-only and requires the user to confirm the exact store before querying; no store ID was guessed.
 - CSS and UI were patched in `apps/extension/user-overlay.js`. This is a working UI implementation in the feature branch, not yet validated by CI or a real browser session.
 - Updated root README and project status. Next milestone: verify syntax/build/CI at a milestone boundary, then browser-side API access and store selection on the user's actual Lenta session, and connect selected recipe ingredients to catalog search/matching without guessing package units or ingredient identity.
+
+
+### 2026-12-01 — catalog overlay hardening and validation checkpoint
+- Extension now matches both `https://lenta.com/*` and `https://www.lenta.com/*`; API calls are still restricted to page messages from Lenta origin.
+- Added explicit paging UI hidden-state fix and corrected catalog-test import path/mock syntax during implementation.
+- CI run #661 was triggered on commit `70a72239bf54ed2d34bd602c132bc95fa201eac4` and is pending at the checkpoint. No tests are claimed as passing.
+- Current branch head is updated by the subsequent manifest/docs commits; avoid frequent polling. Browser testing is still needed to verify store listing, actual API response compatibility, cross-origin service-worker fetch, and UI operation.
