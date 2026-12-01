@@ -36,6 +36,14 @@
   }
   function parseDate(value) {
     if (typeof value === 'string' || typeof value === 'number') {
+      if (typeof value === 'string') {
+        const local = value.trim().match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+        if (local) {
+          const [,d,m,y,h='0',min='0',sec='0']=local;
+          const date=new Date(Number(y),Number(m)-1,Number(d),Number(h),Number(min),Number(sec));
+          if (!Number.isNaN(date.getTime())) return date.toISOString();
+        }
+      }
       const parsed = new Date(value);
       if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
     }
@@ -58,7 +66,8 @@
       rawUnit: typeof getField(item, ['unit','measure','uom','единица']) === 'string' ? String(getField(item, ['unit','measure','uom','единица'])).slice(0,20) : null
     };
   }
-  function safeSourceUrl(value) { try { const u=new URL(String(value||'')); return (u.origin+u.pathname).slice(0,240); } catch { return ''; } }\n  function hash(text) {
+  function safeSourceUrl(value) { try { const u=new URL(String(value||'')); return (u.origin+u.pathname).slice(0,240); } catch { return ''; } }
+  function hash(text) {
     let h = 2166136261;
     for (let i=0;i<text.length;i++) { h ^= text.charCodeAt(i); h = Math.imul(h,16777619); }
     return (h>>>0).toString(16);
