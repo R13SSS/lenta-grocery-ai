@@ -10,9 +10,11 @@ const group: BasketQuantityGroup = {
 };
 const product=(id:string,name:string):GroceryProduct=>({id,name,ingredientId:'milk',packAmount:1000,packUnit:'ml',priceKopecks:10000,currency:'RUB',availability:'available'});
 describe('automatic product variant guard',()=>{
- it('detects product modifiers without relying on brand or manufacturer names',()=>{
+ it('detects Cyrillic product modifiers independent of brand and punctuation',()=>{
   expect(detectProductVariants('Молоко шоколадное «Ферма»')).toContainEqual({kind:'flavored',token:'chocolate'});
   expect(detectProductVariants('Brand New 3.2% milk')).toEqual([]);
+  expect(detectProductVariants('Йогурт клубничный')).toContainEqual({kind:'flavored',token:'berry'});
+  expect(detectProductVariants('Курица копчёная')).toContainEqual({kind:'smoked',token:'smoked'});
  });
  it('keeps plain milk for porridge but rejects chocolate milk even if mis-mapped to milk',()=>{
   const results=matchProductsToBasket([group],[product('plain','Молоко 2,5%'),product('choc','Молоко шоколадное')]);
@@ -27,5 +29,8 @@ describe('automatic product variant guard',()=>{
   expect(isProductVariantCompatible('Йогурт клубничный','Йогурт натуральный')).toBe(false);
   expect(isProductVariantCompatible('Курица копчёная','Курица для супа')).toBe(false);
   expect(isProductVariantCompatible('Молоко 3.2%','Каша на молоке')).toBe(true);
+  expect(isProductVariantCompatible('Томаты консервированные','Свежие томаты в салате')).toBe(false);
+  expect(isProductVariantCompatible('Замороженная клубника','Клубника в десерте')).toBe(false);
+  expect(isProductVariantCompatible('Томатная паста','Паста томатная в соусе')).toBe(true);
  });
 });
