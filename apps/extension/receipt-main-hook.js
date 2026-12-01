@@ -136,7 +136,9 @@
       await Promise.all(workers);
       emitStatus('IMPORT_COMPLETE','Импорт завершён. Детали получены '+received+' из '+orders.length+' покупок. Ошибок '+failed+'. Проверьте кандидаты и сохраните их вручную.',{orders:orders.length,receipts:received,failed});
     }catch(error){
-      emitStatus('IMPORT_FAILED','Не удалось загрузить историю покупок. '+String(error?.message||error).slice(0,120));
+      const message=String(error?.message||error);
+      const hint=message.includes('HTTP 400')?' (Лента отклонила запрос: вернитесь в «История покупок → Магазины», дождитесь загрузки и повторите импорт.)':message.includes('HTTP 401')||message.includes('HTTP 403')?' (Сессия истекла или доступ ограничен — войдите в Ленту заново.)':'';
+      emitStatus('IMPORT_FAILED','Не удалось загрузить историю покупок. '+message.slice(0,120)+hint);
     }finally{importRunning=false;}
   };
   window.addEventListener('message',event=>{
