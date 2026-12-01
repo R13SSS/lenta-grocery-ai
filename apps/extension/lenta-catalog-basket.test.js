@@ -15,7 +15,7 @@ describe('Lenta catalog-to-basket quantity helpers',()=>{
     expect(basket.parsePackage('2 бутылки')).toBeNull();
   });
   it('parses recipe lines and keeps ingredient identity text intact',()=>{
-    expect(basket.parseRecipeLine('картофеля — 500 г')).toBeNull();
+    expect(basket.parseRecipeLine('картофеля — 500 г')).toMatchObject({ingredientName:'картофеля',amount:500,unit:'g'});
     expect(basket.parseRecipeLine('500 г картофеля')).toMatchObject({ingredientName:'картофеля',amount:500,unit:'g'});
     expect(basket.parseRecipeLine('1 кг куриного филе')).toMatchObject({ingredientName:'куриного филе',amount:1000,unit:'g'});
     expect(basket.parseRecipeLine('2 шт луковицы')).toMatchObject({ingredientName:'луковицы',amount:2,unit:'piece'});
