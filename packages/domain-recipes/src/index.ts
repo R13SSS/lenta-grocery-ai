@@ -223,3 +223,6 @@ export type { LoggedMealNutrients, TemporalDietAnalysisOptions, TemporalDietAnal
 
 export { buildShoppingWorkflow } from './shopping-workflow.js';
 export type { ShoppingWorkflowInput, ShoppingWorkflowResult } from './shopping-workflow.js';
+
+export { detectProductVariants, isProductVariantCompatible } from './product-variants.js';
+export type { ProductVariantKind, ProductVariantSignal } from './product-variants.js';
