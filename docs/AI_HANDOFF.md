@@ -253,3 +253,12 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - Product alternatives mapped incorrectly to canonical dairy milk are rejected unless the recipe context explicitly asks for the alternative. The signal is only applied to beverage/milk phrases, not isolated words like «овсяный».
 - Regression cases added for regular milk recipes vs oat milk and explicit oat-milk recipes.
 - No CI check performed yet; validation is deferred to the next major integration checkpoint as requested.
+
+
+### 2026-12-01 — read-only Lenta Integration API bridge (implementation)
+- Implemented `apps/extension/lenta-catalog-client.js` using the official public Integration API documented at `lenta.com/llms.txt`: stores, nearest hub, product search, item details, categories, category products. No auth, keys, or paid services.
+- Added MV3 background service worker `background.js` and content-script bridge `lenta-catalog-bridge.js`; API host permission is explicit. Messages are action-whitelisted and origin-restricted to Lenta pages.
+- Normalized returned product metadata (ID/name, prices in kopecks, discounts, package description, count/category/store, product URL) but deliberately does not infer ingredient IDs, package unit/amount, or substitutions from ambiguous data.
+- Added fake-fetch tests for URL/query construction, metadata normalization, basic store/category reads, invalid inputs, and HTTP failures. Test files are present but CI not yet checked.
+- The extension can now query real catalog data on demand, but this adapter is not yet surfaced in the recipe feed/basket UI. Live API reachability/CORS and response shape still need browser-side confirmation.
+- Public API research: official `https://lenta.com/llms.txt`; base URL `https://integration.api.lenta.com`; catalog query uses `stores`, `channel`, `query`, `limit`, `offset`, and `retailBrand=lo`. API read-only behavior and no-auth requirements are documented by Lenta. The API response cannot be fetched through this session's web interface, so no live response is claimed.
