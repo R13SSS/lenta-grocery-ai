@@ -36,16 +36,17 @@
   };
   window.addEventListener('message',async event=>{
     if(event.source!==window||event.origin!==location.origin||!event.data||event.data.source!=='LGA_RECEIPT_SESSION_DATA') return;
-    if(!['IMPORT_PROGRESS','IMPORT_NEEDS_SESSION','IMPORT_COMPLETE','IMPORT_FAILED'].includes(event.data.type)) return;
+    if(!['IMPORT_PROGRESS','IMPORT_NEEDS_SESSION','IMPORT_COMPLETE','IMPORT_FAILED','IMPORT_STORAGE_READY'].includes(event.data.type)) return;
     status.textContent=String(event.data.message||'');
-    if(event.data.type==='IMPORT_NEEDS_SESSION'||event.data.type==='IMPORT_FAILED'||event.data.type==='IMPORT_COMPLETE'){
-      const button=shadow.querySelector('#import-api');
-      button.disabled=false;
-      if(event.data.type==='IMPORT_COMPLETE'){
-        const message=status.textContent;
-        await load();
-        status.textContent=message;
-      }
+    if(event.data.type==='IMPORT_NEEDS_SESSION'||event.data.type==='IMPORT_FAILED'){
+      shadow.querySelector('#import-api').disabled=false;
+    }
+    if(event.data.type==='IMPORT_STORAGE_READY'){
+      const message=String(event.data.message||'Импорт завершён.');
+      await load();
+      render(staged);
+      status.textContent=message;
+      shadow.querySelector('#import-api').disabled=false;
     }
   });
   const scan=async()=>{const fromPage=core.scanDomText(document.body.innerText,location.href);try{const data=await chrome.storage.local.get('lgaReceiptCandidates'),existing=Array.isArray(data.lgaReceiptCandidates)?data.lgaReceiptCandidates:[],map=new Map(existing.map(r=>[r.id,r]));fromPage.forEach(r=>map.set(r.id,r));staged=[...map.values()].slice(-100);await chrome.storage.local.set({lgaReceiptCandidates:staged});status.textContent='На странице найдено '+fromPage.length+' чекоподобных блоков. Данные сетевой сессии могут появиться автоматически при открытии истории покупок. Всего кандидатов для проверки: '+staged.length+'.';render(staged);void globalThis.LgaDiagnostics?.log('info','RECEIPT_PAGE_SCAN_COMPLETE','Проверена видимая страница истории покупок',{found:fromPage.length});}catch(error){status.textContent='Сканирование завершилось ошибкой. Откройте диагностику.';void globalThis.LgaDiagnostics?.error('RECEIPT_PAGE_SCAN_FAILED','Не удалось разобрать страницу истории',error);}};
