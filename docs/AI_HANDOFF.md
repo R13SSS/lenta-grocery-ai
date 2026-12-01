@@ -155,3 +155,9 @@ File: `packages/domain-recipes/src/ingredients.ts`.
 - Tests cover hard exclusions, compatibility-first ranking, unresolved ingredient review status, missing equipment, soft dislike score penalties, and invalid limits.
 - Ranking is performed across the full eligible set before the output limit is applied, so a lower taste score compatible recipe is not accidentally omitted ahead of review-only candidates.
 - This is not yet wired into the live UI/feed. Full catalog ingredient mapping is still incomplete, so candidates with unresolved data are surfaced as review-needed.
+
+
+### 2026-12-01 — CI stabilization and household recommender type fixes
+- Latest CI (#537/#538) failed during typecheck. Root causes: wrong import path for IngredientDietClass, compatibility evaluator expects recipeId, exactOptionalPropertyTypes rejects explicit undefined optional options, and test score comparison used possibly undefined values.
+- Fixes: import shared classification from ingredients schema; adapt Recipe.id to recipeId at evaluator boundary; conditionally spread optional recommendation options; use safe test assertion.
+- Await CI for current commit. Household recommender remains an exported domain adapter (not wired into UI/feed); this step strengthens the domain integration and verifies constraints against the shared ranking engine.

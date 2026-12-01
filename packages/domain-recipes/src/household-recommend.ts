@@ -1,7 +1,8 @@
 import type { Recipe, RecipeFeedback, RecipePreferences, RecipeAlgorithmConfig } from './index.js';
 import type { HouseholdFoodProfile, MealOccasion, KitchenEquipment } from './household-profile.js';
 import { constraintsForMeal } from './household-profile.js';
-import { evaluateRecipeCompatibility, type IngredientDietClass, type IntolerancePolicy, type CompatibilityStatus } from './compatibility.js';
+import { evaluateRecipeCompatibility, type IntolerancePolicy, type CompatibilityStatus } from './compatibility.js';
+import type { IngredientDietClass } from './ingredients.js';
 import { recommendRecipes } from './recommend.js';
 
 export interface HouseholdRecipeCandidate extends Recipe {
@@ -41,9 +42,12 @@ export function recommendHouseholdRecipes<T extends HouseholdRecipeCandidate>(
   const compatibility = new Map<string, { status: CompatibilityStatus; reasons: readonly string[]; softPenalty: number }>();
   const eligible: T[] = [];
   for (const recipe of recipes) {
-    const result = evaluateRecipeCompatibility(recipe, constraints, options.profile.equipment, {
-      intolerancePolicy: options.intolerancePolicy,
-    });
+    const result = evaluateRecipeCompatibility(
+      { ...recipe, recipeId: recipe.id },
+      constraints,
+      options.profile.equipment,
+      options.intolerancePolicy === undefined ? {} : { intolerancePolicy: options.intolerancePolicy },
+    );
     let status = result.status;
     const reasons = [...result.reasons];
     if (!recipe.ingredientIds.length || (recipe.unresolvedIngredientLines?.length ?? 0) > 0) {
@@ -54,9 +58,9 @@ export function recommendHouseholdRecipes<T extends HouseholdRecipeCandidate>(
     if (status !== 'excluded') eligible.push(recipe);
   }
   const ranked = recommendRecipes(eligible, {
-    preferences: options.preferences,
-    feedback: options.feedback,
-    config: options.config,
+    ...(options.preferences === undefined ? {} : { preferences: options.preferences }),
+    ...(options.feedback === undefined ? {} : { feedback: options.feedback }),
+    ...(options.config === undefined ? {} : { config: options.config }),
     limit: eligible.length,
   });
   const result = ranked.map(item => {

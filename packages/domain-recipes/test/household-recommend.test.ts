@@ -42,7 +42,7 @@ describe('household recipe recommender', () => {
     ];
     const result = recommendHouseholdRecipes(candidates, { profile: dislikeProfile, occasion: 'dinner' });
     expect(result[0]?.recipe.id).toBe('plain');
-    expect(result[1]?.score).toBe(result[0]?.score - 6);
+    expect(result[1]?.score).toBe((result[0]?.score ?? 0) - 6);
     expect(result[1]?.compatibilityStatus).toBe('compatible');
   });
   it('rejects invalid limits', () => {
