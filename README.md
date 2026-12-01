@@ -21,3 +21,10 @@ npm run dev -w @lga/worker   # local Worker with local D1
 ## Live product catalog in the browser extension
 
 The Lenta companion extension includes a read-only live catalog tab: choose a store from the fetched store list, select delivery or pickup channel, search products, view current catalog prices/discounts and open product pages. API calls run through a Manifest V3 background worker; this feature is not yet connected to the recipe-generated basket. Prices and stock are online-catalog signals, not guarantees of shelf availability.
+
+
+## Recipe-to-catalog basket prototype
+
+The extension recipe card can open a recipe-specific ingredient list in the Catalog tab. Each ingredient is searchable in the selected store. Catalog products expose conservative package-size parsing (simple units and explicit multipacks); where the recipe quantity and package size are both understood, the suggested number of packages is prefilled. The user can adjust pack count and add priced products to a persistent local basket. Basket totals are calculated from catalog price snapshots, items from multiple stores cannot be mixed, and basket data remains local to extension storage.
+
+This is not yet automatic product matching: catalog products are not confidently assigned canonical ingredient IDs, so the user confirms each product. Unparsed ingredient quantities or product packaging remain manual and do not drive automatic pack calculations.
