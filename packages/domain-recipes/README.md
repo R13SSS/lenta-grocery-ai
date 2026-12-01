@@ -37,3 +37,8 @@ if (result.estimatedTotalKopecks !== undefined) {
 ```
 
 This module is pure domain logic: it does not fetch Lenta data, write storage, invoke an AI provider, or accept unreviewed ingredient identities. Real catalog integration and UI rendering remain separate follow-up work.
+
+
+## Automatic product variant safety
+
+Catalog candidates are screened for semantic modifiers independent of brand/manufacturer: flavored (chocolate, berry, vanilla, banana, caramel, coffee), sweetened, smoked, marinated, spicy, or seasoned. A variant is excluded unless the recipe's ingredient context explicitly requests the same modifier. This prevents a product incorrectly assigned to a canonical ingredient (e.g. chocolate milk assigned to plain milk) from entering a recipe basket. The detector is deliberately conservative and heuristic; it is a safety layer, not a complete product understanding system. Unknown modifiers and edge cases will require broader semantic classification in later work.
