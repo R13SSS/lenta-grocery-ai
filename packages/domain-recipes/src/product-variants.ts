@@ -23,6 +23,7 @@ const VARIANT_RULES: readonly VariantRule[] = [
   {kind:'instant',pattern:/(?<![\p{L}\p{N}])(?:быстр\p{L}*\s+приготов\p{L}*|instant|quick\s+cook)(?![\p{L}\p{N}])/iu,token:'instant'},
   {kind:'ready-to-eat',pattern:/(?<![\p{L}\p{N}])(?:готов\p{L}*\s+к\s+употреб\p{L}*|ready\s+to\s+eat|ready\s+made)(?![\p{L}\p{N}])/iu,token:'ready-to-eat'},
   {kind:'concentrated',pattern:/(?<![\p{L}\p{N}])(?:концентр\p{L}*|паст\p{L}*|concentrated|paste)(?![\p{L}\p{N}])/iu,token:'concentrated'},
+  {kind:'plant-milk-alternative',pattern:/(?<![\p{L}\p{N}])(?:растительн\p{L}*\s+(?:напит\p{L}*|молок\p{L}*)|напит\p{L}*\s+(?:овсян\p{L}*|соев\p{L}*|миндал\p{L}*|рисов\p{L}*|кокосов\p{L}*)|соев\p{L}*\s+молок\p{L}*|овсян\p{L}*\s+молок\p{L}*|миндал\p{L}*\s+молок\p{L}*|кокосов\p{L}*\s+молок\p{L}*|рисов\p{L}*\s+молок\p{L}*|plant[- ]based\s+milk|oat\s+milk|soy\s+milk|almond\s+milk)(?![\p{L}\p{N}])/iu,token:'plant-milk'},
 ];
 export function detectProductVariants(name: string): ProductVariantSignal[] {
   const normalized = name.normalize('NFKC');
