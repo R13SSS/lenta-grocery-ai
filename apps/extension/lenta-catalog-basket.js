@@ -1,14 +1,13 @@
 (() => {
   if (globalThis.LgaCatalogBasket) return;
-  const normalize=(text)=>String(text||'').normalize('NFKC').toLocaleLowerCase('ru-RU').replace(/\\s+/g,' ').trim();
-  const UNIT_MAP={g:'g',гр:'g',г:'g',kg:'g',кг:'g',мл:'ml',ml:'ml',l:'ml',л:'ml',шт:'piece',штука:'piece',штук:'piece',pcs:'piece'};
+  const UNIT_MAP={g:'g',гр:'g',г:'g',kg:'g',кг:'g',мл:'ml',ml:'ml,l':'ml',л:'ml',шт:'piece',штука:'piece',штук:'piece',pcs:'piece'};
   const parseAmount=(text)=>{
     if(typeof text!=='string')return null;
     const value=text.normalize('NFKC').trim().replace(/,/g,'.');
-    const m=/^(\\d+(?:\\.\\d+)?)\\s*(кг|kg|г|гр|g|л|l|мл|ml|шт\\.?|штук|штука|pcs)?(?:\\s|$)/iu.exec(value);
+    const m=/^(\d+(?:\.\d+)?)\s*(кг|kg|г|гр|g|л|l|мл|ml|шт\.?|штук|штука|pcs)?(?:\s|$)/iu.exec(value);
     if(!m)return null;
     const n=Number(m[1]);if(!Number.isFinite(n)||n<=0)return null;
-    const raw=(m[2]||'').toLocaleLowerCase('ru-RU').replace(/\\.$/,'');
+    const raw=(m[2]||'').toLocaleLowerCase('ru-RU').replace(/\.$/,'');
     if(!raw)return{amount:n,unit:'unknown'};
     const unit=UNIT_MAP[raw];if(!unit)return null;
     return unit==='g'&&(raw==='кг'||raw==='kg')?{amount:n*1000,unit:'g'}:unit==='ml'&&(raw==='л'||raw==='l')?{amount:n*1000,unit:'ml'}:{amount:n,unit};
@@ -16,19 +15,19 @@
   const parsePackage=(text)=>{
     if(typeof text!=='string')return null;
     const value=text.normalize('NFKC').trim().replace(/,/g,'.');
-    const multipack=/^(\\d+)\\s*[x×*]\\s*(\\d+(?:\\.\\d+)?)\\s*(кг|kg|г|гр|g|л|l|мл|ml|шт\\.?|pcs)\\.?$/iu.exec(value);
+    const multipack=/^(\d+)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(кг|kg|г|гр|g|л|l|мл|ml|шт\.?|pcs)\.?$/iu.exec(value);
     if(multipack){const count=Number(multipack[1]),single=parseAmount(multipack[2]+' '+multipack[3]);if(!single||single.unit==='unknown')return null;return{amount:single.amount*count,unit:single.unit,packCount:count,sourceText:text};}
     const parsed=parseAmount(value);if(!parsed||parsed.unit==='unknown')return null;
     return{amount:parsed.amount,unit:parsed.unit,packCount:1,sourceText:text};
   };
   const parseRecipeLine=(text)=>{
     if(typeof text!=='string')return null;
-    const trimmed=text.trim().replace(/^(?:[-•]\\s*)/,'');
-    const suffix=/^(.+?)\\s*[—–-]\\s*(\\d+(?:[.,]\\d+)?)\\s*(кг|kg|г|гр|g|л|l|мл|ml|шт\\.?|штук|штука|pcs)\\s*$/iu.exec(trimmed);
+    const trimmed=text.trim().replace(/^(?:[-•]\s*)/,'');
+    const suffix=/^(.+?)\s*[—–-]\s*(\d+(?:[.,]\d+)?)\s*(кг|kg|г|гр|g|л|l|мл|ml|шт\.?|штук|штука|pcs)\s*$/iu.exec(trimmed);
     if(suffix){const parsed=parseAmount(suffix[2]+' '+suffix[3]);const ingredientName=suffix[1].trim();if(!parsed||!ingredientName)return null;return{ingredientName,amount:parsed.amount,unit:parsed.unit,sourceText:text};}
     const parsed=parseAmount(trimmed);
     if(!parsed||parsed.unit==='unknown')return null;
-    const ingredientName=trimmed.replace(/^\\d+(?:[.,]\\d+)?\\s*(?:кг|kg|г|гр|g|л|l|мл|ml|шт\\.?|штук|штука|pcs)\\s*/iu,'').trim();
+    const ingredientName=trimmed.replace(/^\d+(?:[.,]\d+)?\s*(?:кг|kg|г|гр|g|л|l|мл|ml|шт\.?|штук|штука|pcs)\s*/iu,'').trim();
     if(!ingredientName)return null;
     return{ingredientName,amount:parsed.amount,unit:parsed.unit,sourceText:text};
   };
