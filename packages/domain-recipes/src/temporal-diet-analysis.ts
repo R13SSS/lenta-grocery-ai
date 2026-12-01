@@ -4,9 +4,9 @@ export interface TemporalDietAnalysisOptions { recentDays?:number; baselineDays?
 export interface TemporalDietAnalysisResult { signals:NutrientSignal[]; coverageByNutrient:Record<string,{recentTrackedDays:number;baselineTrackedDays:number;recentCoverage:number;baselineCoverage:number}>; notes:string[] }
 export class TemporalDietAnalysisError extends Error { override readonly name='TemporalDietAnalysisError' }
 const DEFAULTS={recentDays:7,baselineDays:28,minimumTrackedDays:4,relativeLowThreshold:0.6,minimumConfidence:0.65};
-function dateNumber(value:string):number{if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw new TemporalDietAnalysisError('Date must be YYYY-MM-DD');const n=Date.parse(value+'T00:00:00Z');if(!Number.isFinite(n)||new Date(n).toISOString().slice(0,10)!==value)throw new TemporalDietAnalysisError('Invalid date');return n}
+function dateNumber(value:string):number{if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw new TemporalDietAnalysisError('Date must be YYYY-MM-DD');const [year,month,day]=value.split('-').map(Number);const n=Date.UTC(year!,month!-1,day!);if(!Number.isFinite(n)||new Date(n).toISOString().slice(0,10)!==value)throw new TemporalDietAnalysisError('Invalid date');return n}
 export function analyzeDietaryPatternOverTime(records:readonly LoggedMealNutrients[],asOfDate:string,options:TemporalDietAnalysisOptions={}):TemporalDietAnalysisResult {
- const asOf=dateNumber(asOfDate),recentDays=options.recentDays??7,baselineDays=options.baselineDays??28,minDays=options.minimumTrackedDays??4,ratio=options.relativeLowThreshold??0.6,minConfidence=options.minimumConfidence??0.65;
+ const asOf=dateNumber(asOfDate),recentDays=options.recentDays??DEFAULTS.recentDays,baselineDays=options.baselineDays??DEFAULTS.baselineDays,minDays=options.minimumTrackedDays??DEFAULTS.minimumTrackedDays,ratio=options.relativeLowThreshold??DEFAULTS.relativeLowThreshold,minConfidence=options.minimumConfidence??DEFAULTS.minimumConfidence;
  if(!Number.isInteger(recentDays)||recentDays<1||!Number.isInteger(baselineDays)||baselineDays<recentDays||!Number.isInteger(minDays)||minDays<1||!Number.isFinite(ratio)||ratio<=0||ratio>=1||!Number.isFinite(minConfidence)||minConfidence<0||minConfidence>1)throw new TemporalDietAnalysisError('Invalid analysis options');
  const recentStart=asOf-(recentDays-1)*86400000,baselineStart=asOf-(baselineDays+recentDays-1)*86400000;
  const daily=new Map<string,Map<NutrientCode,{value:number;complete:boolean}>>();
@@ -23,7 +23,7 @@ export function analyzeDietaryPatternOverTime(records:readonly LoggedMealNutrien
   const avgRecent=recent.reduce((a,b)=>a+b,0)/recent.length,avgBase=baseline.reduce((a,b)=>a+b,0)/baseline.length;
   if(avgBase<=0||avgRecent>avgBase*ratio)continue;
   const confidence=Math.min(1,recentCoverage*baselineCoverage*1.15);if(confidence<minConfidence)continue;
-  signals.push({nutrient,status:'underrepresented',confidence,periodDays:recentDays,explanation:  `Recent tracked daily average is ${Math.round(avgRecent/avgBase*100)}% of the user's prior baseline. Pattern only; not a deficiency assessment.`});
+  signals.push({nutrient,status:'underrepresented',confidence,periodDays:recentDays,explanation:  `Recent tracked daily average is ${Math.floor(avgRecent/avgBase*100+0.5)}% of the user's prior baseline. Pattern only; not a deficiency assessment.`});
  }
  return {signals:signals.sort((a,b)=>b.confidence-a.confidence||a.nutrient.localeCompare(b.nutrient)),coverageByNutrient,notes:['Compares recent intake to the person’s own historical baseline, not clinical targets.','Incomplete nutrient data is excluded rather than counted as zero.','This is a non-medical pattern signal, not a diagnosis or diet restriction.']};
 }

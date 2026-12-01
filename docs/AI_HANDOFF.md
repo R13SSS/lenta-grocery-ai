@@ -189,3 +189,10 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - Stage 4: added temporal intake pattern analyzer comparing recent 7-day tracked daily averages with a preceding 28-day personal baseline. Requires configurable minimum logging coverage, ignores incomplete nutrient days, and emits optional signals only when the recent average falls below a configurable relative threshold and confidence is sufficient. It is not a clinical target/deficiency diagnosis.
 - Added tests for nutrient import/unit conversion, recipe per-serving calculations, missing data coverage, date/option validation, sustained trend signal, insufficient history, and incomplete tracking.
 - Validation pending on latest commit; check CI and correct any failures before declaring complete.
+
+
+### 2026-12-01 — CI lint feedback and corrective pass
+- Run #546 failed at lint only. Issues: unused exported registry symbol in generated extension bundle; prohibited `Date.parse` and `Math.round`; temporal defaults constant was unused; temporal aggregator referenced its monitored nutrient list before declaration.
+- Corrective pass: exposed the starter ingredient registry as a field on the extension domain namespace (so the bundle has an intentional use); replaced date string parsing with numeric ISO date-part conversion using UTC calendar arithmetic; replaced rounding helper with allowed floor-based integer rounding; used named defaults; moved monitored nutrient set ahead of aggregation; made a day's completeness require all logged meal records to be complete for the nutrient and aggregate only complete values.
+- Temporal test fixture corrected so the recent 7-day window is the low-intake period relative to the prior baseline.
+- CI re-run pending; do not report stages 2–4 as fully closed until checks are green. Nutrient dataset remains empty/unpopulated, so stage 3 is implementation-ready but not data-populated.
