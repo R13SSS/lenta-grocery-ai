@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lenta Grocery AI — Companion",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local recipe recommendations and shopping companion for Lenta.",
   "permissions": [
     "storage"
@@ -20,11 +20,24 @@
         "https://www.lenta.com/*"
       ],
       "js": [
+        "receipt-main-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.lenta.com/*"
+      ],
+      "js": [
         "diagnostics.js",
         "runtime.js",
         "ai-orchestrator.js",
         "domain-recipes.bundle.js",
-        "user-overlay.js"
+        "receipt-core.js",
+        "user-overlay.js",
+        "receipt-session-bridge.js",
+        "receipt-history-ui.js"
       ],
       "run_at": "document_idle"
     }
