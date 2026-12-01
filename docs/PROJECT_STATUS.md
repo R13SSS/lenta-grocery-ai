@@ -59,3 +59,12 @@
 ### 2026-12-01 — Catalog UI milestone
 - Draft PR #5 now includes read-only live catalog search in the browser extension overlay (store search/selection, channel, pagination, product cards, price and discount display). API calls use the extension service worker with explicit host permissions and Lenta-origin message checks.
 - Latest validation checkpoint: GitHub Actions run #661 pending; no passing status claimed. The web research/browser tool could not fetch the Integration API endpoint directly, so live response/browser verification remains outstanding.
+
+
+### 2026-12-01 — Recipe-to-catalog flow and local basket milestone
+- Recipe cards now include a `Собрать корзину по рецепту` action. It opens the catalog tab, preselects the recipe, and displays its ingredient lines; each line has a search action.
+- Ingredient quantity parser handles explicit metric quantities (g/kg, ml/l, pieces) in prefix or suffix form. Unquantified or unsupported units stay marked as unknown and are not used for pack math.
+- Catalog product package labels now have a conservative parser for simple sizes and explicit multipacks. Ambiguous labels are not auto-interpreted. The UI shows parsed pack size and, when possible, pre-fills pack count for the currently selected recipe ingredient.
+- Added persistent local shopping basket: product cards can be added with editable pack counts, line prices and totals are calculated in kopecks, and items are removable/clearable. Basket rejects products from a different selected store to prevent mixing store-specific price snapshots.
+- Basket is still a user-reviewed product selection, not fully automatic ingredient-to-product mapping. The API does not provide verified ingredient identity for each product, so users must choose products themselves; unsupported recipe lines require manual search and quantity handling.
+- Unit parser tests and catalog package parser tests were added/updated. No CI or live browser/API test is claimed yet.
