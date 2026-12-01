@@ -73,7 +73,9 @@
   XMLHttpRequest.prototype.send = function(...args) {
     if (this.__lgaReceiptUrl && PURCHASES.test(new URL(this.__lgaReceiptUrl).pathname + new URL(this.__lgaReceiptUrl).search)) {
       const h=this.__lgaReceiptHeaders||{};
-      if (['sessiontoken','deviceid','x-device-id','x-user-session-id'].every(k=>h[k])) observedHeaders=h;
+      const allowed=new Set(['accept','app-version','client','experiments','sessiontoken','deviceid','x-device-id','x-user-session-id','x-delivery-mode','x-domain','x-organization-id','x-platform','x-query-host','x-retail-brand']);
+      const safe=Object.fromEntries(Object.entries(h).filter(([k])=>allowed.has(k)||k.startsWith('x-device-')));
+      if (['sessiontoken','deviceid','x-device-id','x-user-session-id'].every(k=>safe[k])) observedHeaders=safe;
     }
     if (this.__lgaReceiptUrl && MATCH.test(this.__lgaReceiptUrl)) {
       this.addEventListener('load', function() {
