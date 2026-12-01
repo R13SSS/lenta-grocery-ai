@@ -30,7 +30,7 @@ describe('automatic product variant guard',()=>{
   expect(isProductVariantCompatible('Курица копчёная','Курица для супа')).toBe(false);
   expect(isProductVariantCompatible('Молоко 3.2%','Каша на молоке')).toBe(true);
   expect(isProductVariantCompatible('Томаты консервированные','Свежие томаты в салате')).toBe(false);
-  expect(isProductVariantCompatible('Замороженная клубника','Клубника в десерте')).toBe(false);\n  expect(isProductVariantCompatible('Напиток овсяный','Каша на молоке')).toBe(true);\n  expect(isProductVariantCompatible('Овсяное молоко','Каша на молоке')).toBe(false);\n  expect(isProductVariantCompatible('Овсяное молоко','Каша на овсяном молоке')).toBe(true);
+  expect(isProductVariantCompatible('Замороженная клубника','Клубника в десерте')).toBe(false);\n  expect(isProductVariantCompatible('Напиток овсяный','Каша на молоке')).toBe(false);\n  expect(isProductVariantCompatible('Напиток овсяный','Каша на овсяном напитке')).toBe(true);\n  expect(isProductVariantCompatible('Овсяное молоко','Каша на молоке')).toBe(false);\n  expect(isProductVariantCompatible('Овсяное молоко','Каша на овсяном молоке')).toBe(true);
   expect(isProductVariantCompatible('Томатная паста','Паста томатная в соусе')).toBe(true);
  });
 });
