@@ -1,23 +1,36 @@
-# Receipt history scanner (local extension test)
+# Receipt history import (local extension)
 
-The scanner is an early integration experiment intended for a logged-in Lenta browser session. It does **not** upload receipt data.
+The receipt importer works in the user's logged-in Lenta browser session. All normalized receipt records remain in extension-local storage; nothing is uploaded to LGA servers.
 
-## How to try it
+## Import from Lenta
 
 1. Load the unpacked extension from `apps/extension`.
 2. Log in to Lenta in the same browser profile.
-3. Navigate to the site's purchase-history/receipt pages. Keep the extension enabled while opening receipts so the MAIN-world hook can observe matching same-origin JSON fetch/XHR responses.
-4. Open **🧾 История покупок** from the extension floating button.
-5. Press **Сканировать текущую страницу** to inspect visible text. JSON responses with receipt/order-like endpoint names are processed automatically into normalized candidate records.
-6. Review candidate receipts, then explicitly press **Сохранить найденное**. Data is saved to local browser extension storage only.
+3. Open any page on lenta.com.
+4. Click the floating **🧾 История покупок** control.
+5. Press **Загрузить историю Ленты**. The importer requests the purchase list for the last 12 months and then retrieves each purchase's details.
+6. Review the imported receipt candidates and click **Сохранить найденное** to confirm the import.
+7. Use **Мои сохранённые** to view the local history or **Экспорт CSV** to export it.
 
-## Current limitations
+## Verified Lenta API schema (HAR captured by the project owner)
 
-- Lenta's live receipt/history API structure and endpoint names are not verified in this codebase. This build uses conservative URL and data-shape heuristics and may find nothing until the user opens a matching history/receipt page.
-- Visible-page parsing is a heuristic; it requires receipt-related words and multiple product-like price lines. No unsupported guesses are auto-imported.
-- The scanner currently extracts product name, item price, optional quantity/unit, date and total when those fields are present. Numeric prices are treated as rubles and converted to integer kopecks.
-- No server transfer, account tokens, personal profile data or full response payload is persisted. Source URLs are stored without query strings.
-- Import is explicit (preview then save); duplicates are keyed deterministically. Local history is capped at 500 receipts and detected candidates at 100.
-- Because this is a prototype, validate the imported preview against the original receipt before using it for budgeting or nutritional calculations.
+- `GET /api-gateway/v1/purchases` with `startDate`, `endDate`, `operationType`, `limit`, `offset` returns `OrderList` summaries.
+- `GET /api-gateway/v1/purchases/details?id=...` returns an `OrderList` with `OrderItemList`.
+- Purchase summaries include the order identifier, date/time, and paid sum.
+- Detail items include `Name`, `Price`, `PositionValue`, and `Quantity`. The normalizer stores names, line prices, unit prices, quantities, date and paid total; it does not persist the raw API payload or order identifier.
+- Pagination uses a page size of 8 observed in the HAR and offsets until the page is shorter than that size, with a hard cap of 500 purchase summaries.
+- Details are fetched with at most three concurrent requests.
 
-The session hook is limited to same-origin JSON fetch/XHR whose URL contains receipt/order/purchase/history-like terms. It only forwards a bounded response to the isolated extension parser, which stores normalized candidate receipt records. This is a compatibility probe, not an official Lenta API integration.
+## Local data handling
+
+- Only normalized receipt candidates are stored in `chrome.storage.local`.
+- Stable IDs are hashed; raw order IDs are not saved.
+- Source URLs are stored without query strings.
+- History is capped at 500 normalized receipts; candidates are capped at 500.
+- Import remains a user-confirmed step (preview, then save).
+- CSV export is generated locally by the browser.
+- No receipt data, account tokens, profile data or full response payloads are sent to a server.
+
+## Fallback scanner
+
+The manual **Сканировать текущую страницу** function remains a heuristic fallback for pages containing visible receipt-like text. The direct API importer is the primary workflow; the fallback is not used as a substitute for the API import.
