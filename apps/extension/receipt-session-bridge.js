@@ -23,7 +23,7 @@
     const url = typeof event.data.url === 'string' ? event.data.url : '';
     const data = globalThis.LgaReceiptCore?.sanitizeCapturedPayload(event.data.payload);
     if (!data) return;
-    const records = globalThis.LgaReceiptCore?.extractFromJson(data, url) || [];
+    const direct = /\/api-gateway\/v1\/purchases\/details/i.test(url) ? globalThis.LgaReceiptCore?.extractLentaPurchases(data, url) : null;\n    const records = direct?.length ? direct : (globalThis.LgaReceiptCore?.extractFromJson(data, url) || []);
     void mergeAndSave(records);
   });
   void globalThis.LgaDiagnostics?.log('info','RECEIPT_BRIDGE_READY','Локальный сбор структурированных данных сессии включён (только запросы, похожие на чеки/покупки)');
