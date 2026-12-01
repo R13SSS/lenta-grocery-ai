@@ -26,6 +26,10 @@ describe('Lenta Integration API adapter',()=>{
     expect(globalThis.LgaLentaCatalogClient.parsePackageDescription('набор')).toBeNull();
     expect(globalThis.LgaLentaCatalogClient.parsePackageDescription('по весу')).toBeNull();
   });
+  it('supports Russian piece unit spellings',()=>{
+    expect(globalThis.LgaLentaCatalogClient.parsePackageDescription('1 штука')).toMatchObject({packAmount:1,packUnit:'piece'});
+    expect(globalThis.LgaLentaCatalogClient.parsePackageDescription('5 штук')).toMatchObject({packAmount:5,packUnit:'piece'});
+  });
   it('gets stores and category data with safe defaults',async()=>{
     const fakeFetch=async url=>({ok:true,status:200,json:async()=>url.includes('/v1/stores')?{stores:[{id:1}]}:{categories:[{id:9}]}});
     const api=clientFactory(fakeFetch);
