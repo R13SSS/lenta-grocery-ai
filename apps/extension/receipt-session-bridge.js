@@ -1,7 +1,8 @@
 (() => {
   const marker = 'LGA_RECEIPT_SESSION_DATA';
   const CAPTURE_KEY = 'lgaReceiptCandidates';
-  const MAX_RECORDS = 100;
+  const MAX_RECORDS = 500;
+  let writeQueue = Promise.resolve();
   const mergeAndSave = async (records) => {
     if (!Array.isArray(records) || !records.length) return;
     try {
@@ -20,12 +21,16 @@
   };
   window.addEventListener('message', (event) => {
     if (event.source !== window || event.origin !== location.origin || !event.data || event.data.source !== marker) return;
+    if (event.data.type === 'IMPORT_COMPLETE') {
+      void writeQueue.then(() => window.postMessage({source:marker,type:'IMPORT_STORAGE_READY',message:'Импорт завершён. Кандидаты готовы к проверке.'},location.origin));
+      return;
+    }
     const url = typeof event.data.url === 'string' ? event.data.url : '';
     const data = globalThis.LgaReceiptCore?.sanitizeCapturedPayload(event.data.payload);
     if (!data) return;
     const direct = /\/api-gateway\/v1\/purchases\/details/i.test(url) ? globalThis.LgaReceiptCore?.extractLentaPurchases(data, url) : null;
     const records = direct?.length ? direct : (globalThis.LgaReceiptCore?.extractFromJson(data, url) || []);
-    void mergeAndSave(records);
+    if (records.length) writeQueue = writeQueue.then(() => mergeAndSave(records));
   });
   void globalThis.LgaDiagnostics?.log('info','RECEIPT_BRIDGE_READY','Локальный сбор структурированных данных сессии включён (только запросы, похожие на чеки/покупки)');
 })();
