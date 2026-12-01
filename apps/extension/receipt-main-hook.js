@@ -28,8 +28,10 @@
       };
       if (request && typeof request === 'object' && request.headers) add(request.headers);
       if (init && init.headers) add(init.headers);
-      const captured = Object.fromEntries(pairs);
-      // Keep session-specific SPA headers in memory only; never persist or expose them.
+      const allowed = new Set(['accept','app-version','client','experiments','sessiontoken','deviceid','x-device-id','x-user-session-id','x-delivery-mode','x-domain','x-organization-id','x-platform','x-query-host','x-retail-brand']);
+      const captured = Object.fromEntries(pairs.filter(([key]) => allowed.has(key) || key.startsWith('x-device-')));
+      // Keep only Lenta SPA headers, including dynamic session identifiers, in memory.
+      // Never persist them, post them to extension UI, or include them in diagnostics.
       const required = ['sessiontoken','deviceid','x-device-id','x-user-session-id'];
       if (required.every(key => typeof captured[key] === 'string' && captured[key].length > 0)) {
         observedHeaders = captured;
