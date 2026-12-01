@@ -70,7 +70,7 @@
       };
       await Promise.all(Array.from({length:Math.min(workers,allOrders.length)},worker));
       const data=await chrome.storage.local.get('lgaReceiptCandidates');
-      const existing=Array.isArray(data.lgaReceiptCandidates)?data.lgaReceiptCandidates:[[];
+      const existing=Array.isArray(data.lgaReceiptCandidates)?data.lgaReceiptCandidates:[];
       const map=new Map(existing.map(r=>[r.id,r]));
       detailed.forEach(r=>map.set(r.id,r));
       staged=[...map.values()].slice(-100);
