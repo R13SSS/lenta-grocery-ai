@@ -46,7 +46,7 @@ Switching mode changes UI behavior and which internal model variant is used. Ind
 - Phase 03 foundation was deployed to Cloudflare Workers Free and owner login confirmed (see `docs/PROJECT_STATUS.md`). Do not deploy as part of this coding continuation.
 - Current work is Phase 03 domain/recommendation foundations, on branch `phase-03/nutritional-recommendations`.
 - PR #4: feedback scope/stale recipe feedback fix, checks previously confirmed successful.
-- PR #5: optional nutritional suggestions + household profile contracts. Draft PR, not merged. Latest commit previously observed: `1bd2150681049e00056906ff1892a297b7bf107d`.
+- PR #5: optional nutritional suggestions + household profile + household recommendation adapter. Draft PR, not merged. Current head: `1fd3e585ab46ff1077a879ea9acf7b6f2ec8cc63`.
 - At last check on 2026-11-30, CI for PR #5 was still running/pending (push run #503 in progress; PR run #504 pending). **Recheck live CI before relying on it.**
 
 ## Implemented in PR #5 so far
@@ -80,8 +80,7 @@ Tests cover nutritional ranking/no-signal/low-confidence/max-card/invalid-confid
 ## Active PR / CI facts
 
 - PR #5 title: “Add optional nutritional suggestions and household profile”; base `phase-03/e2-feedback-scope-fix`; draft.
-- CI status was **not yet green** at last observation. Do not claim tests pass until run/checks show success.
-- PR #5 description states no local execution performed.
+- CI is green on current head `1fd3e585ab46ff1077a879ea9acf7b6f2ec8cc63`: push run #543 and PR run #544 both succeeded. No local test run; CI is the validation source.
 
 ## Roadmap — next engineering steps (ordered)
 
@@ -104,13 +103,8 @@ File: `packages/domain-recipes/src/ingredients.ts`.
 - Tests verify safe unknown defaults, evidence requirements, and rejection of invalid runtime values.
 
 ### Next task (start here)
-**Review household recommender integration and its CI results**, then improve conservative metadata handling and test coverage. The first adapter has been added in this follow-up commit.
-1. Define explicit recipe metadata needed for compatibility: ingredient IDs/categories, diet compatibility tags or verified classifications, required equipment, and optional alternate method/equipment. Avoid guessing ingredient classifications.
-2. For selected meal participants, evaluate compatibility against each participant's diet and combined constraints.
-3. Allergy + temporary avoidance = strict exclusion; intolerance = explicit configurable/strong constraint with transparent behavior (do not silently conflate with allergy); dislikes = soft penalty.
-4. Evaluate kitchen equipment: if required equipment is missing, exclude unless a verified alternative method exists.
-5. Produce explainable result/reasons (compatible / excluded / needs alternative / unknown metadata). Unknown ingredient/diet metadata must be treated conservatively and clearly, not auto-certified.
-6. Implement small functions and unit tests first. Do not integrate into recommendation feed until the domain contract is stable.
+**Stage 2 — build a reviewed ingredient dictionary**: populate canonical ingredients and aliases, with reviewed diet classes and evidence. Keep ambiguous aliases ambiguous and unclassified ingredients as unknown. Do not guess.
+After that: nutrient composition source/adapter, recipe nutrient calculation, and time-window intake signals. Live feed/UI integration still needs real catalog adapters and recipe display data.
 
 ### Later
 - Nutrient composition source/data adapter: reputable source, values per 100 g, raw/cooked state, source provenance, confidence, and where possible edible portion/cooking loss. Don't fabricate values.
@@ -175,3 +169,14 @@ File: `packages/domain-recipes/src/ingredients.ts`.
 - Added `recommendHouseholdRecipeFeed()`: it returns the ordinary taste/household feed unchanged as the primary list and a distinct optional nutritional shortlist based on supplied time-window signals. Nutrition never filters or replaces the main feed.
 - Added tests for availability/budget ranking, strict known-cost filtering, and separate nutrition shortlist behavior.
 - CI on commit `44633d3` is green (both PR and branch workflow runs #541/#542); new integration commit must be validated by fresh CI.
+
+
+### 2026-12-01 — stages 1 and 5 completed in domain layer
+- CI stabilization: corrected the compatibility test that incorrectly treated dairy as incompatible with vegetarian diets (replaced the test ingredient with fish, a genuine vegetarian incompatibility). This was a test expectation fix, not a diet-rule change.
+- CI runs #541/#542 on commit `44633d3` passed (typecheck, lint, unit tests, Worker/D1 tests, bundle check, secret scan).
+- Added household feed v2 fields: catalog availability (`available/partial/unavailable/unknown`), verified estimated recipe cost in kopecks, and reviewed nutrient highlights.
+- Catalog availability and estimated per-meal cost influence main feed scores. Budget can be soft; strict budget mode filters to recipes with verified estimated costs within the budget. Unknown costs are not falsely presented as meeting a strict budget.
+- Added `recommendHouseholdRecipeFeed()`: combines the ordinary household/taste feed with a separate optional nutrition shortlist. Nutrition signals never gate the ordinary feed.
+- Added tests for availability ranking, budget fit and strict-budget filtering, nutrition shortlist separation, mixed household diets, and intolerance policy.
+- CI on final integration head `1fd3e58`: push run #543 and PR run #544 both green. No local execution was performed; all validation was GitHub Actions.
+- Stage 1 (CI stabilization) is complete. Stage 5 is complete at domain API level, but live catalog data adapters, production feed/UI wiring, and verified nutrition data are still future work.
