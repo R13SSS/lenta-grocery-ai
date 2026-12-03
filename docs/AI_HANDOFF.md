@@ -300,3 +300,10 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - The UI displays an explanatory title-match score and reason, and moves stronger text matches toward the top. A small modifier guard lowers the score for unrequested forms such as smoked, marinated, frozen, dried, canned, sweetened/flavored, plant-based, powdered, or condensed products.
 - This is explicitly a title-relevance heuristic, not verified ingredient identity, a nutrition/allergen check, or a semantic model. The score is not a probability. The user must inspect the product and press Add to basket; no result is auto-added or silently selected.
 - Product ranking is currently implemented in the extension overlay and is not yet covered by automated unit tests. No CI/runtime/browser validation is claimed. Next: extract this helper into a separately testable module, add fixtures for Russian inflections and modifier mismatches, then address recipe serving scaling before the next validation checkpoint.
+
+
+### 2026-12-03 — matcher extracted and unit-testable
+- Extracted the extension's catalog title matcher into apps/extension/lenta-catalog-matcher.js, loaded before the overlay via the manifest. The overlay now consumes the helper rather than keeping scoring logic inline.
+- Added apps/extension/lenta-catalog-matcher.test.js with Russian inflection/ё-е cases, partial and insufficient text, requested vs unrequested modifiers, and common ingredient-title comparisons.
+- Expanded plant-based milk modifier detection to cover both word orders. Scores remain title-overlap heuristics, not probabilities or verified ingredient identity; no automatic basket insertion was introduced.
+- Tests have been added but have not yet been executed. This is a suitable milestone for the next CI validation checkpoint; no merge or deployment performed.
