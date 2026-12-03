@@ -1,6 +1,6 @@
 (() => {
   if (globalThis.LgaCatalogMatcher) return;
-  const tokens=value=>String(value||'').normalize('NFKC').toLocaleLowerCase('ru-RU').replace(/ё/g,'е').match(/[а-яa-z0-9]{3,}/gu)||[];
+  const tokens=value=>String(value||'').normalize('NFKC').toLocaleLowerCase('ru-RU').replace(/ё/g,'е').match(/[а-яa-z]{3,}/gu)||[];
   const stopWords=new Set(['для','при','или','без','шт','штук','грамм','грам','мл','литр','кг','упаковка','упаковке','свежий','свежая','свежее']);
   const stem=token=>token.length>6?token.replace(/(?:иями|ями|ами|ого|его|ому|ему|ыми|ими|ая|яя|ое|ее|ые|ие|ый|ий|ой|ую|юю|ых|их|ым|им|ом|ем|а|я|ы|и|у|ю|е|о|ь)$/u,''):token;
   const signals=[
