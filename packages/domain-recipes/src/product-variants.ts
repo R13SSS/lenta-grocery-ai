@@ -48,8 +48,8 @@ const SUBSTITUTE_RULES: readonly { token: string; pattern: RegExp }[] = [
   { token: 'fish-substitute', pattern: /(?<![\p{L}\p{N}])(?:рыбн\p{L}*\s+продукт|рыбосодержащ\p{L}*\s+продукт|крабов\p{L}*\s+палочк\p{L}*)(?![\p{L}\p{N}])/iu },
 ];
 const PROCESSING_RULES: readonly { token: string; pattern: RegExp }[] = [
-  { token: 'drinkable', pattern: /(?<![\p{L}\p{N}])(?:питьев\p{L}*|жидк\p{L}*)\s+(?:йогурт|творог)(?![\p{L}\p{N}])/iu },
-  { token: 'powdered', pattern: /(?<![\p{L}\p{N}])(?:сух\p{L}*|порошков\p{L}*)\s+(?:молок\p{L}*|сливк\p{L}*)(?![\p{L}\p{N}])/iu },
+  { token: 'drinkable', pattern: /(?<![\p{L}\p{N}])(?:(?:питьев\p{L}*|жидк\p{L}*)\s+(?:йогурт|творог)|(?:йогурт|творог)\s+(?:питьев\p{L}*|жидк\p{L}*))(?![\p{L}\p{N}])/iu },
+  { token: 'powdered', pattern: /(?<![\p{L}\p{N}])(?:(?:сух\p{L}*|порошков\p{L}*)\s+(?:молок\p{L}*|сливк\p{L}*)|(?:молок\p{L}*|сливк\p{L}*)\s+(?:сух\p{L}*|порошков\p{L}*))(?![\p{L}\p{N}])/iu },
   { token: 'condensed', pattern: /(?<![\p{L}\p{N}])сгущ[её]н\p{L}*(?![\p{L}\p{N}])/iu },
 ];
 /**
