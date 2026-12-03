@@ -29,6 +29,7 @@
         "domain-recipes.bundle.js",
         "lenta-catalog-bridge.js",
         "lenta-catalog-basket.js",
+        "lenta-catalog-matcher.js",
         "user-overlay.js"
       ],
       "run_at": "document_idle"
