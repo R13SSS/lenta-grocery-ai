@@ -31,8 +31,43 @@ export function detectProductVariants(name: string): ProductVariantSignal[] {
 }
 /** Exclude products with explicit modifiers not requested by the recipe context. */
 export function isProductVariantCompatible(productName: string, recipeContext: string): boolean {
-  const signals = detectProductVariants(productName);
+  if (!isProductSemanticallyCompatible(productName, recipeContext)) return false;\n  const signals = detectProductVariants(productName);
   if (!signals.length) return true;
   const normalizedContext = recipeContext.normalize('NFKC');
   return signals.every(signal => VARIANT_RULES.find(rule => rule.token === signal.token)?.pattern.test(normalizedContext) ?? false);
+}
+
+
+/** Explicit substitute/processing signals that must never pass as an ordinary ingredient. */
+const SUBSTITUTE_RULES: readonly { token: string; pattern: RegExp }[] = [
+  { token: 'cheese-substitute', pattern: /(?<![\p{L}\p{N}])(?:сырн\p{L}*\s+продукт|продукт\s+сырн\p{L}*|сырный\s+заменител\p{L}*)(?![\p{L}\p{N}])/iu },
+  { token: 'curd-substitute', pattern: /(?<![\p{L}\p{N}])(?:творожн\p{L}*\s+продукт|продукт\s+творожн\p{L}*|заменител\p{L}*\s+творог\p{L}*)(?![\p{L}\p{N}])/iu },
+  { token: 'dairy-fat-substitute', pattern: /(?<![\p{L}\p{N}])(?:спред|растительн\p{L}*\s+сливочн\p{L}*|молокосодержащ\p{L}*\s+продукт)(?![\p{L}\p{N}])/iu },
+  { token: 'meat-substitute', pattern: /(?<![\p{L}\p{N}])(?:мясн\p{L}*\s+продукт|мясосодержащ\p{L}*\s+продукт|растительн\p{L}*\s+мясо)(?![\p{L}\p{N}])/iu },
+  { token: 'fish-substitute', pattern: /(?<![\p{L}\p{N}])(?:рыбн\p{L}*\s+продукт|рыбосодержащ\p{L}*\s+продукт|крабов\p{L}*\s+палочк\p{L}*)(?![\p{L}\p{N}])/iu },
+];
+const PROCESSING_RULES: readonly { token: string; pattern: RegExp }[] = [
+  { token: 'drinkable', pattern: /(?<![\p{L}\p{N}])(?:питьев\p{L}*|жидк\p{L}*)\s+(?:йогурт|творог)(?![\p{L}\p{N}])/iu },
+  { token: 'powdered', pattern: /(?<![\p{L}\p{N}])(?:сух\p{L}*|порошков\p{L}*)\s+(?:молок\p{L}*|сливк\p{L}*)(?![\p{L}\p{N}])/iu },
+  { token: 'condensed', pattern: /(?<![\p{L}\p{N}])сгущ[её]н\p{L}*(?![\p{L}\p{N}])/iu },
+];
+function hasSignal(text: string, rules: readonly { token: string; pattern: RegExp }[], token: string): boolean {
+  return rules.some(rule => rule.token === token && rule.pattern.test(text));
+}
+
+/**
+ * Conservative semantic compatibility check. It blocks explicit product substitutes
+ * and processing forms unless the recipe itself asks for that form.
+ * It deliberately does not infer equivalence from broad category words.
+ */
+export function isProductSemanticallyCompatible(productName: string, recipeContext: string): boolean {
+  const product = productName.normalize('NFKC');
+  const context = recipeContext.normalize('NFKC');
+  for (const rule of SUBSTITUTE_RULES) {
+    if (rule.pattern.test(product) && !rule.pattern.test(context)) return false;
+  }
+  for (const rule of PROCESSING_RULES) {
+    if (rule.pattern.test(product) && !rule.pattern.test(context)) return false;
+  }
+  return true;
 }
