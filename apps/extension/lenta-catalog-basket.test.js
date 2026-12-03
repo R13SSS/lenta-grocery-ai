@@ -21,6 +21,13 @@ describe('Lenta catalog-to-basket quantity helpers',()=>{
     expect(basket.parseRecipeLine('2 шт луковицы')).toMatchObject({ingredientName:'луковицы',amount:2,unit:'piece'});
     expect(basket.parseRecipeLine('соль по вкусу')).toBeNull();
   });
+  it('scales parsed recipe quantities to the selected household size',()=>{
+    expect(basket.scaleRecipeAmount(500,6,2)).toBe(166.7);
+    expect(basket.scaleRecipeAmount(300,2,4)).toBe(600);
+    expect(basket.scaleRecipeAmount(2,2,3)).toBe(3);
+    expect(basket.scaleRecipeAmount(500,0,2)).toBeNull();
+    expect(basket.scaleRecipeAmount(500,6,0)).toBeNull();
+  });
   it('plans package counts and cost, converts units safely',()=>{
     const product={id:'p1',name:'Молоко 900 мл',packageDescription:'900 мл',priceKopecks:12990};
     expect(basket.planProduct(product,1500,'ml')).toMatchObject({status:'planned',packs:2,lineTotalKopecks:25980,excessAmount:300});
