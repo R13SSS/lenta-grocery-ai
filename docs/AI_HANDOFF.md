@@ -293,3 +293,10 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - The check is intentionally one-way and conservative: a marked substitute/processing form is rejected unless the recipe text explicitly requests that same form. It does not claim full food ontology or infer equivalence between broad categories.
 - Added regression cases for the new mismatch classes and for explicitly requested powdered/condensed forms. These tests are written but have not been executed in CI/runtime at this checkpoint.
 - This is a safety foundation for the next automatic matching stage. It is not yet a live UI auto-selection feature: the extension still asks the user to confirm a catalog product. Next: connect candidate ranking and confidence tiers to the recipe ingredient UI, and only preselect a single high-confidence candidate while keeping ambiguous cases in review.
+
+
+### 2026-12-03 — recipe ingredient relevance ranking in catalog UI
+- When a recipe ingredient is selected, catalog results are now locally ranked by overlap between the ingredient's searchable name and product-title tokens. Russian token normalization handles common inflections and ё/е spelling.
+- The UI displays an explanatory title-match score and reason, and moves stronger text matches toward the top. A small modifier guard lowers the score for unrequested forms such as smoked, marinated, frozen, dried, canned, sweetened/flavored, plant-based, powdered, or condensed products.
+- This is explicitly a title-relevance heuristic, not verified ingredient identity, a nutrition/allergen check, or a semantic model. The score is not a probability. The user must inspect the product and press Add to basket; no result is auto-added or silently selected.
+- Product ranking is currently implemented in the extension overlay and is not yet covered by automated unit tests. No CI/runtime/browser validation is claimed. Next: extract this helper into a separately testable module, add fixtures for Russian inflections and modifier mismatches, then address recipe serving scaling before the next validation checkpoint.
