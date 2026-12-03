@@ -31,7 +31,8 @@ export function detectProductVariants(name: string): ProductVariantSignal[] {
 }
 /** Exclude products with explicit modifiers not requested by the recipe context. */
 export function isProductVariantCompatible(productName: string, recipeContext: string): boolean {
-  if (!isProductSemanticallyCompatible(productName, recipeContext)) return false;\n  const signals = detectProductVariants(productName);
+  if (!isProductSemanticallyCompatible(productName, recipeContext)) return false;
+  const signals = detectProductVariants(productName);
   if (!signals.length) return true;
   const normalizedContext = recipeContext.normalize('NFKC');
   return signals.every(signal => VARIANT_RULES.find(rule => rule.token === signal.token)?.pattern.test(normalizedContext) ?? false);
@@ -51,10 +52,6 @@ const PROCESSING_RULES: readonly { token: string; pattern: RegExp }[] = [
   { token: 'powdered', pattern: /(?<![\p{L}\p{N}])(?:сух\p{L}*|порошков\p{L}*)\s+(?:молок\p{L}*|сливк\p{L}*)(?![\p{L}\p{N}])/iu },
   { token: 'condensed', pattern: /(?<![\p{L}\p{N}])сгущ[её]н\p{L}*(?![\p{L}\p{N}])/iu },
 ];
-function hasSignal(text: string, rules: readonly { token: string; pattern: RegExp }[], token: string): boolean {
-  return rules.some(rule => rule.token === token && rule.pattern.test(text));
-}
-
 /**
  * Conservative semantic compatibility check. It blocks explicit product substitutes
  * and processing forms unless the recipe itself asks for that form.
