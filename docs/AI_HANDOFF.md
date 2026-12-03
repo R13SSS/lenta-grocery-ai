@@ -286,3 +286,10 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - Added persistent local shopping basket: product cards can be added with editable pack counts, line prices and totals are calculated in kopecks, and items are removable/clearable. Basket rejects products from a different selected store to prevent mixing store-specific price snapshots.
 - Basket is still a user-reviewed product selection, not fully automatic ingredient-to-product mapping. The API does not provide verified ingredient identity for each product, so users must choose products themselves; unsupported recipe lines require manual search and quantity handling.
 - Unit parser tests and catalog package parser tests were added/updated. No CI or live browser/API test is claimed yet.
+
+
+### 2026-12-03 — semantic product compatibility foundation
+- Extended the brand-independent product-variant guard with conservative semantic checks for explicit substitutes and processing forms: cheese/curd substitutes, spreads and dairy-fat substitutes, meat-/fish-containing substitutes, drinkable dairy, powdered milk/cream, and condensed milk.
+- The check is intentionally one-way and conservative: a marked substitute/processing form is rejected unless the recipe text explicitly requests that same form. It does not claim full food ontology or infer equivalence between broad categories.
+- Added regression cases for the new mismatch classes and for explicitly requested powdered/condensed forms. These tests are written but have not been executed in CI/runtime at this checkpoint.
+- This is a safety foundation for the next automatic matching stage. It is not yet a live UI auto-selection feature: the extension still asks the user to confirm a catalog product. Next: connect candidate ranking and confidence tiers to the recipe ingredient UI, and only preselect a single high-confidence candidate while keeping ambiguous cases in review.
