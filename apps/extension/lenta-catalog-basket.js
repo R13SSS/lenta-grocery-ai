@@ -39,6 +39,7 @@
     const packs=Math.ceil(requiredAmount/packAmount),lineTotal=Number.isInteger(product.priceKopecks)&&product.priceKopecks>=0?product.priceKopecks*packs:undefined;
     return{status:lineTotal===undefined?'price-missing':'planned',packs,packAmount,requiredAmount,requiredUnit,purchasedAmount:packs*packAmount,excessAmount:packs*packAmount-requiredAmount,...(lineTotal!==undefined?{lineTotalKopecks:lineTotal}:{})};
   };
+  const scaleRecipeAmount=(amount,sourceServings,targetServings)=>{if(!Number.isFinite(amount)||amount<=0||!Number.isFinite(sourceServings)||sourceServings<=0||!Number.isFinite(targetServings)||targetServings<=0)return null;return Math.round(amount*targetServings/sourceServings*10)/10;};
   const formatPrice=kopecks=>Number.isInteger(kopecks)&&kopecks>=0?(Math.floor(kopecks/100)+'.'+String(kopecks%100).padStart(2,'0')+' ₽'):'Цена не указана';
-  globalThis.LgaCatalogBasket=Object.freeze({parseAmount,parsePackage,parseRecipeLine,convert,planProduct,formatPrice});
+  globalThis.LgaCatalogBasket=Object.freeze({parseAmount,parsePackage,parseRecipeLine,convert,scaleRecipeAmount,planProduct,formatPrice});
 })();
