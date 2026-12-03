@@ -16,6 +16,7 @@ describe('catalog ingredient title matcher',()=>{
     expect(matcher.score('Курица копчёная','куриное филе').score).toBeLessThanOrEqual(35);
     expect(matcher.score('Клубника замороженная','свежая клубника').score).toBeLessThanOrEqual(35);
     expect(matcher.score('Молоко сгущённое','молоко для каши').score).toBeLessThanOrEqual(35);
+    expect(matcher.score('Молоко сухое','молоко для каши').score).toBeLessThanOrEqual(35);
     expect(matcher.score('Молоко овсяное','обычное молоко').score).toBeLessThanOrEqual(35);
   });
   it('does not penalize a requested product form',()=>{
