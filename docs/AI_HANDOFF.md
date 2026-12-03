@@ -307,3 +307,11 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - Added apps/extension/lenta-catalog-matcher.test.js with Russian inflection/ё-е cases, partial and insufficient text, requested vs unrequested modifiers, and common ingredient-title comparisons.
 - Expanded plant-based milk modifier detection to cover both word orders. Scores remain title-overlap heuristics, not probabilities or verified ingredient identity; no automatic basket insertion was introduced.
 - Tests have been added but have not yet been executed. This is a suitable milestone for the next CI validation checkpoint; no merge or deployment performed.
+
+
+### 2026-12-03 — household serving scaling in recipe-to-basket flow
+- Recipe ingredient quantities with supported explicit units are now scaled from the source recipe serving count to the household serving count configured in My Preferences.
+- Scaling is centralized in LgaCatalogBasket.scaleRecipeAmount, rejects invalid/non-positive serving counts, and rounds to one decimal place. The ingredient list displays the adjusted quantity and clarifies source vs target servings.
+- Product package planning now uses the scaled quantity, not the original recipe quantity. Unquantified or unsupported lines remain unresolved and are not fabricated.
+- Added unit tests for downscaling, upscaling, piece counts, and invalid serving inputs. The overlay refreshes the ingredient list after saved preferences load/change.
+- These tests and UI changes are not yet CI-validated and require browser verification. No merge or deployment performed.
