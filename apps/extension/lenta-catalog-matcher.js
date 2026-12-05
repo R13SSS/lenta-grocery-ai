@@ -17,22 +17,30 @@
     const semanticCheck=globalThis.LgaRecipeDomain?.isProductVariantCompatible;
     if(typeof semanticCheck==='function'&&!semanticCheck(productName,ingredientText)){
       const variants=globalThis.LgaRecipeDomain?.detectProductVariants?.(productName)||[];
-      return{score:0,level:'review',compatible:false,reason:variants.length?'Форма продукта не соответствует запросу рецепта':'Обнаружен продукт-заменитель или другая технологическая форма'};
+      return{score:0,level:'review',compatible:false,ingredientResolution:'resolved',reason:variants.length?'Форма продукта не соответствует запросу рецепта':'Обнаружен продукт-заменитель или другая технологическая форма'};
     }
-    const required=[...new Set(tokens(ingredient).filter(t=>!stopWords.has(t)).map(stem).filter(t=>t.length>=3))];
-    if(!required.length)return{score:0,level:'review',compatible:true,reason:'Недостаточно данных для сравнения'};
-    const matched=required.filter(token=>tokens(product).some(candidate=>stem(candidate).startsWith(token)||token.startsWith(stem(candidate))));
-    let value=Math.round(matched.length/required.length*100);
+    const resolver=globalThis.LgaRecipeDomain?.resolveIngredientName;
+    const resolution=typeof resolver==='function'?resolver(ingredientText):{status:'unresolved'};
+    if(resolution.status==='ambiguous')return{score:0,level:'review',compatible:true,ingredientResolution:'ambiguous',candidates:resolution.candidates,reason:'Название ингредиента неоднозначно в справочнике'};
+    const canonicalName=resolution.status==='resolved'?resolution.displayName:ingredientText;
+    const required=[...new Set(tokens(canonicalName).filter(t=>!stopWords.has(t)).map(stem).filter(t=>t.length>=3))];
+    if(!required.length)return{score:0,level:'review',compatible:true,ingredientResolution:resolution.status,reason:'Недостаточно данных для сравнения'};
+    const productTokens=tokens(product).map(stem);
+    const matched=required.filter(token=>productTokens.some(candidate=>candidate.startsWith(token)||token.startsWith(candidate)));
+    let value=Math.floor(matched.length/required.length*100+0.5);
     const requested=signals.filter(signal=>signal.pattern.test(ingredient));
     const found=signals.filter(signal=>signal.pattern.test(product));
     const unexpected=found.filter(signal=>!requested.some(item=>item.name===signal.name));
     const missing=requested.filter(signal=>!found.some(item=>item.name===signal.name));
     if(unexpected.length)value=Math.min(value,35);
     if(missing.length)value=Math.min(value,55);
-    return{score:value,level:value>=80?'high':value>=50?'medium':'review',compatible:true,
-      reason:unexpected.length?'Неподтверждённая особенность: '+unexpected.map(x=>x.name).join(', '):
-        missing.length?'Не подтверждена особенность рецепта: '+missing.map(x=>x.name).join(', '):
-        matched.length===required.length?'Все ключевые слова ингредиента найдены':'Совпали ключевые слова: '+matched.length+' из '+required.length};
+    const resolved=resolution.status==='resolved';
+    const level=resolved?(value>=80?'high':value>=50?'medium':'review'):'review';
+    const reason=unexpected.length?'Неподтверждённая особенность: '+unexpected.map(x=>x.name).join(', '):
+      missing.length?'Не подтверждена особенность рецепта: '+missing.map(x=>x.name).join(', '):
+      matched.length===required.length?'Все ключевые слова канонического ингредиента найдены':
+      'Совпали ключевые слова: '+matched.length+' из '+required.length;
+    return{score:value,level,compatible:true,ingredientResolution:resolution.status,...(resolved?{canonicalIngredientId:resolution.ingredientId,canonicalName:resolution.displayName}:{}),reason:resolved?reason:reason+'; ингредиент не подтверждён справочником'};
   };
   globalThis.LgaCatalogMatcher=Object.freeze({score});
 })();
