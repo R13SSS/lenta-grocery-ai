@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { isProductVariantCompatible, isProductSemanticallyCompatible, detectProductVariants } from '../packages/domain-recipes/src/product-variants.js';
+import { CANONICAL_INGREDIENTS } from '../packages/domain-recipes/src/ingredient-registry.js';
+import { buildIngredientAliasIndex, resolveIngredientName } from '../packages/domain-recipes/src/ingredients.js';
+
+const aliasIndex=buildIngredientAliasIndex(CANONICAL_INGREDIENTS);
 import '../apps/extension/lenta-catalog-matcher.js';
 
-globalThis.LgaRecipeDomain = Object.freeze({isProductVariantCompatible,isProductSemanticallyCompatible,detectProductVariants});
+globalThis.LgaRecipeDomain = Object.freeze({
+  isProductVariantCompatible,isProductSemanticallyCompatible,detectProductVariants,
+  resolveIngredientName:(name)=>resolveIngredientName(name,aliasIndex)
+});
 const matcher=globalThis.LgaCatalogMatcher;
 describe('catalog ingredient title matcher',()=>{
   it('recognizes common Russian inflections and ё/е spelling',()=>{
@@ -39,13 +46,13 @@ describe('catalog ingredient title matcher',()=>{
     expect(matcher.score('Клубника замороженная','замороженная клубника').score).toBe(100);
   });
   it('reports ambiguous aliases for manual review rather than choosing a candidate',()=>{
-    const original=globalThis.LgaRecipeDomain.resolveIngredientName;
-    globalThis.LgaRecipeDomain=Object.freeze({...globalThis.LgaRecipeDomain,resolveIngredientName:()=>({status:'ambiguous',candidates:[{ingredientId:'a',displayName:'Перец'},{ingredientId:'b',displayName:'Перец'}]})});
+    const original=globalThis.LgaRecipeDomain;
+    globalThis.LgaRecipeDomain=Object.freeze({...original,resolveIngredientName:()=>({status:'ambiguous',candidates:[{ingredientId:'a',displayName:'Перец'},{ingredientId:'b',displayName:'Перец'}]})});
     const result=matcher.score('Перец сладкий','перец');
     expect(result.level).toBe('review');
     expect(result.ingredientResolution).toBe('ambiguous');
     expect(result.candidates).toHaveLength(2);
-    globalThis.LgaRecipeDomain=Object.freeze({...globalThis.LgaRecipeDomain,resolveIngredientName:original});
+    globalThis.LgaRecipeDomain=original;
   });
   it('blocks explicit substitutes and processing forms through the shared domain guard',()=>{
     for(const [product,ingredient] of [
