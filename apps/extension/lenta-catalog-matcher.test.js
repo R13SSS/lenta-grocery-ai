@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isProductVariantCompatible, isProductSemanticallyCompatible, detectProductVariants } from '../packages/domain-recipes/src/product-variants.js';
-import { CANONICAL_INGREDIENTS } from '../packages/domain-recipes/src/ingredient-registry.js';
-import { buildIngredientAliasIndex, resolveIngredientName } from '../packages/domain-recipes/src/ingredients.js';
+import { isProductVariantCompatible, isProductSemanticallyCompatible, detectProductVariants } from '../../packages/domain-recipes/src/product-variants.js';
+import { CANONICAL_INGREDIENTS } from '../../packages/domain-recipes/src/ingredient-registry.js';
+import { buildIngredientAliasIndex, resolveIngredientName } from '../../packages/domain-recipes/src/ingredients.js';
 
 const aliasIndex=buildIngredientAliasIndex(CANONICAL_INGREDIENTS);
-import '../apps/extension/lenta-catalog-matcher.js';
+import './lenta-catalog-matcher.js';
 
 globalThis.LgaRecipeDomain = Object.freeze({
   isProductVariantCompatible,isProductSemanticallyCompatible,detectProductVariants,
