@@ -32,7 +32,7 @@ export default tseslint.config(
   },
   {
     files: ['apps/extension/**/*.js'],
-    languageOptions: { globals: { chrome: 'readonly', console: 'readonly', document: 'readonly', Blob: 'readonly', URL: 'readonly' } },
+    languageOptions: { globals: { chrome: 'readonly', console: 'readonly', document: 'readonly', Blob: 'readonly', URL: 'readonly', importScripts: 'readonly' } },
   },
   {
     files: ['scripts/**/*.mjs', '**/vitest.config.ts', 'eslint.config.js'],
