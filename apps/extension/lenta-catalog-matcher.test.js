@@ -10,6 +10,19 @@ describe('catalog ingredient title matcher',()=>{
     expect(matcher.score('Филе куриное охлаждённое','1 кг куриного филе').score).toBe(100);
     expect(matcher.score('Молоко 2,5% пастеризованное','молока — 300 мл').score).toBe(100);
   });
+  it('resolves reviewed Russian aliases to canonical ingredient identities',()=>{
+    const potato=matcher.score('Картофель молодой фасованный','картошка');
+    expect(potato.score).toBe(100);
+    expect(potato.ingredientResolution).toBe('resolved');
+    expect(potato.canonicalIngredientId).toBe('potato');
+    expect(matcher.score('Молоко пастеризованное','молока').score).toBe(100);
+  });
+  it('does not present unresolved lexical matches as strong matches',()=>{
+    const result=matcher.score('Куриное филе охлаждённое','неизвестное куриное филе');
+    expect(result.score).toBeGreaterThan(0);
+    expect(result.level).toBe('review');
+    expect(result.ingredientResolution).toBe('unresolved');
+  });
   it('returns review for unrelated or insufficient ingredient text',()=>{
     expect(matcher.score('Йогурт натуральный','неизвестный ингредиент').level).toBe('review');
     expect(matcher.score('Молоко','— 200 г').reason).toContain('Недостаточно данных');
@@ -24,6 +37,15 @@ describe('catalog ingredient title matcher',()=>{
   it('does not penalize a requested product form',()=>{
     expect(matcher.score('Паприка копчёная молотая','копчёная паприка').score).toBe(100);
     expect(matcher.score('Клубника замороженная','замороженная клубника').score).toBe(100);
+  });
+  it('reports ambiguous aliases for manual review rather than choosing a candidate',()=>{
+    const original=globalThis.LgaRecipeDomain.resolveIngredientName;
+    globalThis.LgaRecipeDomain=Object.freeze({...globalThis.LgaRecipeDomain,resolveIngredientName:()=>({status:'ambiguous',candidates:[{ingredientId:'a',displayName:'Перец'},{ingredientId:'b',displayName:'Перец'}]})});
+    const result=matcher.score('Перец сладкий','перец');
+    expect(result.level).toBe('review');
+    expect(result.ingredientResolution).toBe('ambiguous');
+    expect(result.candidates).toHaveLength(2);
+    globalThis.LgaRecipeDomain=Object.freeze({...globalThis.LgaRecipeDomain,resolveIngredientName:original});
   });
   it('blocks explicit substitutes and processing forms through the shared domain guard',()=>{
     for(const [product,ingredient] of [
