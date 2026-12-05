@@ -12,7 +12,7 @@ const VARIANT_RULES: readonly VariantRule[] = [
   {kind:'flavored',pattern:/(?<![\p{L}\p{N}])(?:банан\p{L}*|banana)(?![\p{L}\p{N}])/iu,token:'banana'},
   {kind:'flavored',pattern:/(?<![\p{L}\p{N}])(?:карамел\p{L}*|caramel)(?![\p{L}\p{N}])/iu,token:'caramel'},
   {kind:'flavored',pattern:/(?<![\p{L}\p{N}])(?:кофейн\p{L}*|кофе\p{L}*|coffee)(?![\p{L}\p{N}])/iu,token:'coffee'},
-  {kind:'sweetened',pattern:/(?<![\p{L}\p{N}])(?:сладк\p{L}*|с\s+сахар\p{L}*|подслащ\p{L}*|sweetened|sugar\s+added)(?![\p{L}\p{N}])/iu,token:'sweetened'},
+  {kind:'sweetened',pattern:/(?<![\p{L}\p{N}])(?:с\s+сахар\p{L}*|подслащ\p{L}*|sweetened|sugar\s+added|сладк\p{L}*\s+(?:йогурт|творог|напит\p{L}*|молок\p{L}*|соус)|(?:йогурт|творог|напит\p{L}*|молок\p{L}*|соус)\s+сладк\p{L}*)(?![\p{L}\p{N}])/iu,token:'sweetened'},
   {kind:'smoked',pattern:/(?<![\p{L}\p{N}])(?:копч\p{L}*|smoked)(?![\p{L}\p{N}])/iu,token:'smoked'},
   {kind:'marinated',pattern:/(?<![\p{L}\p{N}])(?:маринован\p{L}*|marinated)(?![\p{L}\p{N}])/iu,token:'marinated'},
   {kind:'spicy',pattern:/(?<![\p{L}\p{N}])(?:остр\p{L}*|spicy)(?![\p{L}\p{N}])/iu,token:'spicy'},
@@ -22,7 +22,7 @@ const VARIANT_RULES: readonly VariantRule[] = [
   {kind:'canned',pattern:/(?<![\p{L}\p{N}])(?:консерв\p{L}*|в\s+банке|canned|tinned)(?![\p{L}\p{N}])/iu,token:'canned'},
   {kind:'instant',pattern:/(?<![\p{L}\p{N}])(?:быстр\p{L}*\s+приготов\p{L}*|instant|quick\s+cook)(?![\p{L}\p{N}])/iu,token:'instant'},
   {kind:'ready-to-eat',pattern:/(?<![\p{L}\p{N}])(?:готов\p{L}*\s+к\s+употреб\p{L}*|ready\s+to\s+eat|ready\s+made)(?![\p{L}\p{N}])/iu,token:'ready-to-eat'},
-  {kind:'concentrated',pattern:/(?<![\p{L}\p{N}])(?:концентр\p{L}*|паст\p{L}*|concentrated|paste)(?![\p{L}\p{N}])/iu,token:'concentrated'},
+  {kind:'concentrated',pattern:/(?<![\p{L}\p{N}])(?:концентр\p{L}*|томатн\p{L}*\s+паст\p{L}*|tomato\s+paste|concentrated)(?![\p{L}\p{N}])/iu,token:'concentrated'},
   {kind:'plant-milk-alternative',pattern:/(?<![\p{L}\p{N}])(?:растительн\p{L}*\s+(?:напит\p{L}*|молок\p{L}*)|напит\p{L}*\s+(?:овсян\p{L}*|соев\p{L}*|миндал\p{L}*|рисов\p{L}*|кокосов\p{L}*)|(?:овсян\p{L}*|соев\p{L}*|миндал\p{L}*|рисов\p{L}*|кокосов\p{L}*)\s+напит\p{L}*|соев\p{L}*\s+молок\p{L}*|овсян\p{L}*\s+молок\p{L}*|миндал\p{L}*\s+молок\p{L}*|кокосов\p{L}*\s+молок\p{L}*|рисов\p{L}*\s+молок\p{L}*|plant[- ]based\s+milk|oat\s+milk|soy\s+milk|almond\s+milk)(?![\p{L}\p{N}])/iu,token:'plant-milk'},
 ];
 export function detectProductVariants(name: string): ProductVariantSignal[] {
