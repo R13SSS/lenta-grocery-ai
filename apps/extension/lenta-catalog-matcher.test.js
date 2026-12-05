@@ -47,12 +47,15 @@ describe('catalog ingredient title matcher',()=>{
   });
   it('reports ambiguous aliases for manual review rather than choosing a candidate',()=>{
     const original=globalThis.LgaRecipeDomain;
-    globalThis.LgaRecipeDomain=Object.freeze({...original,resolveIngredientName:()=>({status:'ambiguous',candidates:[{ingredientId:'a',displayName:'Перец'},{ingredientId:'b',displayName:'Перец'}]})});
-    const result=matcher.score('Перец сладкий','перец');
-    expect(result.level).toBe('review');
-    expect(result.ingredientResolution).toBe('ambiguous');
-    expect(result.candidates).toHaveLength(2);
-    globalThis.LgaRecipeDomain=original;
+    try {
+      globalThis.LgaRecipeDomain=Object.freeze({...original,resolveIngredientName:()=>({status:'ambiguous',candidates:[{ingredientId:'a',displayName:'Молоко'},{ingredientId:'b',displayName:'Молоко'}]})});
+      const result=matcher.score('Молоко 2,5%','молоко');
+      expect(result.level).toBe('review');
+      expect(result.ingredientResolution).toBe('ambiguous');
+      expect(result.candidates).toHaveLength(2);
+    } finally {
+      globalThis.LgaRecipeDomain=original;
+    }
   });
   it('blocks explicit substitutes and processing forms through the shared domain guard',()=>{
     for(const [product,ingredient] of [
