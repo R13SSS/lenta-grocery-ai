@@ -28,3 +28,8 @@ The Lenta companion extension includes a read-only live catalog tab: choose a st
 The extension recipe card can open a recipe-specific ingredient list in the Catalog tab. Each ingredient is searchable in the selected store. Catalog products expose conservative package-size parsing (simple units and explicit multipacks); where the recipe quantity and package size are both understood, the suggested number of packages is prefilled. The user can adjust pack count and add priced products to a persistent local basket. Basket totals are calculated from catalog price snapshots, items from multiple stores cannot be mixed, and basket data remains local to extension storage.
 
 This is not yet automatic product matching: catalog products are not confidently assigned canonical ingredient IDs, so the user confirms each product. Unparsed ingredient quantities or product packaging remain manual and do not drive automatic pack calculations.
+
+
+### Conservative product compatibility checks
+
+The live catalog ranking now calls the same domain-level product-variant rules used by recipe/catalog matching. Explicit substitutes and incompatible processing forms (for example cheese product vs cheese, spread vs butter, powdered milk vs ordinary milk, or drinkable yogurt vs natural yogurt) are marked incompatible and cannot be added to the basket from that result. The check is conservative and rule-based; it does not certify full ingredient identity, allergens, or composition.
