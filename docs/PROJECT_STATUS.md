@@ -68,3 +68,10 @@
 - Added persistent local shopping basket: product cards can be added with editable pack counts, line prices and totals are calculated in kopecks, and items are removable/clearable. Basket rejects products from a different selected store to prevent mixing store-specific price snapshots.
 - Basket is still a user-reviewed product selection, not fully automatic ingredient-to-product mapping. The API does not provide verified ingredient identity for each product, so users must choose products themselves; unsupported recipe lines require manual search and quantity handling.
 - Unit parser tests and catalog package parser tests were added/updated. No CI or live browser/API test is claimed yet.
+
+
+## 2026-12-06 — live catalog semantic guard integration
+- The browser extension now uses the shared domain product-variant/substitute guard when ranking recipe ingredient search results.
+- Explicitly incompatible forms are marked as not suitable and cannot be added from that result card; ambiguous title matches remain manual-review choices.
+- Added tests for substitute and processing-form mismatch cases. CI/runtime execution is not yet confirmed.
+- No merge, deployment, paid API, or paid infrastructure.
