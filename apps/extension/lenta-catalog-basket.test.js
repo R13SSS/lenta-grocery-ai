@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest';
-import '../apps/extension/lenta-catalog-basket.js';
+import './lenta-catalog-basket.js';
 const basket=globalThis.LgaCatalogBasket;
 describe('Lenta catalog-to-basket quantity helpers',()=>{
   it('parses basic package units to canonical quantity',()=>{
