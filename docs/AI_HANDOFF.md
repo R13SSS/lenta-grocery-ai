@@ -2,7 +2,7 @@
 
 > Persistent working brief for AI assistants. Read this file before continuing work. Update it at the end of each substantial session. This document supplements `docs/PROJECT_STATUS.md` (overall project/phase status) and `docs/ARCHITECTURE.md` (architecture).
 
-**Updated:** 2026-12-01  
+**Updated:** 2026-12-06  
 **Active branch:** `phase-03/nutritional-recommendations`  
 **Active PR:** #5 — https://github.com/R13SSS/lenta-grocery-ai/pull/5  
 **Repository:** https://github.com/R13SSS/lenta-grocery-ai
@@ -315,3 +315,14 @@ After that: nutrient composition source/adapter, recipe nutrient calculation, an
 - Product package planning now uses the scaled quantity, not the original recipe quantity. Unquantified or unsupported lines remain unresolved and are not fabricated.
 - Added unit tests for downscaling, upscaling, piece counts, and invalid serving inputs. The overlay refreshes the ingredient list after saved preferences load/change.
 - These tests and UI changes are not yet CI-validated and require browser verification. No merge or deployment performed.
+
+
+### 2026-12-06 — shared semantic compatibility wired into live catalog matching
+- Exposed the existing domain-level `isProductVariantCompatible`, `isProductSemanticallyCompatible`, and `detectProductVariants` functions through the extension's domain bundle.
+- The live catalog matcher now invokes the shared domain guard before calculating title-overlap relevance. This removes the prior gap where domain tests covered substitutes/processing forms but the browser catalog ranking used only a smaller duplicate modifier list.
+- Explicit mismatches return score 0, remain in manual-review status, and explain that the product form does not match the recipe request.
+- The catalog result UI disables the basket-add control for an explicitly incompatible result; ordinary ambiguous lexical matches remain user-reviewed and can still be added manually.
+- Added extension matcher regression cases for cheese substitutes, crab sticks vs fish fillet, powdered milk, drinkable yogurt, spreads, and explicitly requested powdered/condensed forms.
+- This does not claim complete food ontology, allergen certification, or verified product identity. Catalog products still lack authoritative canonical ingredient IDs; title relevance remains heuristic.
+- Tests have been written but have not yet been executed in CI/runtime. No merge or deployment performed.
+- Next major stage: strengthen ingredient identity resolution against the canonical registry and add tests for alias collisions, false positives, and safe unresolved outcomes before considering any automatic candidate selection.
