@@ -28,12 +28,13 @@
       };
       if (request && typeof request === 'object' && request.headers) add(request.headers);
       if (init && init.headers) add(init.headers);
-      const allowed = new Set(['accept','app-version','client','experiments','sessiontoken','deviceid','x-device-id','x-user-session-id','x-delivery-mode','x-domain','x-organization-id','x-platform','x-query-host','x-retail-brand']);
+      const allowed = new Set(['accept','app-version','client','experiments','sessiontoken','session-token','x-session-token','deviceid','x-device-id','x-user-session-id','x-delivery-mode','x-domain','x-organization-id','x-platform','x-query-host','x-retail-brand']);
       const captured = Object.fromEntries(pairs.filter(([key]) => allowed.has(key) || key.startsWith('x-device-')));
       // Keep only Lenta SPA headers, including dynamic session identifiers, in memory.
       // Never persist them, post them to extension UI, or include them in diagnostics.
-      const required = ['sessiontoken','deviceid','x-device-id','x-user-session-id'];
-      if (required.every(key => typeof captured[key] === 'string' && captured[key].length > 0)) {
+      const hasSessionToken = ['sessiontoken','session-token','x-session-token'].some(key => typeof captured[key] === 'string' && captured[key].length > 0);
+      const hasDeviceId = ['deviceid','x-device-id'].some(key => typeof captured[key] === 'string' && captured[key].length > 0);
+      if (hasSessionToken && hasDeviceId) {
         observedHeaders = captured;
       }
     } catch { /* non-standard request header shape */ }
@@ -73,9 +74,11 @@
   XMLHttpRequest.prototype.send = function(...args) {
     if (this.__lgaReceiptUrl && PURCHASES.test(new URL(this.__lgaReceiptUrl).pathname + new URL(this.__lgaReceiptUrl).search)) {
       const h=this.__lgaReceiptHeaders||{};
-      const allowed=new Set(['accept','app-version','client','experiments','sessiontoken','deviceid','x-device-id','x-user-session-id','x-delivery-mode','x-domain','x-organization-id','x-platform','x-query-host','x-retail-brand']);
+      const allowed=new Set(['accept','app-version','client','experiments','sessiontoken','session-token','x-session-token','deviceid','x-device-id','x-user-session-id','x-delivery-mode','x-domain','x-organization-id','x-platform','x-query-host','x-retail-brand']);
       const safe=Object.fromEntries(Object.entries(h).filter(([k])=>allowed.has(k)||k.startsWith('x-device-')));
-      if (['sessiontoken','deviceid','x-device-id','x-user-session-id'].every(k=>safe[k])) observedHeaders=safe;
+      const hasSessionToken=['sessiontoken','session-token','x-session-token'].some(k=>typeof safe[k]==='string'&&safe[k].length>0);
+      const hasDeviceId=['deviceid','x-device-id'].some(k=>typeof safe[k]==='string'&&safe[k].length>0);
+      if(hasSessionToken&&hasDeviceId) observedHeaders=safe;
     }
     if (this.__lgaReceiptUrl && MATCH.test(this.__lgaReceiptUrl)) {
       this.addEventListener('load', function() {
