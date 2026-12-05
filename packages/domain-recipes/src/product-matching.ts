@@ -2,6 +2,7 @@ import type { BasketQuantityGroup } from './basket-summary.js';
 import type { GroceryProduct } from './catalog.js';
 import type { PantryAdjustment } from './pantry.js';
 import type { QuantityUnit } from './quantity.js';
+import { isProductVariantCompatible } from './product-variants.js';
 export interface ProductCandidate { product: GroceryProduct; score: number; reasons: readonly string[]; }
 export interface ProductMatch { ingredientId: string; canonicalName: string; requiredAmount?: number; requiredUnit?: QuantityUnit; candidates: readonly ProductCandidate[]; status: 'matched-candidates'|'no-products'|'quantity-unknown'|'unsupported-unit'; }
 const UNITS = new Set<QuantityUnit>(['g','kg','ml','l','piece','tbsp','tsp','cup','unknown']);
@@ -18,7 +19,8 @@ export function matchProductsToBasket(groups: readonly BasketQuantityGroup[], ca
     const unit=g.unit;
     const compatible=COMPATIBLE[unit]??[];
     if(!compatible.length){out.push({ingredientId:g.ingredientId,canonicalName:g.canonicalName,requiredAmount:g.total,requiredUnit:g.unit,candidates:[],status:'unsupported-unit'});continue;}
-    const candidates=catalog.filter(p=>p.ingredientId===g.ingredientId&&p.availability!=='unavailable'&&compatible.includes(p.packUnit))
+    const recipeContext=[g.canonicalName,...g.lines.map(line=>line.text)].join(' ');
+    const candidates=catalog.filter(p=>p.ingredientId===g.ingredientId&&p.availability!=='unavailable'&&compatible.includes(p.packUnit)&&isProductVariantCompatible(p.name,recipeContext))
       .map(p=>({product:p,score:(p.availability==='available'?10:0)+(p.priceKopecks!==undefined?2:0),reasons:[...(p.availability==='available'?['Отмечен как доступный']:['Наличие не подтверждено']),...(p.priceKopecks!==undefined?['Цена указана']:['Цена отсутствует'])]}))
       .sort((a,b)=>b.score-a.score||(a.product.priceKopecks??Infinity)-(b.product.priceKopecks??Infinity)||a.product.id.localeCompare(b.product.id));
     out.push({ingredientId:g.ingredientId,canonicalName:g.canonicalName,requiredAmount:g.total,requiredUnit:unit,candidates,status:candidates.length?'matched-candidates':'no-products'});

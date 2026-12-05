@@ -168,8 +168,8 @@ export function rankRecipes(
 export { normalizeRecipe, RECIPE_SCHEMA_VERSION, RecipeNormalizationError } from './normalize.js';
 export type { RawRecipeRecord, NormalizedRecipe, NormalizedIngredientLine } from './normalize.js';
 
-export { buildIngredientAliasIndex, resolveIngredientName, canonicalizeIngredientAlias, IngredientDictionaryError } from './ingredients.js';
-export type { CanonicalIngredient, IngredientAliasIndex, IngredientLookup } from './ingredients.js';
+export { buildIngredientAliasIndex, resolveIngredientName, canonicalizeIngredientAlias, ingredientClassesForCompatibility, IngredientDictionaryError } from './ingredients.js';
+export type { CanonicalIngredient, IngredientDietClass, IngredientAliasIndex, IngredientLookup } from './ingredients.js';
 
 export { applyReviewedIngredientMappings, IngredientMappingError } from './mapping.js';
 export type { IngredientLineMapping, MappedIngredientLine, RecipeMappingResult, IngredientMappingStatus } from './mapping.js';
@@ -202,3 +202,27 @@ export { runCatalogPipeline } from './catalog-pipeline.js';
 export type { CatalogSnapshot, CatalogPipelineOptions, CatalogPipelineResult } from './catalog-pipeline.js';
 export { planPackCombination } from './pack-combination-optimizer.js';
 export type { MultiPackOptions, PackOptimizationDiagnostics } from './pack-combination-optimizer.js';
+
+export { suggestNutritionalRecipes, NutritionalSuggestionError } from './nutritional-suggestions.js';
+export type { NutrientCode, NutrientSignal, NutritionalRecipeCandidate, NutritionalRecipeSuggestion, NutritionalSuggestionConfig } from './nutritional-suggestions.js';
+
+export { validateHouseholdProfile, participantsForMeal, hardExcludedIngredientsForMeal, constraintsForMeal, HouseholdProfileError } from './household-profile.js';
+export type { DietPattern, FoodConstraintKind, FoodConstraint, MealOccasion, KitchenEquipment, HouseholdMemberProfile, HouseholdMealSchedule, HouseholdFoodProfile, HouseholdProfileValidation, MealConstraintSet } from './household-profile.js';
+
+export { evaluateRecipeCompatibility } from './compatibility.js';
+export type { IntolerancePolicy, RecipeCompatibilityCandidate, CompatibilityConfig, CompatibilityStatus, RecipeCompatibilityResult } from './compatibility.js';
+
+export { recommendHouseholdRecipes, recommendHouseholdRecipeFeed } from './household-recommend.js';
+export type { RecipeCatalogAvailability, HouseholdRecipeCandidate, HouseholdRecommendOptions, HouseholdRecipeRecommendation, HouseholdRecipeFeedOptions, HouseholdRecipeFeed } from './household-recommend.js';
+
+export { CANONICAL_INGREDIENTS, INGREDIENT_DIET_SOURCES } from './ingredient-registry.js';
+export { importFdcFood, validateNutrientFoodRecords, calculateRecipeNutrients, NutrientCompositionError } from './nutrient-composition.js';
+export type { NutrientUnit, FoodState, NutrientAmount, NutrientFoodRecord, FdcNutrientRow, FdcFoodImport, RecipeIngredientWeight, NutrientRecipeCalculation } from './nutrient-composition.js';
+export { analyzeDietaryPatternOverTime, TemporalDietAnalysisError } from './temporal-diet-analysis.js';
+export type { LoggedMealNutrients, TemporalDietAnalysisOptions, TemporalDietAnalysisResult } from './temporal-diet-analysis.js';
+
+export { buildShoppingWorkflow } from './shopping-workflow.js';
+export type { ShoppingWorkflowInput, ShoppingWorkflowResult } from './shopping-workflow.js';
+
+export { detectProductVariants, isProductVariantCompatible } from './product-variants.js';
+export type { ProductVariantKind, ProductVariantSignal } from './product-variants.js';

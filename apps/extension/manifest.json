@@ -7,7 +7,9 @@
     "storage"
   ],
   "host_permissions": [
-    "https://www.lenta.com/*"
+    "https://lenta.com/*",
+    "https://www.lenta.com/*",
+    "https://integration.api.lenta.com/*"
   ],
   "action": {
     "default_popup": "popup.html",
@@ -17,6 +19,7 @@
   "content_scripts": [
     {
       "matches": [
+        "https://lenta.com/*",
         "https://www.lenta.com/*"
       ],
       "js": [
@@ -24,9 +27,15 @@
         "runtime.js",
         "ai-orchestrator.js",
         "domain-recipes.bundle.js",
+        "lenta-catalog-bridge.js",
+        "lenta-catalog-basket.js",
+        "lenta-catalog-matcher.js",
         "user-overlay.js"
       ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
 }

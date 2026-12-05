@@ -51,6 +51,11 @@ describe('buildOverlayRecommendationInput', () => {
     expect(input.preferences.maxPrepMinutes).toBe(30);
   });
 
+  it('passes through supplied prep-time metadata into the recipe domain', () => {
+    const input = buildOverlayRecommendationInput([{ id: 'timed', ingredients: ['rice'], prepMinutes: 12 }], {}, []);
+    expect(input.recipes[0]?.prepMinutes).toBe(12);
+  });
+
   it('ignores empty legacy feedback records', () => {
     const input = buildOverlayRecommendationInput(recipes, { one: {} }, []);
     expect(input.feedback).toEqual([]);
