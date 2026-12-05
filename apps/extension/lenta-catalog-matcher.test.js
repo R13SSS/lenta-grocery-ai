@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { isProductVariantCompatible, isProductSemanticallyCompatible, detectProductVariants } from '../packages/domain-recipes/src/product-variants.js';
 import '../apps/extension/lenta-catalog-matcher.js';
 
+globalThis.LgaRecipeDomain = Object.freeze({isProductVariantCompatible,isProductSemanticallyCompatible,detectProductVariants});
 const matcher=globalThis.LgaCatalogMatcher;
 describe('catalog ingredient title matcher',()=>{
   it('recognizes common Russian inflections and ё/е spelling',()=>{
@@ -22,6 +24,24 @@ describe('catalog ingredient title matcher',()=>{
   it('does not penalize a requested product form',()=>{
     expect(matcher.score('Паприка копчёная молотая','копчёная паприка').score).toBe(100);
     expect(matcher.score('Клубника замороженная','замороженная клубника').score).toBe(100);
+  });
+  it('blocks explicit substitutes and processing forms through the shared domain guard',()=>{
+    for(const [product,ingredient] of [
+      ['Продукт сырный','сыр твёрдый'],
+      ['Крабовые палочки','филе рыбы'],
+      ['Молоко сухое','молоко'],
+      ['Йогурт питьевой','йогурт натуральный'],
+      ['Спред сливочный','сливочное масло'],
+    ]){
+      const result=matcher.score(product,ingredient);
+      expect(result.score,product).toBe(0);
+      expect(result.compatible,product).toBe(false);
+      expect(result.level,product).toBe('review');
+    }
+  });
+  it('allows the same explicit form when the recipe requests it',()=>{
+    expect(matcher.score('Молоко сухое','сухое молоко').compatible).toBe(true);
+    expect(matcher.score('Молоко сгущённое','сгущённое молоко').compatible).toBe(true);
   });
   it('explains partial matches without treating the score as probability',()=>{
     const result=matcher.score('Сыр твёрдый российский','твёрдый сыр');
