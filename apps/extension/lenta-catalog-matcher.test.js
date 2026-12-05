@@ -39,7 +39,8 @@ describe('catalog ingredient title matcher',()=>{
     expect(matcher.score('Клубника замороженная','свежая клубника').score).toBeLessThanOrEqual(35);
     expect(matcher.score('Молоко сгущённое','молоко для каши').score).toBeLessThanOrEqual(35);
     expect(matcher.score('Молоко сухое','молоко для каши').score).toBeLessThanOrEqual(35);
-    expect(matcher.score('Молоко овсяное','обычное молоко').score).toBeLessThanOrEqual(35);
+    expect(matcher.score('Молоко овсяное','обычное молоко').score).toBe(0);
+    expect(matcher.score('Молоко овсяное','обычное молоко').compatible).toBe(false);
   });
   it('does not penalize a requested product form',()=>{
     expect(matcher.score('Паприка копчёная молотая','копчёная паприка').score).toBe(100);
