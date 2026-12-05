@@ -35,6 +35,7 @@ describe('automatic product variant guard',()=>{
   expect(isProductVariantCompatible('Напиток овсяный','Каша на овсяном напитке')).toBe(true);
   expect(isProductVariantCompatible('Овсяное молоко','Каша на молоке')).toBe(false);
   expect(isProductVariantCompatible('Овсяное молоко','Каша на овсяном молоке')).toBe(true);
+  expect(isProductVariantCompatible('Молоко овсяное','Обычное молоко')).toBe(false);
   expect(isProductVariantCompatible('Молоко пастеризованное','Молоко')).toBe(true);
   expect(isProductVariantCompatible('Перец сладкий болгарский','Перец сладкий')).toBe(true);
   expect(isProductVariantCompatible('Томатная паста','Паста томатная в соусе')).toBe(true);
