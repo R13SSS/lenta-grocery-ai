@@ -14,8 +14,13 @@
   const score=(productName,ingredientText)=>{
     const product=String(productName||'').normalize('NFKC').toLocaleLowerCase('ru-RU').replace(/ё/g,'е');
     const ingredient=String(ingredientText||'').normalize('NFKC').toLocaleLowerCase('ru-RU').replace(/ё/g,'е');
+    const semanticCheck=globalThis.LgaRecipeDomain?.isProductVariantCompatible;
+    if(typeof semanticCheck==='function'&&!semanticCheck(productName,ingredientText)){
+      const variants=globalThis.LgaRecipeDomain?.detectProductVariants?.(productName)||[];
+      return{score:0,level:'review',compatible:false,reason:variants.length?'Форма продукта не соответствует запросу рецепта':'Обнаружен продукт-заменитель или другая технологическая форма'};
+    }
     const required=[...new Set(tokens(ingredient).filter(t=>!stopWords.has(t)).map(stem).filter(t=>t.length>=3))];
-    if(!required.length)return{score:0,level:'review',reason:'Недостаточно данных для сравнения'};
+    if(!required.length)return{score:0,level:'review',compatible:true,reason:'Недостаточно данных для сравнения'};
     const matched=required.filter(token=>tokens(product).some(candidate=>stem(candidate).startsWith(token)||token.startsWith(stem(candidate))));
     let value=Math.round(matched.length/required.length*100);
     const requested=signals.filter(signal=>signal.pattern.test(ingredient));
@@ -24,7 +29,7 @@
     const missing=requested.filter(signal=>!found.some(item=>item.name===signal.name));
     if(unexpected.length)value=Math.min(value,35);
     if(missing.length)value=Math.min(value,55);
-    return{score:value,level:value>=80?'high':value>=50?'medium':'review',
+    return{score:value,level:value>=80?'high':value>=50?'medium':'review',compatible:true,
       reason:unexpected.length?'Неподтверждённая особенность: '+unexpected.map(x=>x.name).join(', '):
         missing.length?'Не подтверждена особенность рецепта: '+missing.map(x=>x.name).join(', '):
         matched.length===required.length?'Все ключевые слова ингредиента найдены':'Совпали ключевые слова: '+matched.length+' из '+required.length};
