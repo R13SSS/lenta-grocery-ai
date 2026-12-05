@@ -2,7 +2,7 @@
   if (globalThis.LgaCatalogMatcher) return;
   const tokens=value=>String(value||'').normalize('NFKC').toLocaleLowerCase('ru-RU').replace(/ё/g,'е').match(/[а-яa-z]{3,}/gu)||[];
   const stopWords=new Set(['для','при','или','без','шт','штук','грамм','грам','мл','литр','кг','упаковка','упаковке','свежий','свежая','свежее']);
-  const stem=token=>token.length>6?token.replace(/(?:иями|ями|ами|ого|его|ому|ему|ыми|ими|ая|яя|ое|ее|ые|ие|ый|ий|ой|ую|юю|ых|их|ым|им|ом|ем|а|я|ы|и|у|ю|е|о|ь)$/u,''):token;
+  const stem=token=>token.length>4?token.replace(/(?:иями|ями|ами|ого|его|ому|ему|ыми|ими|ая|яя|ое|ее|ые|ие|ый|ий|ой|ую|юю|ых|их|ым|им|ом|ем|а|я|ы|и|у|ю|е|о|ь)$/u,''):token;
   const signals=[
     {name:'копчёный',pattern:/(?:копч[её]н|smoked)/iu},{name:'маринованный',pattern:/(?:маринован|marinated)/iu},
     {name:'замороженный',pattern:/(?:заморож|морожен|frozen)/iu},{name:'сушёный',pattern:/(?:суш[её]н|вялен|dried)/iu},
@@ -14,13 +14,13 @@
   const score=(productName,ingredientText)=>{
     const product=String(productName||'').normalize('NFKC').toLocaleLowerCase('ru-RU').replace(/ё/g,'е');
     const ingredient=String(ingredientText||'').normalize('NFKC').toLocaleLowerCase('ru-RU').replace(/ё/g,'е');
+    const resolver=globalThis.LgaRecipeDomain?.resolveIngredientName;
+    const resolution=typeof resolver==='function'?resolver(ingredientText):{status:'unresolved'};
     const semanticCheck=globalThis.LgaRecipeDomain?.isProductVariantCompatible;
     if(typeof semanticCheck==='function'&&!semanticCheck(productName,ingredientText)){
       const variants=globalThis.LgaRecipeDomain?.detectProductVariants?.(productName)||[];
-      return{score:0,level:'review',compatible:false,ingredientResolution:'resolved',reason:variants.length?'Форма продукта не соответствует запросу рецепта':'Обнаружен продукт-заменитель или другая технологическая форма'};
+      return{score:0,level:'review',compatible:false,ingredientResolution:resolution.status,reason:variants.length?'Форма продукта не соответствует запросу рецепта':'Обнаружен продукт-заменитель или другая технологическая форма'};
     }
-    const resolver=globalThis.LgaRecipeDomain?.resolveIngredientName;
-    const resolution=typeof resolver==='function'?resolver(ingredientText):{status:'unresolved'};
     if(resolution.status==='ambiguous')return{score:0,level:'review',compatible:true,ingredientResolution:'ambiguous',candidates:resolution.candidates,reason:'Название ингредиента неоднозначно в справочнике'};
     const canonicalName=resolution.status==='resolved'?resolution.displayName:ingredientText;
     const required=[...new Set(tokens(canonicalName).filter(t=>!stopWords.has(t)).map(stem).filter(t=>t.length>=3))];
