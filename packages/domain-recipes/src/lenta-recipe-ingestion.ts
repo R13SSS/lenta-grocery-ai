@@ -69,11 +69,11 @@ function validTimestamp(value: string): number | null {
 
 function canonicalLentaUrl(value: string): string | null {
   if (typeof value !== 'string') return null;
-  const match = /^https:\/\/(?:www\\.)?lenta\\.com(\/recipes\/[^?#]*)(?:[?#].*)?$/i.exec(value.trim());
+  const match = /^https:\/\/(?:www\.)?lenta\.com(\/recipes\/[^?#]*)(?:[?#].*)?$/i.exec(value.trim());
   if (!match) return null;
   const path = match[1];
   if (!path || path === '/recipes/') return null;
-  return `https://lenta.com${path.replace(/\\/+$/, '')}`;
+  return `https://lenta.com${path.replace(/\/+$/, '')}`;
 }
 
 /**
