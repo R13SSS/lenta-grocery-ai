@@ -129,7 +129,7 @@ export function ingestLentaRecipeBatch(
       reject('invalid-source-url', 'Only HTTPS Lenta recipe URLs under /recipes/ are accepted');
       continue;
     }
-    const pathId = /-(\\d+)$/.exec(canonicalUrl.split('/').pop() ?? '')?.[1];
+    const pathId = /-(\d+)$/.exec(canonicalUrl.split('/').pop() ?? '')?.[1];
     if (pathId !== sourceId) {
       reject('source-id-mismatch', 'The numeric recipe ID in the canonical URL does not match the record ID');
       continue;
