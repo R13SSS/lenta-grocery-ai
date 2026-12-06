@@ -47,10 +47,10 @@ export class LentaRecipeIngestionError extends Error {
   override readonly name = 'LentaRecipeIngestionError';
 }
 
-function validTimestamp(value: string): number | null {
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,3}))?Z$/.exec(value);
+export function parseStrictIsoTimestamp(value: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|([+-])(\d{2}):(\d{2}))$/.exec(value);
   if (!match) return null;
-  const [, yearText, monthText, dayText, hourText, minuteText, secondText, fraction] = match;
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, fraction, , sign, offsetHourText, offsetMinuteText] = match;
   const year = Number(yearText);
   const month = Number(monthText);
   const day = Number(dayText);
@@ -58,13 +58,18 @@ function validTimestamp(value: string): number | null {
   const minute = Number(minuteText);
   const second = Number(secondText);
   const millis = Number((fraction ?? '').padEnd(3, '0'));
-  const epoch = Date.UTC(year, month - 1, day, hour, minute, second, millis);
-  const check = new Date(epoch);
+  if (year < 1000 || year > 9999) return null;
+  const base = Date.UTC(year, month - 1, day, hour, minute, second, millis);
+  const check = new Date(base);
   if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 ||
       check.getUTCDate() !== day || check.getUTCHours() !== hour ||
       check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second ||
       check.getUTCMilliseconds() !== millis) return null;
-  return epoch;
+  const offsetHours = offsetHourText === undefined ? 0 : Number(offsetHourText);
+  const offsetMinutes = offsetMinuteText === undefined ? 0 : Number(offsetMinuteText);
+  if (offsetHours > 14 || offsetMinutes > 59 || (offsetHours === 14 && offsetMinutes !== 0)) return null;
+  const offset = (offsetHours * 60 + offsetMinutes) * 60_000 * (sign === '+' ? 1 : -1);
+  return base - offset;
 }
 
 function canonicalLentaUrl(value: string): string | null {
@@ -85,7 +90,7 @@ export function ingestLentaRecipeBatch(
   records: readonly LentaRecipeSourceRecord[],
   options: LentaRecipeIngestionOptions,
 ): LentaRecipeIngestionResult {
-  const now = validTimestamp(options.now);
+  const now = parseStrictIsoTimestamp(options.now);
   if (now === null) throw new LentaRecipeIngestionError('options.now must be an offset-aware ISO timestamp');
   const maxAgeDays = options.maxAgeDays ?? 30;
   const futureClockSkewMinutes = options.futureClockSkewMinutes ?? 5;
@@ -120,7 +125,7 @@ export function ingestLentaRecipeBatch(
       reject('invalid-source-url', 'Only HTTPS Lenta recipe URLs under /recipes/ are accepted');
       continue;
     }
-    const retrievedAt = validTimestamp(record.sourceRetrievedAt);
+    const retrievedAt = parseStrictIsoTimestamp(record.sourceRetrievedAt);
     if (retrievedAt === null) {
       reject('invalid-retrieval-time', 'sourceRetrievedAt must be an offset-aware ISO timestamp');
       continue;
