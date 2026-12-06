@@ -70,8 +70,10 @@ describe('Lenta recipe ingestion boundary', () => {
   it('rejects missing timestamps and timestamps beyond the allowed future skew', () => {
     const missing = ingestLentaRecipeBatch([record({ sourceRetrievedAt: '2026-12-06' })], { now: '2026-12-06T01:00:00Z' });
     const future = ingestLentaRecipeBatch([record({ sourceRetrievedAt: '2026-12-06T02:00:00Z' })], { now: '2026-12-06T01:00:00Z' });
+    const impossible = ingestLentaRecipeBatch([record({ sourceRetrievedAt: '2026-02-31T01:00:00Z' })], { now: '2026-12-06T01:00:00Z' });
     expect(missing.rejected[0]?.reason).toBe('invalid-retrieval-time');
     expect(future.rejected[0]?.reason).toBe('future-retrieval-time');
+    expect(impossible.rejected[0]?.reason).toBe('invalid-retrieval-time');
   });
 
   it('validates freshness configuration', () => {
