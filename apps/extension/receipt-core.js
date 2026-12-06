@@ -110,7 +110,7 @@
     const items=[];
     for (const line of lines) {
       // JavaScript's \\b treats Cyrillic letters as non-word characters.
-      if (/^(?:итого|сумма|оплачено|к оплате|возврат|скидка|баллы)(?:\\s|:|$)/i.test(line)) continue;
+      if (/^(?:итого|сумма|оплачено|к оплате|возврат|скидка|баллы)(?:\s|:|$)/i.test(line)) continue;
       const match=line.match(moneyLine);
       if (!match) continue;
       const name=match[1].replace(/\s*[x×]\s*[\d.,]+\s*(?:кг|г|шт|л|мл)?\s*$/i,'').trim();
