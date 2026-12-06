@@ -56,8 +56,6 @@ describe('Lenta recipe export adapter', () => {
         id: '4807273',
         title: 'Свинина в духовке с горчицей и мёдом',
         servings: 8,
-        ingredients: [{ text: 'свиной вырезки - 1 кг' }, { text: 'зубчика чеснока - 3 шт' }],
-        instructions: ['Сначала приготовьте соленад.', 'Свинину зачистите от плёнок.'],
       },
       provenance: {
         provider: 'lenta.com',
@@ -67,6 +65,12 @@ describe('Lenta recipe export adapter', () => {
       },
       completeness: 'complete',
     });
+    expect(result.recipes[0]?.recipe.ingredients).toHaveLength(14);
+    expect(result.recipes[0]?.recipe.ingredients.slice(0, 2).map((line) => line.text)).toEqual([
+      'свиной вырезки - 1 кг', 'зубчика чеснока - 3 шт',
+    ]);
+    expect(result.recipes[0]?.recipe.instructions).toHaveLength(6);
+    expect(result.recipes[0]?.recipe.instructions[0]).toBe('Сначала приготовьте соленад.');
     expect(result.sourceStats).toEqual({
       listPagesScanned: 20, recipeLinksFound: 50, recipesExported: 1, failedOrIncomplete: 49,
     });
