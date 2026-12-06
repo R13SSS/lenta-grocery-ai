@@ -68,18 +68,12 @@ function validTimestamp(value: string): number | null {
 }
 
 function canonicalLentaUrl(value: string): string | null {
-  try {
-    const url = new URL(value);
-    if (url.protocol !== 'https:' || !['lenta.com', 'www.lenta.com'].includes(url.hostname.toLowerCase())) return null;
-    if (!url.pathname.startsWith('/recipes/')) return null;
-    url.hostname = 'lenta.com';
-    url.search = '';
-    url.hash = '';
-    if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/, '');
-    return url.toString();
-  } catch {
-    return null;
-  }
+  if (typeof value !== 'string') return null;
+  const match = /^https:\/\/(?:www\\.)?lenta\\.com(\/recipes\/[^?#]*)(?:[?#].*)?$/i.exec(value.trim());
+  if (!match) return null;
+  const path = match[1];
+  if (!path || path === '/recipes/') return null;
+  return `https://lenta.com${path.replace(/\\/+$/, '')}`;
 }
 
 /**
