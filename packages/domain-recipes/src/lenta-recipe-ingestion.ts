@@ -7,6 +7,8 @@ export interface LentaRecipeSourceRecord extends RawRecipeRecord {
   sourceUrl: string;
   /** Offset-aware retrieval timestamp; never use the crawl start time as a substitute. */
   sourceRetrievedAt: string;
+  sourceConfidence?: string;
+  sourceDataSource?: string;
 }
 
 export interface IngestedLentaRecipe {
@@ -16,6 +18,8 @@ export interface IngestedLentaRecipe {
     sourceId: string;
     canonicalUrl: string;
     retrievedAt: string;
+    confidence?: string;
+    dataSource?: string;
   };
   completeness: 'complete' | 'incomplete';
   freshness: 'fresh' | 'stale';
@@ -23,7 +27,7 @@ export interface IngestedLentaRecipe {
 
 export interface RejectedLentaRecipe {
   sourceId: string;
-  reason: 'invalid-record' | 'invalid-source-url' | 'invalid-retrieval-time' | 'future-retrieval-time' | 'normalization-failed' | 'duplicate-id-conflict' | 'duplicate-source-url';
+  reason: 'invalid-record' | 'invalid-source-url' | 'invalid-retrieval-time' | 'future-retrieval-time' | 'normalization-failed' | 'duplicate-id-conflict' | 'duplicate-source-url' | 'source-id-mismatch' | 'invalid-export-record';
   message: string;
 }
 
@@ -125,6 +129,11 @@ export function ingestLentaRecipeBatch(
       reject('invalid-source-url', 'Only HTTPS Lenta recipe URLs under /recipes/ are accepted');
       continue;
     }
+    const pathId = /-(\\d+)$/.exec(canonicalUrl.split('/').pop() ?? '')?.[1];
+    if (pathId !== sourceId) {
+      reject('source-id-mismatch', 'The numeric recipe ID in the canonical URL does not match the record ID');
+      continue;
+    }
     const retrievedAt = parseStrictIsoTimestamp(record.sourceRetrievedAt);
     if (retrievedAt === null) {
       reject('invalid-retrieval-time', 'sourceRetrievedAt must be an offset-aware ISO timestamp');
@@ -163,7 +172,12 @@ export function ingestLentaRecipeBatch(
     if (completeness === 'incomplete') incompleteCount += 1;
     recipes.push({
       recipe,
-      provenance: { provider: LENTA_RECIPE_SOURCE, sourceId, canonicalUrl, retrievedAt: new Date(retrievedAt).toISOString() },
+      provenance: {
+        provider: LENTA_RECIPE_SOURCE, sourceId, canonicalUrl,
+        retrievedAt: new Date(retrievedAt).toISOString(),
+        ...(record.sourceConfidence ? { confidence: record.sourceConfidence } : {}),
+        ...(record.sourceDataSource ? { dataSource: record.sourceDataSource } : {}),
+      },
       completeness,
       freshness: stale ? 'stale' : 'fresh',
     });
