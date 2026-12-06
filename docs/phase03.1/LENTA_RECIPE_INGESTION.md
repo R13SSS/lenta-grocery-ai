@@ -21,3 +21,10 @@ This change does not fetch Lenta pages, bypass access controls, or add paid infr
 ## Validation
 
 The Vitest cases cover URL allowlisting, canonicalization, provenance, deduplication conflicts, stale/incomplete handling, timestamp validation, and normalization errors. CI must run on the feature branch before this contract is treated as validated.
+
+
+## Existing export adapter
+
+The project already has a Library export in schemaVersion 1 (`lenta-recipes-export.json`, 2026-11-28). `lenta-recipe-export.ts` maps its actual field names (`ingredients`, `steps`, `source`, `fetchedAt`) into the domain ingestion contract. It preserves source text, servings only when they are a positive integer, and prep duration only when it is a supported whole-minute ISO-8601 value. It preserves parser confidence and `schema.org/Recipe` data-source labels as provenance, not as evidence of product availability or nutrition correctness. The numeric recipe ID must match the final ID in its source URL.
+
+The full 336-record raw file has not yet been imported: indexed Library reads were available, but raw-byte materialization was denied. Tests use representative values observed in the export and do not claim a full-corpus audit.

@@ -69,3 +69,13 @@ After the ingestion contract passes CI, connect the actual upstream parser/expor
 - Confirmed the active extension feed still embeds three sample recipes and no crawler/parser implementation exists in this branch.
 - Added a parser-independent Lenta recipe ingestion contract on a scoped feature branch; CI outcome pending.
 - No merge, deployment, paid service, or production modification performed.
+
+
+## Recipe export adapter update — 2026-12-06
+
+- Located the existing Library export `lenta-recipes-export.json`: 20 list pages scanned, 385 links discovered, 336 exported, 49 failed/incomplete (source export metadata, 2026-11-28).
+- Inspected the actual schema and representative records. The export fields differ from the first ingestion contract (`ingredients`/`steps`/`source`/`fetchedAt` rather than `ingredientLines`/`instructionLines`/`sourceUrl`/`sourceRetrievedAt`).
+- Added `ingestLentaRecipeExport` to adapt schemaVersion 1 safely, retain source text and parser provenance, reject malformed rows and source-ID/URL mismatches, and avoid inventing unknown quantities or times.
+- Added tests based on the observed export shape. These are adapter tests, not a 336-record import or audit.
+- Raw-byte materialization of the Library export was unavailable; no corpus was committed and the sample feed remains unchanged until the original JSON bytes can be imported and reviewed.
+- CI must pass on the final PR head before the adapter is considered tested.
