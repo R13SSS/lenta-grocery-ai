@@ -48,7 +48,7 @@ export class LentaRecipeIngestionError extends Error {
 }
 
 function validTimestamp(value: string): number | null {
-  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(value)) return null;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return null;
   const timestamp = Date.parse(value);
   return Number.isFinite(timestamp) ? timestamp : null;
 }
@@ -61,7 +61,7 @@ function canonicalLentaUrl(value: string): string | null {
     url.hostname = 'lenta.com';
     url.search = '';
     url.hash = '';
-    if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\\/+$/, '');
+    if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/, '');
     return url.toString();
   } catch {
     return null;
