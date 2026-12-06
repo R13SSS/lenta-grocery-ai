@@ -72,7 +72,7 @@ describe('local receipt extraction core', () => {
 
   it('does not save session URLs with query strings', () => {
     const core=loadCore();
-    const records=core.extractFromJson({items:[{name:'Item A',price:12.3},{name:'Item B',price:5.7}]},'https://lenta.com/api/receipt?session=secret');
+    const records=core.extractFromJson({receipt:{purchaseDate:'2026-12-01T10:00:00Z',totalAmount:18,items:[{name:'Item A',price:12.3},{name:'Item B',price:5.7}]}},'https://lenta.com/api/receipt?session=secret');
     expect(records[0].sourceUrl).toBe('https://lenta.com/api/receipt');
   });
 });
