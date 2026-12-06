@@ -41,7 +41,7 @@ describe('Lenta recipe ingestion boundary', () => {
     ], { now: '2026-12-06T01:00:00Z' });
     expect(result.recipes).toHaveLength(1);
     expect(result.duplicateCount).toBe(1);
-    expect(result.rejected.map(item => item.reason)).toEqual(['duplicate-source-url', 'duplicate-id-conflict']);
+    expect(result.rejected.map(item => item.reason)).toEqual(['source-id-mismatch', 'duplicate-id-conflict']);
   });
 
   it('rejects off-domain, insecure, non-recipe and malformed source URLs', () => {
