@@ -48,9 +48,23 @@ export class LentaRecipeIngestionError extends Error {
 }
 
 function validTimestamp(value: string): number | null {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return null;
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) ? timestamp : null;
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,3}))?Z$/.exec(value);
+  if (!match) return null;
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, fraction] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const hour = Number(hourText);
+  const minute = Number(minuteText);
+  const second = Number(secondText);
+  const millis = Number((fraction ?? '').padEnd(3, '0'));
+  const epoch = Date.UTC(year, month - 1, day, hour, minute, second, millis);
+  const check = new Date(epoch);
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 ||
+      check.getUTCDate() !== day || check.getUTCHours() !== hour ||
+      check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second ||
+      check.getUTCMilliseconds() !== millis) return null;
+  return epoch;
 }
 
 function canonicalLentaUrl(value: string): string | null {
