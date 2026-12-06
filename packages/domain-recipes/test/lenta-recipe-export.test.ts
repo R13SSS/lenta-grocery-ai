@@ -43,7 +43,7 @@ const exportPayload = (recipes: unknown[] = [sourceRecipe]) => ({
   schemaVersion: 1,
   source: 'lenta.com',
   exportedAt: '2026-11-28T18:36:35.381Z',
-  stats: { listPagesScanned: 20, recipeLinksFound: 385, recipesExported: 336, failedOrIncomplete: 49 },
+  stats: { listPagesScanned: 20, recipeLinksFound: recipes.length + 49, recipesExported: recipes.length, failedOrIncomplete: 49 },
   recipes,
 });
 
@@ -68,7 +68,7 @@ describe('Lenta recipe export adapter', () => {
       completeness: 'complete',
     });
     expect(result.sourceStats).toEqual({
-      listPagesScanned: 20, recipeLinksFound: 385, recipesExported: 336, failedOrIncomplete: 49,
+      listPagesScanned: 20, recipeLinksFound: 50, recipesExported: 1, failedOrIncomplete: 49,
     });
     expect(result.rejected).toEqual([]);
   });
@@ -101,7 +101,7 @@ describe('Lenta recipe export adapter', () => {
   });
 
   it('rejects inconsistent export counters rather than importing a partial or altered file', () => {
-    const inconsistent = { ...exportPayload(), stats: { listPagesScanned: 20, recipeLinksFound: 385, recipesExported: 337, failedOrIncomplete: 48 } };
+    const inconsistent = { ...exportPayload(), stats: { listPagesScanned: 20, recipeLinksFound: 50, recipesExported: 2, failedOrIncomplete: 48 } };
     expect(() => ingestLentaRecipeExport(inconsistent, { now: '2026-12-06T01:00:00Z' })).toThrow(LentaRecipeIngestionError);
   });
 
