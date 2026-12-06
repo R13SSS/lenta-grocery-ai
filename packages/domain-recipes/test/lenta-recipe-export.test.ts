@@ -100,6 +100,11 @@ describe('Lenta recipe export adapter', () => {
       .toThrow(LentaRecipeIngestionError);
   });
 
+  it('rejects inconsistent export counters rather than importing a partial or altered file', () => {
+    const inconsistent = { ...exportPayload(), stats: { listPagesScanned: 20, recipeLinksFound: 385, recipesExported: 337, failedOrIncomplete: 48 } };
+    expect(() => ingestLentaRecipeExport(inconsistent, { now: '2026-12-06T01:00:00Z' })).toThrow(LentaRecipeIngestionError);
+  });
+
   it('parses only supported whole-minute ISO durations', () => {
     expect(parseIsoDurationMinutes('PT45M')).toBe(45);
     expect(parseIsoDurationMinutes('PT1H30M')).toBe(90);

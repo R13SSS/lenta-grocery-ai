@@ -71,6 +71,15 @@ export function ingestLentaRecipeExport(
     throw new LentaRecipeIngestionError('Expected a schemaVersion 1 Lenta recipe export with a valid exportedAt timestamp');
   }
 
+  const sourceStats = exportStats(payload['stats']);
+  if (sourceStats && (
+      sourceStats.recipesExported !== payload['recipes'].length ||
+      sourceStats.recipeLinksFound < sourceStats.recipesExported ||
+      sourceStats.failedOrIncomplete !== sourceStats.recipeLinksFound - sourceStats.recipesExported
+  )) {
+    throw new LentaRecipeIngestionError('Export statistics do not match the recipe array');
+  }
+
   const records: LentaRecipeSourceRecord[] = [];
   const rejected: RejectedLentaRecipe[] = [];
 
@@ -117,7 +126,6 @@ export function ingestLentaRecipeExport(
 
   const ingested = ingestLentaRecipeBatch(records, options);
   const exportedAt = parseStrictIsoTimestamp(payload['exportedAt'] as string) as number;
-  const sourceStats = exportStats(payload['stats']);
   return {
     ...ingested,
     rejected: [...rejected, ...ingested.rejected],

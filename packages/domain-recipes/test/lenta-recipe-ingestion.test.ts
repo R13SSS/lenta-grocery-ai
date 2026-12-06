@@ -49,6 +49,8 @@ describe('Lenta recipe ingestion boundary', () => {
       'http://lenta.com/recipes/a',
       'https://example.com/recipes/a',
       'https://lenta.com/catalog/a',
+      'https://lenta.com/recipes/../recipes/unsafe-4807267',
+      'https://lenta.com/recipes/not-a-canonical-slug',
       'javascript:alert(1)',
     ]) {
       const result = ingestLentaRecipeBatch([record({ sourceUrl })], { now: '2026-12-06T01:00:00Z' });
