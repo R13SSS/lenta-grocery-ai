@@ -42,6 +42,21 @@ describe('shopping workflow integration', () => {
     expect(result.catalog.matches).toHaveLength(0);
     expect(result.estimatedTotalKopecks).toBeUndefined();
   });
+  it('blocks basket readiness and cost when a requested portion cannot be scaled', () => {
+    const recipe = normalizeRecipe({ id: 'no-base-servings', title: 'Test without base servings', ingredientLines: ['250 г картофеля'] });
+    const mapped = applyReviewedIngredientMappings(recipe, [
+      { sourceLineKey: recipe.ingredients[0]!.sourceLineKey, ingredientId: 'potato', status: 'approved', evidence: 'Synthetic fixture' },
+    ], ingredients);
+    const result = buildShoppingWorkflow({
+      plan: { id: 'scaled-plan', recipes: [{ recipeId: 'no-base-servings', servings: 4 }] },
+      mappedRecipes: [mapped], ingredients, catalog,
+      options: { now: '2026-11-30T12:00:00Z' },
+    });
+    expect(result.status).toBe('quantity-review');
+    expect(result.draft.scalingWarnings).toHaveLength(1);
+    expect(result.catalog.estimatedTotalKopecks).toBeUndefined();
+    expect(result.estimatedTotalKopecks).toBeUndefined();
+  });
   it('flags missing catalog products and prevents a misleading total', () => {
     const result = buildShoppingWorkflow({ plan, mappedRecipes: [recipeMapped()], ingredients, catalog: { ...catalog, products: [products[0]!] }, options: { now: '2026-11-30T12:00:00Z' } });
     expect(result.status).toBe('catalog-incomplete');
