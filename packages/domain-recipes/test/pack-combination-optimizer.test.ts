@@ -39,7 +39,8 @@ describe('bounded pack-combination optimizer',()=>{
   expect(p.diagnostics.priceMode).toBe('unverified');
   expect(p.totalKopecks).toBeUndefined();
   expect(p.status).toBe('price-missing');
- });\n it('does not trust stale, future, or invalid verification timestamps',()=>{
+ });
+ it('does not trust stale, future, or invalid verification timestamps',()=>{
   const m=makeMatch();
   m.candidates[0]!.product.verifiedAt='2026-01-01T00:00:00Z';
   m.candidates[1]!.product.verifiedAt='2027-01-01T00:00:00Z';
