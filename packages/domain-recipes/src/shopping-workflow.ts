@@ -18,12 +18,18 @@ export interface ShoppingWorkflowResult {
   summary: ReturnType<typeof summarizeBasketQuantities>;
   catalog: CatalogPipelineResult;
   warnings: readonly string[];
-  status: 'ready' | 'mapping-review' | 'catalog-incomplete' | 'price-incomplete';
+  status: 'ready' | 'mapping-review' | 'quantity-review' | 'catalog-incomplete' | 'price-incomplete';
   basketLineCount: number;
   unresolvedLineCount: number;
   missingRecipeCount: number;
   estimatedTotalKopecks?: number;
 }
+function withoutEstimatedTotal(result: CatalogPipelineResult): CatalogPipelineResult {
+  const copy = { ...result };
+  delete copy.estimatedTotalKopecks;
+  return copy;
+}
+
 /** Uses only approved ingredient mappings and verified/fresh prices. Fetching and persistence belong to callers. */
 export function buildShoppingWorkflow(input: ShoppingWorkflowInput): ShoppingWorkflowResult {
   const draft = buildBasketDraft(input.plan, input.mappedRecipes, input.ingredients);
@@ -37,16 +43,21 @@ export function buildShoppingWorkflow(input: ShoppingWorkflowInput): ShoppingWor
     ...catalog.warnings,
   ])];
   const mappingNeedsReview = draft.unresolved.length > 0 || draft.missingRecipeIds.length > 0;
+  const quantityNeedsReview = draft.scalingWarnings.length > 0;
   const catalogNeedsReview = catalog.plans.some(plan => plan.status === 'no-candidate' || plan.status === 'quantity-unknown') ||
     summary.groups.some(group => group.status !== 'summed');
+  // A failed portion conversion means the source quantity is not a safe basis for a purchase estimate.
+  // Keep provisional candidate/pack details for review, but suppress every workflow-level total.
+  const workflowCatalog: CatalogPipelineResult = quantityNeedsReview ? withoutEstimatedTotal(catalog) : catalog;
   const status: ShoppingWorkflowResult['status'] = mappingNeedsReview ? 'mapping-review' :
+    quantityNeedsReview ? 'quantity-review' :
     catalogNeedsReview ? 'catalog-incomplete' :
-    catalog.estimatedTotalKopecks === undefined ? 'price-incomplete' : 'ready';
+    workflowCatalog.estimatedTotalKopecks === undefined ? 'price-incomplete' : 'ready';
   return {
-    planId: input.plan.id, draft, summary, catalog, warnings, status,
-    basketLineCount: catalog.plans.reduce((sum, plan) => sum + plan.lines.length, 0),
+    planId: input.plan.id, draft, summary, catalog: workflowCatalog, warnings, status,
+    basketLineCount: workflowCatalog.plans.reduce((sum, plan) => sum + plan.lines.length, 0),
     unresolvedLineCount: draft.unresolved.length,
     missingRecipeCount: draft.missingRecipeIds.length,
-    ...(catalog.estimatedTotalKopecks !== undefined ? { estimatedTotalKopecks: catalog.estimatedTotalKopecks } : {}),
+    ...(workflowCatalog.estimatedTotalKopecks !== undefined ? { estimatedTotalKopecks: workflowCatalog.estimatedTotalKopecks } : {}),
   };
 }

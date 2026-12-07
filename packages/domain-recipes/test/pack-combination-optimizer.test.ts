@@ -32,6 +32,14 @@ describe('bounded pack-combination optimizer',()=>{
   expect(p.lines.reduce((sum,l)=>sum+l.purchaseAmount,0)).toBe(1000);
   expect(p.totalKopecks).toBeUndefined();
  });
+ it('does not price products whose availability is unknown',()=>{
+  const m=makeMatch();
+  m.candidates.forEach(c=>{c.product.availability='unknown';});
+  const p=planPackCombination(m,{now:fresh});
+  expect(p.diagnostics.priceMode).toBe('unverified');
+  expect(p.totalKopecks).toBeUndefined();
+  expect(p.status).toBe('price-missing');
+ });
  it('does not trust stale, future, or invalid verification timestamps',()=>{
   const m=makeMatch();
   m.candidates[0]!.product.verifiedAt='2026-01-01T00:00:00Z';

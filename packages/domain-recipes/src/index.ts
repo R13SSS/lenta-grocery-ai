@@ -226,3 +226,9 @@ export type { ShoppingWorkflowInput, ShoppingWorkflowResult } from './shopping-w
 
 export { detectProductVariants, isProductVariantCompatible } from './product-variants.js';
 export type { ProductVariantKind, ProductVariantSignal } from './product-variants.js';
+
+export { ingestLentaRecipeBatch, LentaRecipeIngestionError, LENTA_RECIPE_SOURCE } from './lenta-recipe-ingestion.js';
+export type { LentaRecipeSourceRecord, IngestedLentaRecipe, RejectedLentaRecipe, LentaRecipeIngestionResult, LentaRecipeIngestionOptions } from './lenta-recipe-ingestion.js';
+
+export { ingestLentaRecipeExport, parseIsoDurationMinutes } from './lenta-recipe-export.js';
+export type { LentaRecipeExportStats, LentaRecipeExportIngestionResult } from './lenta-recipe-export.js';
