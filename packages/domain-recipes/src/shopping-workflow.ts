@@ -24,7 +24,7 @@ export interface ShoppingWorkflowResult {
   missingRecipeCount: number;
   estimatedTotalKopecks?: number;
 }
-function withoutEstimatedTotal(result: CatalogPipelineResult): Omit<CatalogPipelineResult, 'estimatedTotalKopecks'> {
+function withoutEstimatedTotal(result: CatalogPipelineResult): CatalogPipelineResult {
   const copy = { ...result };
   delete copy.estimatedTotalKopecks;
   return copy;
