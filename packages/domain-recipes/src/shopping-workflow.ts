@@ -24,6 +24,12 @@ export interface ShoppingWorkflowResult {
   missingRecipeCount: number;
   estimatedTotalKopecks?: number;
 }
+function withoutEstimatedTotal(result: CatalogPipelineResult): Omit<CatalogPipelineResult, 'estimatedTotalKopecks'> {
+  const copy = { ...result };
+  delete copy.estimatedTotalKopecks;
+  return copy;
+}
+
 /** Uses only approved ingredient mappings and verified/fresh prices. Fetching and persistence belong to callers. */
 export function buildShoppingWorkflow(input: ShoppingWorkflowInput): ShoppingWorkflowResult {
   const draft = buildBasketDraft(input.plan, input.mappedRecipes, input.ingredients);
@@ -42,7 +48,7 @@ export function buildShoppingWorkflow(input: ShoppingWorkflowInput): ShoppingWor
     summary.groups.some(group => group.status !== 'summed');
   // A failed portion conversion means the source quantity is not a safe basis for a purchase estimate.
   // Keep provisional candidate/pack details for review, but suppress every workflow-level total.
-  const workflowCatalog = quantityNeedsReview ? { ...catalog, estimatedTotalKopecks: undefined } : catalog;
+  const workflowCatalog = quantityNeedsReview ? withoutEstimatedTotal(catalog) : catalog;
   const status: ShoppingWorkflowResult['status'] = mappingNeedsReview ? 'mapping-review' :
     quantityNeedsReview ? 'quantity-review' :
     catalogNeedsReview ? 'catalog-incomplete' :
