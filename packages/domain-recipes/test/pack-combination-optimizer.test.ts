@@ -32,7 +32,14 @@ describe('bounded pack-combination optimizer',()=>{
   expect(p.lines.reduce((sum,l)=>sum+l.purchaseAmount,0)).toBe(1000);
   expect(p.totalKopecks).toBeUndefined();
  });
- it('does not price products whose availability is unknown',()=>{\n  const m=makeMatch();\n  m.candidates.forEach(c=>{c.product.availability='unknown';});\n  const p=planPackCombination(m,{now:fresh});\n  expect(p.diagnostics.priceMode).toBe('unverified');\n  expect(p.totalKopecks).toBeUndefined();\n  expect(p.status).toBe('price-missing');\n });\n it('does not trust stale, future, or invalid verification timestamps',()=>{
+ it('does not price products whose availability is unknown',()=>{
+  const m=makeMatch();
+  m.candidates.forEach(c=>{c.product.availability='unknown';});
+  const p=planPackCombination(m,{now:fresh});
+  expect(p.diagnostics.priceMode).toBe('unverified');
+  expect(p.totalKopecks).toBeUndefined();
+  expect(p.status).toBe('price-missing');
+ });\n it('does not trust stale, future, or invalid verification timestamps',()=>{
   const m=makeMatch();
   m.candidates[0]!.product.verifiedAt='2026-01-01T00:00:00Z';
   m.candidates[1]!.product.verifiedAt='2027-01-01T00:00:00Z';
