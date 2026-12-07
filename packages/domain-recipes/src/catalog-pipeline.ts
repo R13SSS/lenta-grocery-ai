@@ -57,9 +57,9 @@ export function runCatalogPipeline(
   const nowMs=parseIsoUtc(nowIso);
   const fetchedMs=parseIsoUtc(snapshot.fetchedAt);
   const maxAge=options.maxAgeDays ?? 14;
-  if (nowMs === undefined || fetchedMs === undefined || !Number.isFinite(maxAge) || maxAge < 0) {
+  if (nowMs === undefined || fetchedMs === undefined || fetchedMs > nowMs || !Number.isFinite(maxAge) || maxAge < 0) {
     const validation=validateProductCatalog(snapshot.products,ingredients);
-    return {sourceId:snapshot.sourceId,fetchedAt:snapshot.fetchedAt,freshness:'invalid-timestamp',validation,matches:[],plans:[],pricedLineCount:0,warnings:['Некорректная дата каталога или параметр свежести']};
+    return {sourceId:snapshot.sourceId,fetchedAt:snapshot.fetchedAt,freshness:'invalid-timestamp',validation,matches:[],plans:[],pricedLineCount:0,warnings:[fetchedMs !== undefined && nowMs !== undefined && fetchedMs > nowMs ? 'Дата получения каталога находится в будущем; расчёт заблокирован' : 'Некорректная дата каталога или параметр свежести']};
   }
   const ageDays=Math.max(0,(nowMs-fetchedMs)/DAY_MS);
   const freshness=ageDays<=maxAge?'fresh':'stale';
