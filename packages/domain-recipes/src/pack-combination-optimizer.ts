@@ -36,7 +36,7 @@ export interface PackOptimizationDiagnostics {
 }
 function hasVerifiedPrice(candidate: ProductCandidate, nowMs: number, maxAgeMs: number): boolean {
   const p = candidate.product;
-  if (p.priceKopecks === undefined || !Number.isInteger(p.priceKopecks) || p.priceKopecks < 0 || !p.verifiedAt) return false;
+  if (p.availability !== 'available' || p.priceKopecks === undefined || !Number.isInteger(p.priceKopecks) || p.priceKopecks < 0 || !p.verifiedAt) return false;
   const verifiedAt = parseIsoUtc(p.verifiedAt);
   return verifiedAt !== undefined && verifiedAt <= nowMs && nowMs - verifiedAt <= maxAgeMs;
 }
