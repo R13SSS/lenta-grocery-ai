@@ -25,13 +25,15 @@ export function runCatalogPipeline(groups:readonly BasketQuantityGroup[],snapsho
   return {sourceId:snapshot.sourceId,fetchedAt:snapshot.fetchedAt,freshness:'invalid-timestamp',validation,matches:[],plans:[],pricedLineCount:0,warnings:[fetchedMs!==undefined&&nowMs!==undefined&&fetchedMs>nowMs?'Дата получения каталога находится в будущем; расчёт заблокирован':'Некорректная дата каталога или параметр свежести']};
  }
  const ageDays=Math.max(0,(nowMs-fetchedMs)/DAY_MS),freshness=ageDays<=maxAge?'fresh':'stale',validation=validateProductCatalog(snapshot.products,ingredients),warnings:string[]=[];
- if(!snapshot.sourceId.trim())warnings.push('Не указан идентификатор источника каталога');
+ const sourceIdValid=typeof snapshot.sourceId==='string'&&snapshot.sourceId.trim().length>0;
+ const selectedStoreId=typeof snapshot.storeId==='string'&&snapshot.storeId.trim().length>0?snapshot.storeId:undefined;
+ if(!sourceIdValid)warnings.push('Не указан идентификатор источника каталога; расчёт стоимости заблокирован');
  if(freshness==='stale')warnings.push('Каталог устарел: цены и наличие не гарантированы');
  if(validation.rejected.length)warnings.push(`Отброшено записей каталога: ${validation.rejected.length}`);
  // Store-scoped prices/availability must never leak across stores or be treated as store-neutral.
- const products=snapshot.storeId?validation.products.filter(p=>p.storeId===snapshot.storeId):validation.products.filter(p=>p.storeId===undefined);
+ const products=selectedStoreId?validation.products.filter(p=>p.storeId===selectedStoreId):validation.products.filter(p=>p.storeId===undefined);
  const excludedByStoreScope=validation.products.length-products.length;
- if(!snapshot.storeId)warnings.push('Магазин не выбран: расчёт стоимости корзины заблокирован');
+ if(!selectedStoreId)warnings.push('Магазин не выбран: расчёт стоимости корзины заблокирован');
  if(excludedByStoreScope>0)warnings.push(`Исключено товаров вне подтверждённого магазина: ${excludedByStoreScope}`);
  const matches=options.usePantry&&options.pantry?matchesAfterPantry(groups,options.pantry,products):matchProductsToBasket(groups,products);
  const optimizerOptions={now:nowIso,...(options.maxCandidatesPerIngredient!==undefined?{maxCandidates:options.maxCandidatesPerIngredient}:{}),...(options.optimizerMaxNodes!==undefined?{maxNodes:options.optimizerMaxNodes}:{}),...(options.optimizerMaxExtraPacks!==undefined?{maxExtraPacks:options.optimizerMaxExtraPacks}:{}),...(options.priceMaxAgeDays!==undefined?{maxPriceAgeDays:options.priceMaxAgeDays}:{})};
