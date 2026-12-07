@@ -68,7 +68,16 @@ export function runCatalogPipeline(
   if(!snapshot.sourceId.trim()) warnings.push('Не указан идентификатор источника каталога');
   if(freshness==='stale') warnings.push('Каталог устарел: цены и наличие не гарантированы');
   if(validation.rejected.length) warnings.push(`Отброшено записей каталога: ${validation.rejected.length}`);
-  const products=validation.products.filter(p=>!snapshot.storeId||!p.storeId||p.storeId===snapshot.storeId);
+
+  // Store-scoped prices and availability must never leak across stores or be
+  // treated as store-neutral when the user has not selected a store.
+  const storeScopedProducts=validation.products.filter(p=>p.storeId !== undefined);
+  const products=snapshot.storeId
+    ? validation.products.filter(p=>p.storeId===snapshot.storeId)
+    : validation.products.filter(p=>p.storeId===undefined);
+  const excludedByStoreScope=validation.products.length-products.length;
+  if(!snapshot.storeId) warnings.push('Магазин не выбран: расчёт стоимости корзины заблокирован');
+  if(excludedByStoreScope>0) warnings.push(`Исключено товаров вне подтверждённого магазина: ${excludedByStoreScope}`);
   const matches=options.usePantry&&options.pantry
     ? matchesAfterPantry(groups,options.pantry,products)
     : matchProductsToBasket(groups,products);
@@ -81,7 +90,7 @@ export function runCatalogPipeline(
   if(plans.some(p=>p.diagnostics.searchTruncated)) warnings.push('Оптимизация некоторых ингредиентов остановлена лимитом вычислений');
   return {
     sourceId:snapshot.sourceId,fetchedAt:snapshot.fetchedAt,freshness,ageDays,validation,matches,plans,
-    ...(freshness==='fresh'&&priced.length===plans.length&&plans.length>0?{estimatedTotalKopecks:total}:{}),
+    ...(snapshot.storeId&&freshness==='fresh'&&priced.length===plans.length&&plans.length>0?{estimatedTotalKopecks:total}:{}),
     pricedLineCount:priced.length,warnings,
   };
 }
