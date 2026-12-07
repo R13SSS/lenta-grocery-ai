@@ -48,7 +48,7 @@ export function buildShoppingWorkflow(input: ShoppingWorkflowInput): ShoppingWor
     summary.groups.some(group => group.status !== 'summed');
   // A failed portion conversion means the source quantity is not a safe basis for a purchase estimate.
   // Keep provisional candidate/pack details for review, but suppress every workflow-level total.
-  const workflowCatalog: CatalogPipelineResult = quantityNeedsReview ? withoutEstimatedTotal(catalog) : catalog;
+  const workflowCatalog = quantityNeedsReview ? withoutEstimatedTotal(catalog) : catalog;
   const status: ShoppingWorkflowResult['status'] = mappingNeedsReview ? 'mapping-review' :
     quantityNeedsReview ? 'quantity-review' :
     catalogNeedsReview ? 'catalog-incomplete' :
