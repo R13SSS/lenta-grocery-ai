@@ -41,5 +41,5 @@ export function runCatalogPipeline(groups:readonly BasketQuantityGroup[],snapsho
  if(plans.some(p=>p.status==='price-missing'))warnings.push('Часть товаров не имеет свежей подтверждённой цены');
  if(plans.some(p=>p.status==='no-candidate'))warnings.push('Часть ингредиентов не сопоставлена с товарами каталога');
  if(plans.some(p=>p.diagnostics.searchTruncated))warnings.push('Оптимизация некоторых ингредиентов остановлена лимитом вычислений');
- return {sourceId:snapshot.sourceId,fetchedAt:snapshot.fetchedAt,freshness,ageDays,validation,matches,plans,...(snapshot.storeId&&freshness==='fresh'&&priced.length===plans.length&&plans.length>0?{estimatedTotalKopecks:total}:{}),pricedLineCount:priced.length,warnings};
+ return {sourceId:snapshot.sourceId,fetchedAt:snapshot.fetchedAt,freshness,ageDays,validation,matches,plans,...(sourceIdValid&&selectedStoreId&&freshness==='fresh'&&priced.length===plans.length&&plans.length>0?{estimatedTotalKopecks:total}:{}),pricedLineCount:priced.length,warnings};
 }
